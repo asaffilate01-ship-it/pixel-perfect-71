@@ -5,21 +5,23 @@ import { ORIGIN, probeStorefrontRelease } from "../scripts/mealdeck-storefront-r
 const html = (text) => "<html><main>" + text + "</main></html>";
 const navigation = '<nav class="md-desktop-nav" aria-label="Main navigation"><a href="/account">My account</a><a href="/play">Play games</a></nav>';
 const home = (text = "Five menus. One basket.", nav = navigation) => html(text).replace("<main>", nav + "<main>");
+const progressiveMenu = '<section data-order-flow="progressive-v1"><button>Delivery</button><button>Pickup</button><button>Kerbside</button></section><div data-order-menu="progressive-v1" hidden="" inert="">Search all MealDeck menus. Your favourites</div>';
 const pages = {
   "/": home(),
   "/offers": html("£1 paid = 1 loyalty point."),
   "/meta-ad": html("Opening hours · UK time. Choose how you want to receive your order. Enter your name and WhatsApp number."),
-  "/menus": html("Search all MealDeck menus. Your favourites"),
+  "/menus": html(progressiveMenu),
+  "/order": html(progressiveMenu),
   "/privacy": html("20 minutes after each quantity is added. Save menu favourites"),
   "/luton": html("Local takeaway kitchen. Five brands. One kitchen."),
   "/st-albans": html("St Albans coming soon"),
   "/bedford": html("Bedford coming soon"),
   "/blog": html("MealDeck Loyalty: Earn Points on Eligible Orders. House Rules: MealDeck Offers and Member Benefits"),
-  "/menus/skorch-burgers": html("Search all MealDeck menus. Your favourites"),
-  "/menus/tavo-chicken": html("Search all MealDeck menus. Your favourites"),
-  "/menus/souvano": html("Search all MealDeck menus. Your favourites"),
-  "/menus/loadd": html("Search all MealDeck menus. Your favourites"),
-  "/menus/moktl": html("Search all MealDeck menus. Your favourites"),
+  "/menus/skorch-burgers": html(progressiveMenu),
+  "/menus/tavo-chicken": html(progressiveMenu),
+  "/menus/souvano": html(progressiveMenu),
+  "/menus/loadd": html(progressiveMenu),
+  "/menus/moktl": html(progressiveMenu),
   "/blog/cash-in-your-chips-loyalty-points": html("Updated 26 November 2026. Current food guide."),
   "/blog/house-rules-every-offer-explained": html("Updated 26 November 2026. Current food guide."),
   "/blog/deal-everyone-in-group-food-order-luton": html("Updated 26 November 2026. Current food guide."),
@@ -56,9 +58,10 @@ describe("Production storefront readback", () => {
     const site = fixture();
     const result = await probeStorefrontRelease(site.request);
     assert.equal(result.storefrontContentVerified, true);
+    assert.equal(result.orderingEntryMarkupVerified, true);
     assert.equal(result.exactDeployedCommitVerified, false);
     assert.equal(result.checkoutPaymentAndDeviceAcceptanceVerified, false);
-    assert.deepEqual(site.calls, ["/","/offers","/meta-ad","/menus","/opening-offer","/sitemap.xml","/privacy","/luton","/st-albans","/bedford","/blog","/menus/skorch-burgers","/menus/tavo-chicken","/menus/souvano","/menus/loadd","/menus/moktl","/blog/cash-in-your-chips-loyalty-points","/blog/house-rules-every-offer-explained","/blog/deal-everyone-in-group-food-order-luton","/blog/french-tacos-luton-ace-of-the-deck","/blog/office-lunch-delivery-st-albans","/blog/order-direct-pay-less-than-aggregators"]);
+    assert.deepEqual(site.calls, ["/","/offers","/meta-ad","/menus","/order","/opening-offer","/sitemap.xml","/privacy","/luton","/st-albans","/bedford","/blog","/menus/skorch-burgers","/menus/tavo-chicken","/menus/souvano","/menus/loadd","/menus/moktl","/blog/cash-in-your-chips-loyalty-points","/blog/house-rules-every-offer-explained","/blog/deal-everyone-in-group-food-order-luton","/blog/french-tacos-luton-ace-of-the-deck","/blog/office-lunch-delivery-st-albans","/blog/order-direct-pay-less-than-aggregators"]);
   });
   it("rejects stale campaign copy, a stale menu or an old footer link", async () => {
     for (const overrides of [
@@ -72,6 +75,20 @@ describe("Production storefront readback", () => {
       { "/menus/tavo-chicken": page(html("Search this menu")) },
       { "/meta-ad": page(html("Opening hours · UK time. Choose how you want to receive your order. Enter your name and WhatsApp number.") + '<meta name="description" content="30% off everything">') },
     ]) assert.equal((await probeStorefrontRelease(fixture(overrides).request)).storefrontContentVerified, false);
+  });
+  it("rejects stale ordering entry, absent order methods, or an unguarded menu", async () => {
+    for (const body of [
+      html("Search all MealDeck menus. Your favourites"),
+      html(progressiveMenu.replace("<button>Kerbside</button>", "")),
+      html(progressiveMenu.replace(' hidden=""', "")),
+      html(progressiveMenu.replace(' inert=""', "")),
+      html("<script>" + progressiveMenu + "</script>"),
+    ]) {
+      const result = await probeStorefrontRelease(fixture({ "/menus": page(body) }).request);
+      assert.equal(result.checks["/menus"], false);
+      assert.equal(result.orderingEntryMarkupVerified, false);
+      assert.equal(result.storefrontContentVerified, false);
+    }
   });
   it("does not confuse inert hydration strings with visible expired copy", async () => {
     const markup = home() + '<script>const historical = "Opening weekend has finished.";</script>';
