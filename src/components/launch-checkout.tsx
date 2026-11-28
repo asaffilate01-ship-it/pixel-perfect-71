@@ -1052,6 +1052,13 @@ function LaunchCheckoutView({
         const saved = sessionStorage.getItem(FULFILMENT_KEY);
         if (saved === "pickup" || saved === "curbside" || saved === "delivery")
           setFulfilment(saved);
+        // A menu-stage postcode is a draft only, never proof of delivery eligibility.
+        const postcodeDraft = sessionStorage.getItem("mealdeck-checkout-postcode-draft-v1");
+        sessionStorage.removeItem("mealdeck-checkout-postcode-draft-v1");
+        if (saved === "delivery" && postcodeDraft && !orderId && !groupExpected) {
+          const normalized = normaliseUkPostcode(postcodeDraft);
+          if (normalized) setDeliveryAddress(current => current.postcode ? current : { ...current, postcode: normalized });
+        }
       }
       if (
         !receiptMode &&
