@@ -8,6 +8,7 @@ const PATHS = [
   "/offers",
   "/meta-ad",
   "/menus",
+  "/order",
   "/opening-offer",
   "/sitemap.xml",
   "/privacy",
@@ -27,7 +28,7 @@ const PATHS = [
   "/blog/office-lunch-delivery-st-albans",
   "/blog/order-direct-pay-less-than-aggregators"
 ];
-const MENU_PATHS = new Set(["/menus","/menus/skorch-burgers","/menus/tavo-chicken","/menus/souvano","/menus/loadd","/menus/moktl"]);
+const MENU_PATHS = new Set(["/menus","/order","/menus/skorch-burgers","/menus/tavo-chicken","/menus/souvano","/menus/loadd","/menus/moktl"]);
 const BLOG_PATHS = new Set(["/blog/cash-in-your-chips-loyalty-points","/blog/house-rules-every-offer-explained","/blog/deal-everyone-in-group-food-order-luton","/blog/french-tacos-luton-ace-of-the-deck","/blog/office-lunch-delivery-st-albans","/blog/order-direct-pay-less-than-aggregators"]);
 const EXPIRED = /opening[-\s]+weekend|opening[-\s]+offer|6[–—-]8 November|30%\s*(?:off|·\s*off)|99p\s*(?:milk\s*cake|·\s*milk\s*cake)|milk\s*cake[^.]{0,50}99p|double[-\s]+(?:loyalty\s+)?points|three November offers|Luton launches\s+first|first launch kitchen|Luton launch deck|Luton’s launch menus|Delivery is unavailable for this launch/i;
 
@@ -54,6 +55,18 @@ function hasUpdatedMainNavigation(html) {
   return links.filter(link => link.href === "/account" && link.label === "My account").length === 1 &&
     links.filter(link => link.href === "/play" && link.label === "Play games").length === 1 &&
     !links.some(link => link.href === "/play" && /rewards/i.test(link.label));
+}
+
+/** Verify the server-rendered entry gate, not hydration strings or live browser behaviour. */
+export function hasProgressiveOrderEntry(html) {
+  const markup = publicMarkup(html);
+  const gate = markup.match(/<section\b[^>]*\bdata-order-flow=["']progressive-v1["'][^>]*>([\s\S]*?)<\/section\s*>/i);
+  const menu = markup.match(/<div\b[^>]*\bdata-order-menu=["']progressive-v1["'][^>]*>/i);
+  if (!gate || !menu || gate.index >= menu.index) return false;
+  const options = [...gate[1].matchAll(/<button\b[^>]*>([\s\S]*?)<\/button\s*>/gi)].map(match => visibleText(match[1]));
+  return ["Delivery", "Pickup", "Kerbside"].every(label => options.some(option => option === label || option.startsWith(label + " "))) &&
+    /\s(?:hidden)(?:\s|=|>)/i.test(menu[0]) &&
+    /\s(?:inert)(?:\s|=|>)/i.test(menu[0]);
 }
 
 async function boundedText(response) {
@@ -143,7 +156,7 @@ export async function probeStorefrontRelease(fetcher = fetch) {
         path === "/st-albans" || path === "/bedford" ? /coming soon/i.test(text) :
         path === "/blog" ? /MealDeck Loyalty: Earn Points on Eligible Orders/i.test(text) && /House Rules: MealDeck Offers and Member Benefits/i.test(text) :
         BLOG_PATHS.has(path) ? /Updated 26 November 2026/i.test(text) :
-        MENU_PATHS.has(path) && /Search all MealDeck menus/i.test(text) && /Your favourites/i.test(text);
+        MENU_PATHS.has(path) && hasProgressiveOrderEntry(markup) && (path === "/order" || (/Search all MealDeck menus/i.test(text) && /Your favourites/i.test(text)));
     } catch {
       // Fixed boolean and status only. Never emit raw response bodies, URLs
       // containing user data, response headers, cookies or provider errors.
@@ -153,6 +166,7 @@ export async function probeStorefrontRelease(fetcher = fetch) {
   return {
     checks, httpStatus,
     storefrontContentVerified: Object.values(checks).every(Boolean),
+    orderingEntryMarkupVerified: [...MENU_PATHS].every(path => checks[path] === true),
     exactDeployedCommitVerified: false,
     checkoutPaymentAndDeviceAcceptanceVerified: false,
   };

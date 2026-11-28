@@ -643,7 +643,7 @@ export function LaunchMenuBrowser({
             />
           </span>
         </div>
-        <section className="rounded-2xl border border-border bg-card p-4 sm:p-6 my-4" aria-label="Choose how to receive your order">
+        <section className="rounded-2xl border border-border bg-card p-4 sm:p-6 my-4" aria-label="Choose how to receive your order" data-order-flow="progressive-v1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xl font-bold">1. How would you like your order?</h2>
             {orderMethod && <button type="button" className="min-h-11 rounded-lg border px-4 text-sm font-semibold" onClick={restartOrderPreferences}>Choose again</button>}
@@ -680,7 +680,7 @@ export function LaunchMenuBrowser({
             <button type="button" disabled className="min-h-16 rounded-xl border border-border p-3 text-left opacity-50"><strong className="block">Schedule for later</strong><small>Not available to book yet</small></button>
           </div>}
         </section>}
-        <div hidden={!menuReady} inert={!menuReady}>
+        <div data-order-menu="progressive-v1" hidden={!menuReady} inert={!menuReady}>
         <div className="lm-group-entry">
           <p>
             <strong>Ordering together?</strong>{" "}
