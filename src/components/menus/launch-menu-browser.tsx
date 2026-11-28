@@ -236,6 +236,7 @@ export function LaunchMenuBrowser({
     try {
       sessionStorage.removeItem("mealdeck-checkout-fulfilment-v1");
       sessionStorage.removeItem("mealdeck-order-asap-v1");
+      sessionStorage.removeItem("mealdeck-checkout-postcode-draft-v1");
     } catch { /* Current screen still resets. */ }
   }
   const [basket, setBasket] = useState<TimedLaunchBasket>(emptyTimedLaunchBasket);
@@ -511,6 +512,10 @@ export function LaunchMenuBrowser({
     }
     try {
       prepareLaunchCheckout(live.picks, live);
+      try {
+        if (orderMethod === "delivery" && verifiedPostcode) sessionStorage.setItem("mealdeck-checkout-postcode-draft-v1", verifiedPostcode);
+        else sessionStorage.removeItem("mealdeck-checkout-postcode-draft-v1");
+      } catch { /* Checkout can collect the postcode again. */ }
       setPicksOpen(false);
     } catch {
       event.preventDefault();
