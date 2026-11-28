@@ -24,6 +24,7 @@ const profiles = [
 const routes = [
   { name: "home", path: "/" },
   { name: "menus", path: "/menus" },
+  { name: "order", path: "/order" },
   { name: "offers", path: "/offers" },
   { name: "account", path: "/account" },
   { name: "play", path: "/play" },
@@ -94,6 +95,32 @@ async function navigation(page, profile) {
     assert.ok(box && box.width >= 44 && box.height >= 44, "Order button must have an adequate touch target");
   }
 }
+async function progressiveOrdering(page) {
+  const gate = page.locator('[data-order-flow="progressive-v1"]');
+  const menu = page.locator('[data-order-menu="progressive-v1"]');
+  const timing = page.getByRole("region", { name: "Choose order timing" });
+  await gate.waitFor({ state: "visible" });
+  const reset = gate.getByRole("button", { name: "Choose again", exact: true });
+  if (await reset.isVisible()) await reset.click();
+  await menu.waitFor({ state: "hidden" });
+  assert.notEqual(await menu.getAttribute("inert"), null);
+  assert.equal(await timing.isVisible(), false);
+  for (const method of ["Pickup", "Kerbside"]) {
+    const choice = gate.getByRole("button", { name: new RegExp("^" + method) });
+    await choice.click();
+    await timing.waitFor({ state: "visible" });
+    assert.equal(await menu.isVisible(), false);
+    await timing.getByRole("button", { name: /^As soon as possible/ }).click();
+    await menu.waitFor({ state: "visible" });
+    assert.equal(await menu.getAttribute("inert"), null);
+    await gate.getByRole("button", { name: "Choose again", exact: true }).click();
+    await menu.waitFor({ state: "hidden" });
+    assert.equal(await timing.isVisible(), false);
+  }
+  // Delivery is intentionally disabled by the isolated workflow environment.
+  assert.equal(await gate.getByRole("button", { name: /^Delivery/ }).isDisabled(), true);
+}
+
 async function auditPage(page, route, profile, engine) {
   const id = engine + "-" + profile.name + "-" + route.name;
   const entry = { id, route: route.path, width: profile.width, height: profile.height, engine, structural: "passed", accessibility: [], layout: null, metrics: null };
@@ -109,6 +136,7 @@ async function auditPage(page, route, profile, engine) {
     await waitFor(() => page.locator(".md-skip-link").count().then(n => n === 1), "One skip link is required");
     assert.equal(await page.locator(".md-skip-link").getAttribute("href"), "#mealdeck-main");
     if (route.name === "home") await navigation(page, profile);
+    if (route.name === "menus" || route.name === "order") await progressiveOrdering(page);
     if (route.name === "play") {
       const summary = page.locator(".md-playbook > summary");
       await summary.waitFor({state:"visible"});
