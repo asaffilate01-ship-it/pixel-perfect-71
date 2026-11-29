@@ -1,8 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import type { MouseEvent } from "react";
+import { startHomeOrder, type OrderMethod } from "@/lib/mealdeck-order-session";
 import {
   ArrowRight,
   BadgePoundSterling,
   Bike,
+  CarFront,
   Check,
   Clock3,
   Gamepad2,
@@ -93,6 +96,36 @@ const steps = [
   },
 ];
 
+function HomeOrderEntry({ deliveryLive }: { deliveryLive: boolean }) {
+  const options = [
+    { method: "delivery", title: "Delivery", detail: deliveryLive ? "Check your postcode" : "Check delivery availability", Icon: Bike },
+    { method: "pickup", title: "Pickup", detail: "Collect at the counter", Icon: Package },
+    { method: "curbside", title: "Kerbside", detail: "Collect by your car", Icon: CarFront },
+  ] as const;
+  function choose(event: MouseEvent<HTMLAnchorElement>, method: OrderMethod) {
+    // Modified clicks and new tabs retain normal link behaviour. Storage is
+    // optional: the destination will still show its ordinary order gate.
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    try { startHomeOrder(window.sessionStorage, method); } catch { /* Show the normal gate. */ }
+  }
+  return (
+    <section className="md-home-order-entry" aria-label="Start your order">
+      <h2>How would you like to order?</h2>
+      <p>Luton · Five brands, one basket</p>
+      <div className="md-home-order-methods">
+        {options.map(({ method, title, detail, Icon }) => (
+          <Link key={method} to="/menus" onClick={(event) => choose(event, method)} className="md-home-order-method">
+            <Icon aria-hidden="true" />
+            <strong>{title}</strong>
+            <small>{detail}</small>
+            <ArrowRight className="md-home-order-arrow" aria-hidden="true" />
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function LandingPage() {
   const entryPolicy = useCustomerEntryPolicy();
   const deliveryLive = useOwnDriverAvailability();
@@ -125,6 +158,7 @@ function LandingPage() {
                 Smash burgers · Chicken wings · Loaded fries · Doner · Mocktails · Milk cake
               </p>
               <p className="md-hero-tagline">{MEALDECK_BUSINESS.tagline}</p>
+              <HomeOrderEntry deliveryLive={deliveryLive} />
               <div className="md-hero-actions">
                 <Link to="/menus" className="md-btn md-btn-yellow">
                   Order from our menus <ArrowRight />
@@ -140,7 +174,7 @@ function LandingPage() {
                 </a>
               </div>
               <p className="md-hero-soon">
-                Free direct delivery within 4 km of LU4 8NU on £15+ after discounts. Enter your postcode at checkout to check live availability.
+                Free direct delivery within 4 km of LU4 8NU on £15+ after discounts, subject to postcode and live availability checks.
               </p>
               <div className="md-hero-proof">
                 <span>

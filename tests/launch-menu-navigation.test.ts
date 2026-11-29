@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { encodeOrderContext, readOrderContext, ORDER_CONTEXT_TTL_MS } from "../src/lib/mealdeck-order-session";
+import { encodeOrderContext, readOrderContext, ORDER_CONTEXT_TTL_MS, ORDER_CONTEXT_KEY, startHomeOrder } from "../src/lib/mealdeck-order-session";
 import {
   getLaunchMenuScrollTarget,
   isLaunchMenuRoute,
@@ -87,5 +87,29 @@ describe("bounded order preferences", () => {
     for (const raw of [null, "pickup", "{}", "[]", '{"version":2,"method":"dinein","asap":true,"expiresAt":1700000001000}', encodeOrderContext("pickup", true, now + 1)]) {
       expect(readOrderContext(raw, now)).toBeNull();
     }
+  });
+});
+
+describe("homepage fulfilment entry", () => {
+  test("records a fresh method without confirming timing or retaining old postcode details", () => {
+    const now = 1700000000000;
+    const saved = new Map([
+      [ORDER_CONTEXT_KEY, encodeOrderContext("pickup", true, now)],
+      ["mealdeck-checkout-postcode-draft-v1", "LU4 8NU"],
+      ["mealdeck-checkout-fulfilment-v1", "delivery"],
+      ["unrelated-payment-attempt", "keep"],
+    ]);
+    const storage = { setItem: (key: string, value: string) => { saved.set(key, value); }, removeItem: (key: string) => { saved.delete(key); } };
+    for (const method of ["delivery", "pickup", "curbside"] as const) {
+      expect(startHomeOrder(storage, method, now)).toBe(true);
+      expect(readOrderContext(saved.get(ORDER_CONTEXT_KEY) ?? null, now)).toEqual({method, asap: false, expiresAt: now + ORDER_CONTEXT_TTL_MS});
+    }
+    expect(saved.has("mealdeck-checkout-postcode-draft-v1")).toBe(false);
+    expect(saved.has("mealdeck-checkout-fulfilment-v1")).toBe(false);
+    expect(saved.get("unrelated-payment-attempt")).toBe("keep");
+  });
+  test("fails gracefully when storage is unavailable", () => {
+    const blocked = { setItem: () => { throw new Error("blocked"); }, removeItem: () => { throw new Error("blocked"); } };
+    expect(startHomeOrder(blocked, "pickup")).toBe(false);
   });
 });

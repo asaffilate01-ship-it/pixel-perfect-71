@@ -22,3 +22,20 @@ export function readOrderContext(raw: string | null, now = Date.now()): OrderCon
     return { method: value.method, asap: value.method !== "delivery" && value.asap, expiresAt: value.expiresAt };
   } catch { return null; }
 }
+
+/** Explicit homepage selection is a fresh, unconfirmed preference, never a quote. */
+export function startHomeOrder(
+  storage: Pick<Storage, "setItem" | "removeItem">,
+  method: OrderMethod,
+  now = Date.now(),
+): boolean {
+  if (!validMethod(method) || !Number.isSafeInteger(now) || now < 0 ||
+      !Number.isSafeInteger(now + ORDER_CONTEXT_TTL_MS)) return false;
+  try {
+    storage.removeItem("mealdeck-checkout-fulfilment-v1");
+    storage.removeItem("mealdeck-checkout-postcode-draft-v1");
+    storage.removeItem("mealdeck-order-asap-v1");
+    storage.setItem(ORDER_CONTEXT_KEY, encodeOrderContext(method, false, now));
+    return true;
+  } catch { return false; }
+}
