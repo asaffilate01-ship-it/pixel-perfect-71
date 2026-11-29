@@ -572,7 +572,7 @@ try {
           assert.match((await waiting).error?.message ?? "", /forbidden/);
           assert.equal(
             await scalar(
-              "select revision from mealdeck_private.ingredient_provenance where ingredient_id=$1",
+              "select revision::integer from mealdeck_private.ingredient_provenance where ingredient_id=$1",
               [baseline],
             ),
             prior.revision,
