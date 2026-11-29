@@ -66,7 +66,10 @@ import { Route as ApiWhatsappWorkerRouteImport } from './routes/api.whatsapp.wor
 import { Route as ApiMarketplaceConnectorIdCancelledRouteImport } from './routes/api.marketplace.$connectorId.cancelled'
 import { Route as ApiMarketplaceConnectorIdOrdersRouteImport } from './routes/api.marketplace.$connectorId.orders'
 import { Route as ApiMarketplaceWebhooksPlatformRouteImport } from './routes/api.marketplace.webhooks.$platform'
+import { Route as ApiOpsDeliveryBookRouteImport } from './routes/api.ops.delivery.book'
 import { Route as ApiOpsDeliveryCompareRouteImport } from './routes/api.ops.delivery.compare'
+import { Route as ApiOpsDeliveryReconcileRouteImport } from './routes/api.ops.delivery.reconcile'
+import { Route as ApiOpsMarketplaceActionsRouteImport } from './routes/api.ops.marketplace.actions'
 import { Route as LovableEmailAuthPreviewRouteImport } from './routes/lovable/email/auth/preview'
 import { Route as LovableEmailAuthWebhookRouteImport } from './routes/lovable/email/auth/webhook'
 
@@ -358,11 +361,27 @@ const ApiMarketplaceWebhooksPlatformRoute =
     path: '/api/marketplace/webhooks/$platform',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiOpsDeliveryBookRoute = ApiOpsDeliveryBookRouteImport.update({
+  id: '/api/ops/delivery/book',
+  path: '/api/ops/delivery/book',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiOpsDeliveryCompareRoute = ApiOpsDeliveryCompareRouteImport.update({
   id: '/api/ops/delivery/compare',
   path: '/api/ops/delivery/compare',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOpsDeliveryReconcileRoute = ApiOpsDeliveryReconcileRouteImport.update({
+  id: '/api/ops/delivery/reconcile',
+  path: '/api/ops/delivery/reconcile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOpsMarketplaceActionsRoute =
+  ApiOpsMarketplaceActionsRouteImport.update({
+    id: '/api/ops/marketplace/actions',
+    path: '/api/ops/marketplace/actions',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const LovableEmailAuthPreviewRoute = LovableEmailAuthPreviewRouteImport.update({
   id: '/lovable/email/auth/preview',
   path: '/lovable/email/auth/preview',
@@ -432,7 +451,10 @@ export interface FileRoutesByFullPath {
   '/api/marketplace/$connectorId/cancelled': typeof ApiMarketplaceConnectorIdCancelledRoute
   '/api/marketplace/$connectorId/orders': typeof ApiMarketplaceConnectorIdOrdersRoute
   '/api/marketplace/webhooks/$platform': typeof ApiMarketplaceWebhooksPlatformRoute
+  '/api/ops/delivery/book': typeof ApiOpsDeliveryBookRoute
   '/api/ops/delivery/compare': typeof ApiOpsDeliveryCompareRoute
+  '/api/ops/delivery/reconcile': typeof ApiOpsDeliveryReconcileRoute
+  '/api/ops/marketplace/actions': typeof ApiOpsMarketplaceActionsRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
 }
@@ -494,7 +516,10 @@ export interface FileRoutesByTo {
   '/api/marketplace/$connectorId/cancelled': typeof ApiMarketplaceConnectorIdCancelledRoute
   '/api/marketplace/$connectorId/orders': typeof ApiMarketplaceConnectorIdOrdersRoute
   '/api/marketplace/webhooks/$platform': typeof ApiMarketplaceWebhooksPlatformRoute
+  '/api/ops/delivery/book': typeof ApiOpsDeliveryBookRoute
   '/api/ops/delivery/compare': typeof ApiOpsDeliveryCompareRoute
+  '/api/ops/delivery/reconcile': typeof ApiOpsDeliveryReconcileRoute
+  '/api/ops/marketplace/actions': typeof ApiOpsMarketplaceActionsRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
 }
@@ -557,7 +582,10 @@ export interface FileRoutesById {
   '/api/marketplace/$connectorId/cancelled': typeof ApiMarketplaceConnectorIdCancelledRoute
   '/api/marketplace/$connectorId/orders': typeof ApiMarketplaceConnectorIdOrdersRoute
   '/api/marketplace/webhooks/$platform': typeof ApiMarketplaceWebhooksPlatformRoute
+  '/api/ops/delivery/book': typeof ApiOpsDeliveryBookRoute
   '/api/ops/delivery/compare': typeof ApiOpsDeliveryCompareRoute
+  '/api/ops/delivery/reconcile': typeof ApiOpsDeliveryReconcileRoute
+  '/api/ops/marketplace/actions': typeof ApiOpsMarketplaceActionsRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
 }
@@ -621,7 +649,10 @@ export interface FileRouteTypes {
     | '/api/marketplace/$connectorId/cancelled'
     | '/api/marketplace/$connectorId/orders'
     | '/api/marketplace/webhooks/$platform'
+    | '/api/ops/delivery/book'
     | '/api/ops/delivery/compare'
+    | '/api/ops/delivery/reconcile'
+    | '/api/ops/marketplace/actions'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
   fileRoutesByTo: FileRoutesByTo
@@ -683,7 +714,10 @@ export interface FileRouteTypes {
     | '/api/marketplace/$connectorId/cancelled'
     | '/api/marketplace/$connectorId/orders'
     | '/api/marketplace/webhooks/$platform'
+    | '/api/ops/delivery/book'
     | '/api/ops/delivery/compare'
+    | '/api/ops/delivery/reconcile'
+    | '/api/ops/marketplace/actions'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
   id:
@@ -745,7 +779,10 @@ export interface FileRouteTypes {
     | '/api/marketplace/$connectorId/cancelled'
     | '/api/marketplace/$connectorId/orders'
     | '/api/marketplace/webhooks/$platform'
+    | '/api/ops/delivery/book'
     | '/api/ops/delivery/compare'
+    | '/api/ops/delivery/reconcile'
+    | '/api/ops/marketplace/actions'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
   fileRoutesById: FileRoutesById
@@ -806,7 +843,10 @@ export interface RootRouteChildren {
   ApiMarketplaceConnectorIdCancelledRoute: typeof ApiMarketplaceConnectorIdCancelledRoute
   ApiMarketplaceConnectorIdOrdersRoute: typeof ApiMarketplaceConnectorIdOrdersRoute
   ApiMarketplaceWebhooksPlatformRoute: typeof ApiMarketplaceWebhooksPlatformRoute
+  ApiOpsDeliveryBookRoute: typeof ApiOpsDeliveryBookRoute
   ApiOpsDeliveryCompareRoute: typeof ApiOpsDeliveryCompareRoute
+  ApiOpsDeliveryReconcileRoute: typeof ApiOpsDeliveryReconcileRoute
+  ApiOpsMarketplaceActionsRoute: typeof ApiOpsMarketplaceActionsRoute
   LovableEmailAuthPreviewRoute: typeof LovableEmailAuthPreviewRoute
   LovableEmailAuthWebhookRoute: typeof LovableEmailAuthWebhookRoute
 }
@@ -1212,11 +1252,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMarketplaceWebhooksPlatformRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/ops/delivery/book': {
+      id: '/api/ops/delivery/book'
+      path: '/api/ops/delivery/book'
+      fullPath: '/api/ops/delivery/book'
+      preLoaderRoute: typeof ApiOpsDeliveryBookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/ops/delivery/compare': {
       id: '/api/ops/delivery/compare'
       path: '/api/ops/delivery/compare'
       fullPath: '/api/ops/delivery/compare'
       preLoaderRoute: typeof ApiOpsDeliveryCompareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ops/delivery/reconcile': {
+      id: '/api/ops/delivery/reconcile'
+      path: '/api/ops/delivery/reconcile'
+      fullPath: '/api/ops/delivery/reconcile'
+      preLoaderRoute: typeof ApiOpsDeliveryReconcileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ops/marketplace/actions': {
+      id: '/api/ops/marketplace/actions'
+      path: '/api/ops/marketplace/actions'
+      fullPath: '/api/ops/marketplace/actions'
+      preLoaderRoute: typeof ApiOpsMarketplaceActionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/lovable/email/auth/preview': {
@@ -1314,7 +1375,10 @@ const rootRouteChildren: RootRouteChildren = {
     ApiMarketplaceConnectorIdCancelledRoute,
   ApiMarketplaceConnectorIdOrdersRoute: ApiMarketplaceConnectorIdOrdersRoute,
   ApiMarketplaceWebhooksPlatformRoute: ApiMarketplaceWebhooksPlatformRoute,
+  ApiOpsDeliveryBookRoute: ApiOpsDeliveryBookRoute,
   ApiOpsDeliveryCompareRoute: ApiOpsDeliveryCompareRoute,
+  ApiOpsDeliveryReconcileRoute: ApiOpsDeliveryReconcileRoute,
+  ApiOpsMarketplaceActionsRoute: ApiOpsMarketplaceActionsRoute,
   LovableEmailAuthPreviewRoute: LovableEmailAuthPreviewRoute,
   LovableEmailAuthWebhookRoute: LovableEmailAuthWebhookRoute,
 }

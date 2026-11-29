@@ -27,8 +27,8 @@ describe("MealDeck approved driver onboarding", () => {
     expect(panel).toContain("mealdeck_ops_driver_set_enabled");
     expect(panel).toContain("Confirm disable");
     expect(panel).toContain("Confirm enable");
-    expect(panel).toContain("pendingAccess?.driverId===d.driverId");
-    expect(panel).toContain("if(!canEnrol||busy||!pendingAccess");
+    expect(panel).toMatch(/pendingAccess\?\.driverId\s*===\s*d\.driverId/);
+    expect(panel).toMatch(/if\s*\(\s*!canEnrol\s*\|\|\s*busy\s*\|\|\s*!pendingAccess/);
     expect(panel).toContain("Refresh and review the latest roster");
     expect(panel).toContain("No approved drivers.");
     expect(panel).toContain("No approved driver is on shift.");

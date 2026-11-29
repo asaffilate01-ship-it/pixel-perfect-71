@@ -205,6 +205,9 @@ jobs:
       - name: Native marketplace signatures, source identity and durable intake
         run: bun test tests/mealdeck-marketplace-providers.test.ts tests/mealdeck-marketplace-ingest.test.ts
 
+      - name: Marketplace acceptance, source readback and scheduled-order safety
+        run: bun test tests/mealdeck-marketplace-actions.test.ts
+
       - name: Smart courier filtering and authenticated quote comparison
         run: bun test tests/mealdeck-smart-delivery.test.ts tests/mealdeck-smart-delivery-server.test.ts tests/mealdeck-courier-quotes.test.ts tests/mealdeck-courier-orchestration.test.ts
 
@@ -212,12 +215,18 @@ jobs:
         run: >-
           bunx eslint src/lib/mealdeck-marketplace*.ts src/lib/mealdeck-smart-delivery*.ts
           src/lib/mealdeck-courier-quotes.server.ts src/lib/mealdeck-courier-orchestration.ts
+          src/lib/mealdeck-courier-booking*.ts src/lib/mealdeck-ops-action.ts
           src/components/ops/marketplace-kitchen-panel.tsx src/components/ops/kitchen-source-workspace.tsx
           src/components/ops/smart-delivery-review.tsx src/components/ops/driver-dispatch-panel.tsx
-          src/routes/api.marketplace.*.ts src/routes/api.ops.delivery.compare.ts
+          src/components/ops/courier-bookings-panel.tsx
+          src/routes/api.marketplace.*.ts src/routes/api.ops.delivery.*.ts src/routes/api.ops.marketplace.actions.ts
           tests/mealdeck-marketplace*.test.ts tests/mealdeck-marketplace-kitchen.test.tsx
           tests/mealdeck-smart-delivery*.test.ts tests/mealdeck-courier-quotes.test.ts
+          tests/mealdeck-courier-booking*.test.ts tests/mealdeck-courier-booking-ui.test.tsx
           --rule 'prettier/prettier: off'
+
+      - name: Durable external booking, provider recovery and staff register regressions
+        run: bun test tests/mealdeck-courier-booking-providers.test.ts tests/mealdeck-courier-booking-server.test.ts tests/mealdeck-courier-booking-ui.test.tsx
 
       - name: Operational evidence freshness and marketplace health
         run: node --experimental-strip-types --test tests/mealdeck-ops-evidence.test.mjs
@@ -395,6 +404,12 @@ jobs:
 
       - name: Native marketplace ingestion and scoped kitchen board in disposable database
         run: node tests/postgres/marketplace-observe-board-behavior.mjs
+
+      - name: Marketplace native acceptance ledger and confirmed source transitions
+        run: node tests/postgres/marketplace-native-actions-behavior.mjs
+
+      - name: External courier ownership, immutable intent and verified staff handover
+        run: node tests/postgres/external-courier-bookings-behavior.mjs
 
       - name: Own-driver context, current assignments and courier comparison isolation
         run: node tests/postgres/local-driver-delivery-behavior.mjs
@@ -877,6 +892,8 @@ jobs:
             munchbox-cinema-export,
             marketplace-ledger-foundation,
             marketplace-observe-board,
+            marketplace-native-actions,
+            external-courier-bookings,
             local-driver-delivery,
             receipt-archive,
             staff-cash-orders,

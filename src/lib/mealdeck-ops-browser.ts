@@ -118,6 +118,10 @@ export async function opsRpc<T>(
         "Your staff role is not permitted to access this area.",
       );
     }
+    if (/mealdeck_courier_booking_(exists|handover_unverified|delivery_unverified)/.test(error.message))
+      throw new OpsRequestError("conflict", "This order has an external courier booking. Check its latest provider status in Delivery dispatch before handover, completion or another driver offer.");
+    if (name === "mealdeck_ops_courier_booking_board" && error.code === "PGRST202")
+      throw new OpsRequestError("unconfigured", "The courier booking register needs setup for this kitchen. Continue using the existing approved dispatch workflow.");
     if (name === "mealdeck_ops_driver_find_verified_email") {
       if (error.code === "PGRST202")
         throw new OpsRequestError(
