@@ -1769,7 +1769,7 @@ export function KitchenOrderCard({
         )}
         {order.fulfilment === "delivery" &&
         (order.pass?.status === "sealed" || order.pass?.status === "ready_for_handoff") ? (
-          <div className="space-y-2" aria-label="Own-driver delivery progress">
+          <div className="space-y-2" aria-label="Delivery handover and completion">
             {order.driverStatus === "with_driver" ? (
               <button
                 type="button"
@@ -1786,13 +1786,14 @@ export function KitchenOrderCard({
                 disabled={disabled || !order.driverVersion}
                 onClick={() => onDriver("with_driver")}
               >
-                {saving ? "Saving…" : "Hand over to our driver"}
+                {saving ? "Saving…" : "Hand over to driver"}
               </button>
             ) : (
               <p role="status">Delivered · confirmed</p>
             )}
             <p className="md-kds-action-hint">
-              Verify the full delivery address and every bag before driver handover.
+              Verify the courier’s identity, full delivery address and every sealed bag before handover.
+              External courier progress must be verified in Delivery dispatch before handover or completion.
             </p>
           </div>
         ) : order.pass?.status === "ready_for_handoff" ? (

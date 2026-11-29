@@ -79,6 +79,9 @@ export const marketplaceObservationSchema = z
     // independently; a legacy bridge cannot grant payment or kitchen authority.
     paymentStatus: z.enum(["provider_prepaid", "cash_due", "unverified"]).optional(),
     cashDuePence: money.nullable().optional(),
+    // Native Deliveroo evidence only; an accepted scheduled order still needs
+    // its explicit provider confirmation before it may enter preparation.
+    preparationRequiresConfirmation: z.boolean().optional(),
     currency: z.literal("GBP"),
     totalPence: money,
     placedAt: timestamp,

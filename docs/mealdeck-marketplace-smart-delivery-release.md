@@ -1,5 +1,11 @@
 # Marketplace orders and smart delivery — 29 November 2026
 
+This document records the intake/comparison release in PR 320. The next phase
+adds [native marketplace acceptance](mealdeck-marketplace-native-actions.md) and
+[durable external courier booking and recovery](mealdeck-courier-booking-release.md).
+Use those operation guides for the later source behavior and installation order;
+the boundaries below describe this earlier phase.
+
 ## Delivered source scope
 
 The staff kitchen workspace now has **MealDeck orders** and **Marketplace orders**
