@@ -100,7 +100,8 @@ async function historyChecks(page, label) {
   await reference().fill("");
   await search().click();
   await waitFor(async () => await rows().count() === 10, "Just Eat source filtering returns its saved records");
-  assert.ok(!(await results().innerText()).includes("Deliveroo"));
+  assert.equal(await results().getByRole("button", { name: /^View saved Just Eat order / }).count(), 10);
+  assert.equal(await results().getByRole("button", { name: /^View saved Deliveroo order / }).count(), 0);
 
   // A request may still finish after cancellation. Its old filter result must
   // never replace the newly requested source's results.
@@ -115,8 +116,10 @@ async function historyChecks(page, label) {
   await waitFor(async () => await rows().count() === 10, "New source filter loads while the old response is held");
   await release();
   assert.equal(await source().inputValue(), "uber_eats");
-  assert.ok((await results().innerText()).includes("Uber Eats"));
-  assert.ok(!(await results().innerText()).includes("Deliveroo"), "Late old-filter data stays discarded");
+  // Visual platform badges are uppercase in the real stylesheet. Assert the
+  // exact accessible source labels, including the absence of old-filter rows.
+  assert.equal(await results().getByRole("button", { name: /^View saved Uber Eats order / }).count(), 10);
+  assert.equal(await results().getByRole("button", { name: /^View saved Deliveroo order / }).count(), 0, "Late old-filter data stays discarded");
 
   await page.getByRole("button", { name: "Delay history details", exact: true }).click();
   before = await reads();
