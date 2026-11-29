@@ -16,13 +16,8 @@ import {
   lookupUberDirectDelivery,
   type CourierBookingReference,
   type CourierBookingProviderResult,
-  type JustEatGoBookingConfig,
-  type UberDirectBookingConfig,
 } from "./mealdeck-courier-booking-providers.server";
-import {
-  getJustEatGoAccessToken,
-  getUberDirectAccessToken,
-} from "./mealdeck-courier-quotes.server";
+import { readCourierRecoverySession } from "./mealdeck-courier-recovery-session.server";
 import {
   compareSmartDeliveryOrder,
   readSmartDeliveryConfiguration,
@@ -179,75 +174,17 @@ function safeResponse(clients: PaymentClients, record: StoredBooking, clock: () 
   return Response.json(response, { headers: PAYMENT_NO_STORE });
 }
 
-/** Recovery is still available after the new-booking switches are turned off.
- * It requires the original account and environment; credentials are never read from the browser or ledger. */
+/** Staff recovery and the supervised worker share the original-account check. */
 async function providerSession(
   record: StoredBooking,
   env: MealDeckRuntimeEnv,
   fetcher: typeof fetch,
-): Promise<
-  | { provider: "uber_direct"; config: UberDirectBookingConfig }
-  | { provider: "just_eat_go"; config: JustEatGoBookingConfig }
-> {
-  if (!record.live) throw recoveryRequired();
-  if (record.booking.provider === "uber_direct") {
-    if (
-      env["MEALDECK_UBER_DIRECT_APPROVAL"] !== "signed-off" ||
-      env["MEALDECK_UBER_DIRECT_CUSTOMER_ID"] !== record.account ||
-      !env["MEALDECK_UBER_DIRECT_CLIENT_ID"] ||
-      !env["MEALDECK_UBER_DIRECT_CLIENT_SECRET"]
-    )
-      throw recoveryRequired();
-    const accessToken = await getUberDirectAccessToken(
-      {
-        clientId: env["MEALDECK_UBER_DIRECT_CLIENT_ID"]!,
-        clientSecret: env["MEALDECK_UBER_DIRECT_CLIENT_SECRET"]!,
-      },
-      fetcher,
-    );
-    if (!accessToken) throw recoveryRequired();
-    return {
-      provider: "uber_direct",
-      config: {
-        accessToken,
-        customerId: record.account,
-        environment: "production",
-        priceBasis: "all_in",
-      },
-    };
-  }
-  if (
-    env["MEALDECK_JUST_EAT_GO_APPROVAL"] !== "signed-off" ||
-    env["MEALDECK_JUST_EAT_GO_COLLECT_POINT_ID"] !== record.account ||
-    env["MEALDECK_JUST_EAT_GO_ENVIRONMENT"] !== "production" ||
-    env["MEALDECK_JUST_EAT_GO_ACCOUNT_CURRENCY"] !== "GBP" ||
-    !env["MEALDECK_JUST_EAT_GO_CLIENT_ID"] ||
-    !env["MEALDECK_JUST_EAT_GO_CLIENT_SECRET"] ||
-    !env["MEALDECK_JUST_EAT_GO_USER_AGENT"]
-  )
-    throw recoveryRequired();
-  const userAgent = env["MEALDECK_JUST_EAT_GO_USER_AGENT"]!;
-  const accessToken = await getJustEatGoAccessToken(
-    {
-      clientId: env["MEALDECK_JUST_EAT_GO_CLIENT_ID"]!,
-      clientSecret: env["MEALDECK_JUST_EAT_GO_CLIENT_SECRET"]!,
-      environment: "production",
-      userAgent,
-    },
+) {
+  return readCourierRecoverySession(
+    { provider: record.booking.provider, account: record.account, live: record.live },
+    env,
     fetcher,
   );
-  if (!accessToken) throw recoveryRequired();
-  return {
-    provider: "just_eat_go",
-    config: {
-      accessToken,
-      collectPointId: record.account,
-      environment: "production",
-      userAgent,
-      accountCurrency: "GBP",
-      priceBasis: "all_in",
-    },
-  };
 }
 
 async function saveResult(

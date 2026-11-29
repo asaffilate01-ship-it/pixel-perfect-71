@@ -215,18 +215,26 @@ jobs:
         run: >-
           bunx eslint src/lib/mealdeck-marketplace*.ts src/lib/mealdeck-smart-delivery*.ts
           src/lib/mealdeck-courier-quotes.server.ts src/lib/mealdeck-courier-orchestration.ts
-          src/lib/mealdeck-courier-booking*.ts src/lib/mealdeck-ops-action.ts
+          src/lib/mealdeck-courier-booking*.ts src/lib/mealdeck-courier-recovery*.ts
+          src/lib/mealdeck-courier-events.server.ts src/lib/mealdeck-ops-action.ts
           src/components/ops/marketplace-kitchen-panel.tsx src/components/ops/kitchen-source-workspace.tsx
           src/components/ops/smart-delivery-review.tsx src/components/ops/driver-dispatch-panel.tsx
           src/components/ops/courier-bookings-panel.tsx
-          src/routes/api.marketplace.*.ts src/routes/api.ops.delivery.*.ts src/routes/api.ops.marketplace.actions.ts
+          src/routes/api.marketplace.*.ts src/routes/api.ops.delivery.*.ts src/routes/api.delivery.*.ts src/routes/api.ops.marketplace.actions.ts
           tests/mealdeck-marketplace*.test.ts tests/mealdeck-marketplace-kitchen.test.tsx
           tests/mealdeck-smart-delivery*.test.ts tests/mealdeck-courier-quotes.test.ts
           tests/mealdeck-courier-booking*.test.ts tests/mealdeck-courier-booking-ui.test.tsx
+          tests/mealdeck-courier-events.test.ts tests/mealdeck-courier-recovery-server.test.ts
           --rule 'prettier/prettier: off'
 
       - name: Durable external booking, provider recovery and staff register regressions
         run: bun test tests/mealdeck-courier-booking-providers.test.ts tests/mealdeck-courier-booking-server.test.ts tests/mealdeck-courier-booking-ui.test.tsx
+
+      - name: Authenticated courier events and fenced status recovery
+        run: |
+          bun test tests/mealdeck-courier-events.test.ts tests/mealdeck-courier-recovery-server.test.ts
+          node --check apps/mealdeck-courier-recovery-worker/worker.mjs
+          node --test tests/mealdeck-courier-recovery-worker.test.mjs
 
       - name: Operational evidence freshness and marketplace health
         run: node --experimental-strip-types --test tests/mealdeck-ops-evidence.test.mjs
@@ -410,6 +418,9 @@ jobs:
 
       - name: External courier ownership, immutable intent and verified staff handover
         run: node tests/postgres/external-courier-bookings-behavior.mjs
+
+      - name: Courier event inbox, leased recovery and retained return history
+        run: node tests/postgres/courier-status-recovery-behavior.mjs
 
       - name: Own-driver context, current assignments and courier comparison isolation
         run: node tests/postgres/local-driver-delivery-behavior.mjs
@@ -894,6 +905,7 @@ jobs:
             marketplace-observe-board,
             marketplace-native-actions,
             external-courier-bookings,
+            courier-status-recovery,
             local-driver-delivery,
             receipt-archive,
             staff-cash-orders,

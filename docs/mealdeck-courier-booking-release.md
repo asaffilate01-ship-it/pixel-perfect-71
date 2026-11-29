@@ -4,7 +4,10 @@ This release continues the marketplace intake and courier comparison work in
 PR 320. It adds explicit staff booking, durable recovery and delivery handover
 guards for Uber Direct and UK Just Eat Go. It also adds supported native
 marketplace acceptance; see [the marketplace operation guide](mealdeck-marketplace-native-actions.md).
-All new runtime and database activation switches default off.
+All new runtime and database activation switches default off. The subsequent
+[authenticated status recovery release](mealdeck-courier-status-recovery.md) adds
+provider event intake, supervised GET checks and staff register filters. It has
+its own installation and commissioning switches.
 
 ## Staff workflow
 
@@ -166,9 +169,10 @@ and concurrent submission claims.
 
 Provider registration, live credentials, database installation, deployed runtime,
 actual sandbox/merchant acceptance and physical bag handover remain separate
-commissioning evidence. This phase does not run a webhook worker, issue provider
-cancellations, automatically retry creation, book marketplace-owned deliveries,
-or connect marketplace merchant-delivery addresses to direct-order dispatch.
+commissioning evidence. The original booking phase did not run a webhook worker; the separately
+commissioned status recovery extension now provides that worker. Neither phase
+issues provider cancellations, automatically retries creation, books marketplace-owned deliveries,
+or connects marketplace merchant-delivery addresses to direct-order dispatch.
 Source implementation and mocked verification do not establish any of those
 live outcomes.
 

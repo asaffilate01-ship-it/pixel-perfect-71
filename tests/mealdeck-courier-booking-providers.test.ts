@@ -599,6 +599,96 @@ describe("JET Go asynchronous creation and request-ID recovery", () => {
     }
   });
 
+  test("a separate return job cannot provide customer handover or completion evidence", async () => {
+    for (const status of ["IN_TRANSIT_TO_COLLECT", "COLLECTED", "DELIVERED", "CANCELLED"]) {
+      const calls: Call[] = [];
+      const result = await lookupJustEatGoDelivery(
+        { ...jetReference, providerBookingId: "jet_original_order" },
+        jetConfig,
+        transport(
+          {
+            ...jetReceipt,
+            status,
+            deliveryId: "separate_return_logistics_job",
+            deliveryProperties: { isReturn: true, reasonForReturn: "private address details" },
+          },
+          200,
+          calls,
+        ),
+        clock,
+      );
+      expect(result).toMatchObject({
+        outcome: "uncertain",
+        providerStatus: "unknown",
+        reason: "return_job_observed",
+        providerBookingId: "jet_original_order",
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.init.method).toBe("GET");
+      expect(calls[0]?.url).toContain("/status/request_frozen_quote");
+      expect(JSON.stringify(result)).not.toContain("separate_return");
+      expect(JSON.stringify(result)).not.toContain("private address");
+    }
+    expect(
+      await lookupJustEatGoDelivery(
+        jetReference,
+        jetConfig,
+        transport({
+          ...jetReceipt,
+          status: "DELIVERED",
+          deliveryProperties: { isReturn: true },
+        }),
+        clock,
+      ),
+    ).toMatchObject({
+      outcome: "uncertain",
+      providerStatus: "unknown",
+      reason: "return_job_observed",
+      providerBookingId: "jet_original_order",
+    });
+    expect(
+      await lookupJustEatGoDelivery(
+        jetReference,
+        jetConfig,
+        transport({ ...jetReceipt, status: "DELIVERED", deliveryProperties: { isReturn: false } }),
+        clock,
+      ),
+    ).toMatchObject({ outcome: "verified", providerStatus: "delivered" });
+  });
+
+  test("malformed return flags and simulator-only statuses cannot expand GET authority", async () => {
+    for (const deliveryProperties of [null, {}, { isReturn: "false" }, { isReturn: 0 }]) {
+      expect(
+        await lookupJustEatGoDelivery(
+          jetReference,
+          jetConfig,
+          transport({ ...jetReceipt, status: "DELIVERED", deliveryProperties }),
+          clock,
+        ),
+      ).toMatchObject({
+        outcome: "uncertain",
+        providerStatus: "unknown",
+        reason: "response_invalid",
+      });
+    }
+    // OpenAPI 1.0.11 defines these for the simulator request, but its live GET
+    // response enum does not document them. Do not invent a completion mapping.
+    for (const status of ["RETURNED", "IN_TRANSIT_TO_RETURN"]) {
+      expect(
+        await lookupJustEatGoDelivery(
+          jetReference,
+          jetConfig,
+          transport({ ...jetReceipt, status }),
+          clock,
+        ),
+      ).toMatchObject({
+        outcome: "uncertain",
+        providerStatus: "unknown",
+        reason: "response_invalid",
+      });
+    }
+  });
+
   test("404, unknown responses and timeouts never create a replacement delivery", async () => {
     for (const status of [404, 401, 403, 429, 500]) {
       const calls: Call[] = [];
