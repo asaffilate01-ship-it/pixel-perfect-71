@@ -215,6 +215,12 @@ jobs:
       - name: Marketplace food preparation, packing and explicit Deliveroo ready signal
         run: bun test tests/mealdeck-marketplace-preparation.test.ts tests/mealdeck-marketplace-preparation-server.test.ts tests/mealdeck-marketplace-ready-api.test.ts
 
+      - name: Saved marketplace history, current staff access and safe pagination
+        run: bun test tests/mealdeck-marketplace-history.test.ts tests/mealdeck-marketplace-history-ui.test.tsx
+
+      - name: Own-driver offer expiry, explicit recovery and current dispatch state
+        run: bun test tests/mealdeck-driver-dispatch.test.tsx
+
       - name: Smart courier filtering and authenticated quote comparison
         run: bun test tests/mealdeck-smart-delivery.test.ts tests/mealdeck-smart-delivery-server.test.ts tests/mealdeck-courier-quotes.test.ts tests/mealdeck-courier-orchestration.test.ts
 
@@ -224,16 +230,19 @@ jobs:
           src/lib/mealdeck-courier-quotes.server.ts src/lib/mealdeck-courier-orchestration.ts
           src/lib/mealdeck-courier-booking*.ts src/lib/mealdeck-courier-recovery*.ts
           src/lib/mealdeck-courier-events.server.ts src/lib/mealdeck-ops-action.ts
-          src/components/ops/marketplace-kitchen-panel.tsx src/components/ops/kitchen-source-workspace.tsx
+          src/components/ops/marketplace-kitchen-panel.tsx src/components/ops/marketplace-history-panel.tsx src/components/ops/kitchen-source-workspace.tsx
+          src/lib/mealdeck-driver-dispatch.ts
           src/components/ops/smart-delivery-review.tsx src/components/ops/driver-dispatch-panel.tsx
           src/components/ops/courier-bookings-panel.tsx
           src/routes/api.marketplace.*.ts src/routes/api.ops.delivery.*.ts src/routes/api.delivery.*.ts src/routes/api.ops.marketplace.*.ts
-          tests/mealdeck-marketplace*.test.ts tests/mealdeck-marketplace-kitchen.test.tsx
+          tests/mealdeck-marketplace*.test.ts tests/mealdeck-marketplace-kitchen.test.tsx tests/mealdeck-marketplace-history-ui.test.tsx
+          tests/mealdeck-driver-dispatch.test.tsx
           tests/mealdeck-smart-delivery*.test.ts tests/mealdeck-courier-quotes.test.ts
           tests/mealdeck-courier-booking*.test.ts tests/mealdeck-courier-booking-ui.test.tsx
           tests/mealdeck-courier-events.test.ts tests/mealdeck-courier-recovery-server.test.ts
           tests/postgres/just-eat-courier-evidence-behavior.mjs
           tests/postgres/marketplace-kitchen-preparation-behavior.mjs
+          tests/postgres/marketplace-saved-history-behavior.mjs
           --rule 'prettier/prettier: off'
 
       - name: Durable external booking, provider recovery and staff register regressions
@@ -430,6 +439,9 @@ jobs:
 
       - name: Saved marketplace preparation, one-shot readiness and current commissioning
         run: node tests/postgres/marketplace-kitchen-preparation-behavior.mjs
+
+      - name: Paged marketplace history, withdrawn connectors and read-only evidence
+        run: node tests/postgres/marketplace-saved-history-behavior.mjs
 
       - name: External courier ownership, immutable intent and verified staff handover
         run: node tests/postgres/external-courier-bookings-behavior.mjs
@@ -921,6 +933,7 @@ jobs:
             marketplace-native-actions,
             just-eat-courier-evidence,
             marketplace-kitchen-preparation,
+            marketplace-saved-history,
             external-courier-bookings,
             courier-status-recovery,
             local-driver-delivery,

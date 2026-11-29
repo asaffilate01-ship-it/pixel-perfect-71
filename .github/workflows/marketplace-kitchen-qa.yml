@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'src/components/ops/marketplace-kitchen-panel.tsx'
+      - 'src/components/ops/marketplace-history-panel.tsx'
       - 'src/lib/mealdeck-marketplace*'
       - 'src/components/ops/ops-theme.css'
       - 'src/styles.css'
@@ -13,6 +14,7 @@ on:
     branches: [main]
     paths:
       - 'src/components/ops/marketplace-kitchen-panel.tsx'
+      - 'src/components/ops/marketplace-history-panel.tsx'
       - 'src/lib/mealdeck-marketplace*'
       - 'src/components/ops/ops-theme.css'
       - 'src/styles.css'

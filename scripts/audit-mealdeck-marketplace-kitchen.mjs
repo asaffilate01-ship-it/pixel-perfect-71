@@ -41,6 +41,126 @@ async function layout(page, phase) {
   });
   assert.deepEqual(findings, [], `${phase}: accessible ticket controls and status`);
 }
+async function historyChecks(page, label) {
+  assert.equal(await page.getByLabel("Synthetic history reads", { exact: true }).innerText(), "0", "History is not fetched before it opens");
+  await page.getByRole("button", { name: "Open saved history fixture", exact: true }).click();
+  const history = page.getByRole("region", { name: "Saved marketplace history", exact: true });
+  const results = () => history.getByRole("list", { name: "Saved marketplace results", exact: true });
+  const rows = () => results().locator(":scope > li");
+  const source = () => history.getByRole("combobox", { name: "Marketplace", exact: true });
+  const view = () => history.getByRole("combobox", { name: "Saved history view", exact: true });
+  const reference = () => history.getByRole("textbox", { name: "Exact marketplace reference", exact: true });
+  const search = () => history.getByRole("button", { name: "Search saved history", exact: true });
+  const first = () => history.getByRole("button", { name: "View saved Deliveroo order HIST_%+000", exact: true });
+  const release = async () => {
+    await page.getByRole("button", { name: "Release delayed history", exact: true }).click();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+  const reads = async () => Number(await page.getByLabel("Synthetic history reads", { exact: true }).innerText());
+  await waitFor(async () => await rows().count() === 25, "Default history shows 25 unresolved saved records");
+  assert.equal(await view().inputValue(), "needs_checking");
+  assert.ok((await results().innerText()).includes("Ready acknowledgement not recorded"));
+  assert.ok((await results().innerText()).includes("2020"), "History retains dates including year");
+  for (const button of [search(), first(), history.getByRole("button", { name: "Older results", exact: true })]) {
+    const box = await button.boundingBox();
+    assert.ok(box && box.width >= 44 && box.height >= 44, "History controls have 44px targets");
+  }
+  await layout(page, "saved-history-list");
+  await page.screenshot({ path: join(output, label + "-saved-history-list.png"), fullPage: true });
+  await history.getByRole("button", { name: "Older results", exact: true }).click();
+  await waitFor(async () => await rows().count() === 5, "History retrieves the next five rows");
+  assert.equal(await first().count(), 0, "Keyset pagination does not repeat the first record");
+  assert.match(await page.getByLabel("Synthetic history cursor", { exact: true }).innerText(), /\.123456Z$/, "Paging preserves the original microseconds");
+  assert.equal(await history.getByRole("button", { name: "Older results", exact: true }).isDisabled(), true);
+  await history.getByRole("button", { name: "Back to newest results", exact: true }).click();
+  await waitFor(async () => await rows().count() === 25, "History returns to the newest matching page");
+  await first().focus();
+  await page.keyboard.press("Enter");
+  const saved = history.getByRole("article", { name: "Saved Deliveroo order HIST_%+000", exact: true });
+  await saved.waitFor();
+  for (const text of ["Stir-Fry Doner", "2×", "Included side · Rice", "Doner flavour · Medium", "Keep the selected side with each main.", "Additional fries", "Saved source: Cancelled", "Packing recorded", "Ready request saved — acknowledgement not recorded", "2020"])
+    assert.ok((await saved.innerText()).includes(text), `Saved detail retains original evidence: ${text}`);
+  assert.equal(await saved.getByRole("button").count(), 0, "Historical detail contains no preparation, resend or provider controls");
+  assert.ok(!(await saved.innerText()).includes("Sending ready signal"));
+  assert.ok(!(await saved.innerText()).includes("Confirmed for kitchen preparation"));
+  assert.ok((await history.getByRole("region", { name: "Saved marketplace acceptance", exact: true }).innerText()).includes("Acceptance confirmation saved from Deliveroo"));
+  await layout(page, "saved-history-detail");
+  await page.screenshot({ path: join(output, label + "-saved-history-detail.png"), fullPage: true });
+  await history.getByRole("button", { name: "Back to saved results", exact: true }).click();
+  await waitFor(async () => await first().evaluate(element => document.activeElement === element), "Closing detail restores the originating result's focus");
+
+  await reference().fill("hist_%+000");
+  assert.equal(await results().count(), 0, "Editing filters clears previous saved records immediately");
+  await search().click();
+  await waitFor(async () => (await history.innerText()).includes("No saved orders need checking"), "Reference matching is exact and case-sensitive");
+  await reference().fill("HIST_%+000");
+  await search().click();
+  await waitFor(async () => await rows().count() === 1, "Literal punctuation in a reference does not act as a wildcard");
+  await source().selectOption("just_eat");
+  await reference().fill("");
+  await search().click();
+  await waitFor(async () => await rows().count() === 10, "Just Eat source filtering returns its saved records");
+  assert.equal(await results().getByRole("button", { name: /^View saved Just Eat order / }).count(), 10);
+  assert.equal(await results().getByRole("button", { name: /^View saved Deliveroo order / }).count(), 0);
+
+  // A request may still finish after cancellation. Its old filter result must
+  // never replace the newly requested source's results.
+  await page.getByRole("button", { name: "Delay history lists", exact: true }).click();
+  await source().selectOption("deliveroo");
+  let before = await reads();
+  await search().click();
+  await waitFor(async () => await reads() > before, "Synthetic list request is pending");
+  await source().selectOption("uber_eats");
+  await page.getByRole("button", { name: "Delay history lists", exact: true }).click();
+  await search().click();
+  await waitFor(async () => await rows().count() === 10, "New source filter loads while the old response is held");
+  await release();
+  assert.equal(await source().inputValue(), "uber_eats");
+  // Visual platform badges are uppercase in the real stylesheet. Assert the
+  // exact accessible source labels, including the absence of old-filter rows.
+  assert.equal(await results().getByRole("button", { name: /^View saved Uber Eats order / }).count(), 10);
+  assert.equal(await results().getByRole("button", { name: /^View saved Deliveroo order / }).count(), 0, "Late old-filter data stays discarded");
+
+  await page.getByRole("button", { name: "Delay history details", exact: true }).click();
+  before = await reads();
+  await results().getByRole("button", { name: /^View saved/ }).first().click();
+  await waitFor(async () => await reads() > before, "Synthetic detail request is pending");
+  await history.getByRole("button", { name: "Back to saved results", exact: true }).click();
+  await release();
+  assert.equal(await history.getByRole("region", { name: "Saved marketplace order detail", exact: true }).count(), 0, "A closed detail cannot be restored by a late response");
+  assert.equal(await rows().count(), 10);
+  await page.getByRole("button", { name: "Delay history details", exact: true }).click();
+
+  await page.getByRole("button", { name: "Delay history lists", exact: true }).click();
+  await source().selectOption("all");
+  before = await reads();
+  await search().click();
+  await waitFor(async () => await reads() > before, "Old-kitchen list request is pending");
+  await page.getByRole("button", { name: "Switch history kitchen", exact: true }).click();
+  await page.getByRole("button", { name: "Delay history lists", exact: true }).click();
+  await history.getByRole("button", { name: "Reset history filters", exact: true }).click();
+  await waitFor(async () => (await history.innerText()).includes("No saved orders need checking"), "Changed kitchen loads its own empty saved history");
+  await release();
+  assert.equal(await results().count(), 0, "Late responses cannot restore records from the previous kitchen");
+  assert.equal(await history.getByRole("article").count(), 0);
+  await page.getByRole("button", { name: "Switch history kitchen", exact: true }).click();
+  await waitFor(async () => await rows().count() === 25, "Returning to the first kitchen begins a fresh default search");
+  assert.equal(await reference().inputValue(), "");
+  assert.equal(await source().inputValue(), "all");
+
+  await page.getByRole("button", { name: "Delay history details", exact: true }).click();
+  before = await reads();
+  await first().click();
+  await waitFor(async () => await reads() > before, "Pending detail exists before closing history");
+  await page.getByRole("button", { name: "Close saved history fixture", exact: true }).click();
+  await release();
+  assert.equal(await history.count(), 0, "Closed history retains no rendered private records");
+  await page.getByRole("button", { name: "Delay history details", exact: true }).click();
+  await page.getByRole("button", { name: "Open saved history fixture", exact: true }).click();
+  await waitFor(async () => await rows().count() === 25, "Reopening history starts a fresh first page");
+  assert.equal(await history.getByRole("region", { name: "Saved marketplace order detail", exact: true }).count(), 0);
+  await layout(page, "saved-history-recovery");
+}
 for (const [engineName, engine] of [["chromium", chromium], ["webkit", webkit]]) {
   const browser = await engine.launch();
   try {
@@ -134,9 +254,11 @@ for (const [engineName, engine] of [["chromium", chromium], ["webkit", webkit]])
         assert.equal(await page.getByLabel("Synthetic ready requests", { exact: true }).innerText(), "1");
         await layout(page, "uncertain");
         await page.screenshot({ path: join(output, label + "-uncertain.png"), fullPage: true });
+        await historyChecks(page, label);
+        assert.equal(await page.getByLabel("Synthetic ready requests", { exact: true }).innerText(), "1", "History never dispatches another ready signal");
         assert.deepEqual(apiRequests, [], "Synthetic card callbacks never access an API");
         assert.deepEqual(errors, [], "No unhandled browser errors");
-        results.push({ engine: engineName, profile: profile.name, passed: true, phases: 3, overflow: 0, accessibility: 0, providerRequests: 0 });
+        results.push({ engine: engineName, profile: profile.name, passed: true, phases: 6, overflow: 0, accessibility: 0, providerRequests: 0 });
         console.log("PASS marketplace kitchen " + label);
       } catch (error) {
         await page.screenshot({ path: join(output, label + "-failure.png"), fullPage: true }).catch(() => {});
@@ -149,5 +271,5 @@ for (const [engineName, engine] of [["chromium", chromium], ["webkit", webkit]])
 }
 const passed = results.filter(result => result.passed).length;
 await writeFile(join(output, "report.json"), JSON.stringify({ syntheticOnly: true, results }, null, 2));
-await writeFile(join(output, "summary.md"), `# Marketplace kitchen browser QA\n\n${passed}/${results.length} Chromium/WebKit viewport scenarios passed. Each covers initial, acknowledged and uncertain preparation states.\n\nSynthetic local callbacks only; no production authentication, provider requests or customer data.\n\n` + results.map(result => `- ${result.passed ? "PASS" : "FAIL"} ${result.engine} ${result.profile}${result.passed ? ": keyboard/touch preparation, packing, retained ready history, zero overflow and zero accessibility violations." : ": " + result.error}`).join("\n") + "\n");
+await writeFile(join(output, "summary.md"), `# Marketplace kitchen browser QA\n\n${passed}/${results.length} Chromium/WebKit viewport scenarios passed. Each covers preparation plus paged saved history, complete read-only detail and stale-response recovery.\n\nSynthetic local callbacks only; no production authentication, provider requests or customer data.\n\n` + results.map(result => `- ${result.passed ? "PASS" : "FAIL"} ${result.engine} ${result.profile}${result.passed ? ": keyboard/touch preparation, packing, exact history filters, pagination, scope/detail cancellation, zero overflow and zero accessibility violations." : ": " + result.error}`).join("\n") + "\n");
 assert.equal(passed, results.length, "Every marketplace kitchen scenario must pass");

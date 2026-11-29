@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Truck, RefreshCw, ShieldCheck, UserPlus } from "lucide-react";
 import { opsRpc } from "@/lib/mealdeck-ops-browser";
@@ -11,49 +11,227 @@ import {
   type CourierBookingSummary,
 } from "@/lib/mealdeck-courier-booking";
 import { COURIER_PROVIDER_LABELS } from "@/lib/mealdeck-courier-orchestration";
+import {
+  DRIVER_DISPATCH_PHASE_LABELS,
+  driverDispatchAvailableDrivers,
+  driverDispatchBoardSchema,
+  driverDispatchCanCompare,
+  driverDispatchCanOffer,
+  driverDispatchFresh,
+  driverDispatchPhase,
+  driverDispatchScopeMatches,
+  driverOfferResponseSchema,
+  retainDriverDispatchAssignments,
+  type DriverDispatchBoard,
+  type DriverDispatchOrder,
+} from "@/lib/mealdeck-driver-dispatch";
 
 const driverId = z.uuid();
-const dispatchSchema = z.strictObject({
-  drivers: z
-    .array(
-      z.strictObject({
-        driverId,
-        name: z.string(),
-        onShift: z.boolean(),
-        enabled: z.boolean(),
-      }),
-    )
-    .max(300),
-  orders: z
-    .array(
-      z.strictObject({
-        jobId: driverId,
-        postcode: z.string(),
-        assignment: z.string().nullable(),
-        assignedDriver: driverId.nullable(),
-        driverStatus: z.string(),
-        createdAt: z.string(),
-      }),
-    )
-    .max(25),
-});
-type Dispatch = z.infer<typeof dispatchSchema>;
+const dispatchTime = (value: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
 
-export function OpsDriverDispatchPanel({
-  tenantId,
-  locationId,
-  canEnrol,
-  canManage,
+export function DriverDispatchOrderSummary({
+  order,
+  board,
+  showStatus = true,
 }: {
+  order: DriverDispatchOrder;
+  board: DriverDispatchBoard;
+  showStatus?: boolean;
+}) {
+  const phase = driverDispatchPhase(order, board);
+  return (
+    <>
+      <strong className="md-ops-ink">
+        {order.orderNumber
+          ? "Order " + order.orderNumber
+          : "Job …" + order.jobId.slice(-6).toUpperCase()}
+        {" · "}
+        {order.postcode}
+      </strong>
+      {showStatus && (
+        <p className="text-sm font-semibold md-ops-ink">{DRIVER_DISPATCH_PHASE_LABELS[phase]}</p>
+      )}
+      {order.offeredUntil && order.assignment === "offered" && (
+        <p className="text-xs md-ops-muted">
+          Offer deadline {dispatchTime(order.offeredUntil)} UK. Expiry is checked by the kitchen
+          server.
+        </p>
+      )}
+      {board.version === 1 && order.assignment !== null && (
+        <p className="text-xs md-ops-muted">
+          This kitchen needs the dispatch recovery update to review expired or declined offers here.
+        </p>
+      )}
+      {order.history.length > 0 && (
+        <details className="rounded-lg border p-2 text-xs">
+          <summary className="min-h-11 cursor-pointer content-center font-semibold md-ops-ink">
+            Offer history ({order.history.length}
+            {order.historyTruncated ? " most recent" : ""})
+          </summary>
+          <ol className="space-y-2 pt-2 md-ops-text">
+            {order.history.map((event) => (
+              <li key={event.eventId}>
+                {event.action === "offered" ? "Offer sent" : "Driver declined"}
+                {event.version === null ? "" : " · revision " + event.version}
+                {" · "}
+                {dispatchTime(event.occurredAt)} UK
+              </li>
+            ))}
+          </ol>
+          {order.historyTruncated && (
+            <p className="mt-2 md-ops-muted">Earlier events remain in the staff audit.</p>
+          )}
+        </details>
+      )}
+    </>
+  );
+}
+
+/** Presentation only: the parent validates the current board and the existing
+ * authenticated RPC remains the sole offer authority. Also used by offline QA. */
+export function DriverDispatchOrderCard({
+  order,
+  board,
+  fresh,
+  busy,
+  canManage,
+  selectedDriverId,
+  externalBooking,
+  comparison,
+  onChooseDriver,
+  onOffer,
+}: {
+  order: DriverDispatchOrder;
+  board: DriverDispatchBoard;
+  fresh: boolean;
+  busy: boolean;
+  canManage: boolean;
+  selectedDriverId: string;
+  externalBooking?: CourierBookingSummary | undefined;
+  comparison?: ReactNode;
+  onChooseDriver: (driver: string) => void;
+  onOffer: () => void;
+}) {
+  const available = driverDispatchAvailableDrivers(board);
+  const selectedAvailable = available.some((driver) => driver.driverId === selectedDriverId);
+  const canOffer = driverDispatchCanOffer(order, board);
+  return (
+    <article
+      aria-label={
+        order.orderNumber
+          ? "Delivery dispatch for order " + order.orderNumber
+          : "Own-driver delivery dispatch"
+      }
+      className="min-w-0 rounded-xl border p-4 space-y-2"
+    >
+      <DriverDispatchOrderSummary order={order} board={board} showStatus={!externalBooking} />
+      <p className="text-xs md-ops-muted">
+        {externalBooking
+          ? COURIER_PROVIDER_LABELS[externalBooking.provider] +
+            ": " +
+            COURIER_BOOKING_STATE_LABELS[externalBooking.state]
+          : "Own-driver dispatch"}
+        {" · "}Kitchen handover: {order.driverStatus}
+      </p>
+      {externalBooking && (
+        <p className="text-sm font-semibold md-ops-ink">
+          Use the original booking in Courier bookings and recovery below.
+        </p>
+      )}
+      {driverDispatchCanCompare(order) &&
+        !externalBooking &&
+        fresh &&
+        !busy &&
+        canManage &&
+        comparison}
+      {canOffer && !externalBooking && canManage && (
+        <div className="flex flex-wrap gap-2">
+          <label className="min-w-0 flex-1 text-sm font-bold md-ops-text">
+            Driver
+            <select
+              className="md-ops-field mt-1 w-full"
+              disabled={busy || !fresh || available.length === 0}
+              value={selectedAvailable ? selectedDriverId : ""}
+              onChange={(event) => onChooseDriver(event.target.value)}
+            >
+              <option value="">Choose a driver</option>
+              {available.map((driver) => (
+                <option key={driver.driverId} value={driver.driverId}>
+                  {driver.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="md-ops-button md-ops-primary self-end"
+            disabled={busy || !fresh || !selectedAvailable}
+            onClick={onOffer}
+          >
+            {order.assignment === null ? "Offer job" : "Offer again"}
+          </button>
+        </div>
+      )}
+      {!fresh && (
+        <p role="status" className="text-sm font-semibold text-amber-950">
+          Refresh dispatch before choosing or offering a driver.
+        </p>
+      )}
+      {canOffer && order.assignment !== null && !externalBooking && (
+        <p className="text-xs md-ops-muted">
+          Offering again is a new explicit staff action for this same order. Previous offers and
+          declines remain in the audit; courier comparison stays unavailable.
+        </p>
+      )}
+    </article>
+  );
+}
+
+type DriverDispatchPanelProps = {
   tenantId: string;
   locationId: string;
   canEnrol: boolean;
   canManage: boolean;
-}) {
+};
+
+export function OpsDriverDispatchPanel(props: DriverDispatchPanelProps) {
+  // A fresh session owns every callback when the kitchen changes. Returning to
+  // the original kitchen cannot revive promises from its unmounted instance.
+  return <DriverDispatchSession key={props.tenantId + ":" + props.locationId} {...props} />;
+}
+
+function DriverDispatchSession({
+  tenantId,
+  locationId,
+  canEnrol,
+  canManage,
+}: DriverDispatchPanelProps) {
+  const scopeKey = tenantId + ":" + locationId;
   const [expanded, setExpanded] = useState(false);
-  const [board, setBoard] = useState<Dispatch | null>(null);
+  const [storedBoard, setBoard] = useState<DriverDispatchBoard | null>(null);
+  const [boardScope, setBoardScope] = useState(scopeKey);
+  const board = boardScope === scopeKey ? storedBoard : null;
+  const boardRef = useRef<DriverDispatchBoard | null>(null);
+  const assignmentFloor = useRef<DriverDispatchOrder[]>([]);
+  const requestSequence = useRef(0);
+  const refreshInFlight = useRef<Promise<void> | null>(null);
+  const offering = useRef(false);
+  const [receivedAt, setReceivedAt] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const activeScope = useRef(scopeKey);
+  activeScope.current = scopeKey;
+  const mounted = useRef(true);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [newDriverEmail, setNewDriverEmail] = useState("");
@@ -68,48 +246,134 @@ export function OpsDriverDispatchPanel({
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [courierBookings, setCourierBookings] = useState<Record<string, CourierBookingSummary>>({});
   const [bookingRefresh, setBookingRefresh] = useState(0);
-  const updateBookings = useCallback((bookings: CourierBookingSummary[]) => {
-    setCourierBookings((current) =>
-      Object.fromEntries(
-        retainCourierBookingVersions(Object.values(current), bookings).map((booking) => [
-          booking.orderId,
-          booking,
-        ]),
-      ),
-    );
-  }, []);
+  const updateBookings = useCallback(
+    (bookings: CourierBookingSummary[]) => {
+      if (!mounted.current || activeScope.current !== scopeKey) return;
+      setCourierBookings((current) =>
+        Object.fromEntries(
+          retainCourierBookingVersions(Object.values(current), bookings).map((booking) => [
+            booking.orderId,
+            booking,
+          ]),
+        ),
+      );
+    },
+    [scopeKey],
+  );
   function bookingSaved(booking: CourierBookingSummary) {
-    setCourierBookings((current) => ({ ...current, [booking.orderId]: booking }));
+    if (!mounted.current || activeScope.current !== scopeKey) return;
+    updateBookings([booking]);
     setBookingRefresh((value) => value + 1);
     void refresh();
   }
-  const refresh = useCallback(async () => {
+  const refresh = useCallback((): Promise<void> => {
+    if (refreshInFlight.current) return refreshInFlight.current;
+    const sequence = ++requestSequence.current;
+    const scope = tenantId + ":" + locationId;
     setLoading(true);
     setError("");
-    try {
-      const raw = await opsRpc<unknown>("mealdeck_ops_driver_dispatch_board", {
-        p_tenant: tenantId,
-        p_location: locationId,
-      });
-      const parsed = dispatchSchema.safeParse(raw);
-      if (!parsed.success) throw new Error("Driver dispatch returned an unexpected response.");
-      setBoard(parsed.data);
-    } catch (reason) {
-      setBoard(null);
-      setError(reason instanceof Error ? reason.message : "Driver dispatch is not ready.");
-    } finally {
-      setLoading(false);
-    }
+    const task = (async () => {
+      try {
+        const raw = await opsRpc<unknown>("mealdeck_ops_driver_dispatch_board", {
+          p_tenant: tenantId,
+          p_location: locationId,
+        });
+        if (
+          !mounted.current ||
+          sequence !== requestSequence.current ||
+          activeScope.current !== scope
+        )
+          return;
+        const parsed = driverDispatchBoardSchema.safeParse(raw);
+        const received = Date.now();
+        if (
+          !parsed.success ||
+          !driverDispatchScopeMatches(parsed.data, tenantId, locationId) ||
+          !driverDispatchFresh(parsed.data, received, received)
+        )
+          throw new Error(
+            "Driver dispatch returned an unverified or stale response. Refresh before offering a job.",
+          );
+        const previousTime = boardRef.current?.serverTime;
+        if (
+          previousTime &&
+          (!parsed.data.serverTime || Date.parse(parsed.data.serverTime) < Date.parse(previousTime))
+        )
+          throw new Error(
+            "Driver dispatch returned an older snapshot. Refresh before offering a job.",
+          );
+        assignmentFloor.current = retainDriverDispatchAssignments(
+          assignmentFloor.current,
+          parsed.data.orders,
+        );
+        const retained = new Map(assignmentFloor.current.map((order) => [order.jobId, order]));
+        const next: DriverDispatchBoard = {
+          ...parsed.data,
+          orders: parsed.data.orders.map((order) => retained.get(order.jobId) ?? order),
+        };
+        boardRef.current = next;
+        setBoardScope(scope);
+        setBoard(next);
+        setReceivedAt(received);
+        setNow(received);
+      } catch (reason) {
+        if (
+          !mounted.current ||
+          sequence !== requestSequence.current ||
+          activeScope.current !== scope
+        )
+          return;
+        setBoard(null);
+        setReceivedAt(0);
+        setError(reason instanceof Error ? reason.message : "Driver dispatch is not ready.");
+      } finally {
+        if (
+          mounted.current &&
+          sequence === requestSequence.current &&
+          activeScope.current === scope
+        ) {
+          refreshInFlight.current = null;
+          setLoading(false);
+        }
+      }
+    })();
+    refreshInFlight.current = task;
+    return task;
   }, [tenantId, locationId]);
+
+  useEffect(() => {
+    mounted.current = true;
+    offering.current = false;
+    boardRef.current = null;
+    assignmentFloor.current = [];
+    setBoard(null);
+    setBoardScope(scopeKey);
+    setChoices({});
+    setCourierBookings({});
+    setReceivedAt(0);
+    setBusy(false);
+    setLoading(false);
+    return () => {
+      mounted.current = false;
+      // This counter must invalidate the latest request, not the generation at effect setup.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      requestSequence.current++;
+      refreshInFlight.current = null;
+    };
+  }, [scopeKey]);
 
   useEffect(() => {
     if (!expanded) return;
     void refresh();
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible" && !busy) void refresh();
+      if (document.visibilityState === "visible" && !busyRef.current) void refresh();
     }, 20_000);
-    return () => window.clearInterval(timer);
-  }, [expanded, refresh, busy]);
+    const freshness = window.setInterval(() => setNow(Date.now()), 5_000);
+    return () => {
+      window.clearInterval(timer);
+      window.clearInterval(freshness);
+    };
+  }, [expanded, refresh]);
 
   async function findDriverAccount() {
     if (!canEnrol || busy || !/^\S+@\S+\.\S+$/.test(newDriverEmail.trim())) return;
@@ -218,29 +482,76 @@ export function OpsDriverDispatchPanel({
   }
   async function offer(orderId: string) {
     const driver = choices[orderId];
-    if (!driver || !driverId.safeParse(driver).success || busy) return;
+    const snapshot = boardRef.current;
+    const order = snapshot?.orders.find((row) => row.jobId === orderId);
+    if (!canManage || !driver || !driverId.safeParse(driver).success || busy || offering.current)
+      return;
+    if (
+      !snapshot ||
+      !order ||
+      courierBookings[orderId] ||
+      !driverDispatchFresh(snapshot, receivedAt, Date.now()) ||
+      !driverDispatchCanOffer(order, snapshot) ||
+      !driverDispatchAvailableDrivers(snapshot).some((row) => row.driverId === driver)
+    ) {
+      setError(
+        "Refresh dispatch and choose a currently available driver before offering this job.",
+      );
+      return;
+    }
+    offering.current = true;
+    const scope = activeScope.current;
+    // A board request begun before the offer cannot undo its saved assignment.
+    requestSequence.current++;
+    refreshInFlight.current = null;
+    setReceivedAt(0);
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      await opsRpc("mealdeck_ops_driver_offer", {
+      const raw = await opsRpc("mealdeck_ops_driver_offer", {
         p_tenant: tenantId,
         p_location: locationId,
         p_order: orderId,
         p_driver: driver,
       });
+      if (!mounted.current || activeScope.current !== scope) return;
+      const result = driverOfferResponseSchema.safeParse(raw);
+      if (
+        !result.success ||
+        result.data.jobId !== orderId ||
+        (order.assignmentVersion !== null && result.data.version <= order.assignmentVersion)
+      )
+        throw new Error(
+          "The offer response could not be verified. Refresh to check the original job before trying again.",
+        );
+      assignmentFloor.current = retainDriverDispatchAssignments(assignmentFloor.current, [
+        {
+          ...order,
+          assignment: "offered",
+          assignedDriver: driver,
+          assignmentVersion: snapshot.version === 2 ? result.data.version : null,
+          offeredUntil: null,
+        },
+      ]);
+      setChoices((current) => ({ ...current, [orderId]: "" }));
       setNotice("Offer sent. The driver must accept it in their app before it expires.");
       await refresh();
     } catch (reason) {
+      if (!mounted.current || activeScope.current !== scope) return;
       setError(
         reason instanceof Error
           ? reason.message
           : "Offer could not be confirmed. Refresh before retrying.",
       );
     } finally {
-      setBusy(false);
+      if (mounted.current && activeScope.current === scope) {
+        offering.current = false;
+        setBusy(false);
+      }
     }
   }
+  const fresh = board !== null && driverDispatchFresh(board, receivedAt, now);
   return (
     <section aria-label="Delivery dispatch" className="md-ops-card rounded-2xl border p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -300,6 +611,31 @@ export function OpsDriverDispatchPanel({
                 {board.drivers.filter((d) => d.enabled && d.onShift).length} driver(s) on shift ·{" "}
                 {board.orders.length} ready delivery job(s)
               </p>
+              {!fresh && (
+                <p role="status" className="text-sm font-semibold text-amber-950">
+                  Refresh dispatch before choosing or offering a driver.
+                </p>
+              )}
+              {board.ownFleetEnabled === false && (
+                <p role="status" className="text-sm font-semibold text-amber-950">
+                  Own-driver offers are switched off. Existing assignments remain available for
+                  kitchen handover.
+                </p>
+              )}
+              {board.ordersTruncated && (
+                <p role="status" className="text-sm md-ops-muted">
+                  Showing the oldest 25 ready delivery jobs. More jobs are waiting; the full order
+                  list remains in KDS.
+                </p>
+              )}
+              {board.version === 2 &&
+                board.drivers.some((driver) => driver.enabled && driver.onShift) &&
+                driverDispatchAvailableDrivers(board).length === 0 && (
+                  <p role="status" className="text-sm font-semibold text-amber-950">
+                    Every approved driver on shift has an active job. Wait for current deliveries to
+                    finish.
+                  </p>
+                )}
               {board.drivers.filter((d) => d.enabled && d.onShift).length === 0 && (
                 <p
                   className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
@@ -324,80 +660,39 @@ export function OpsDriverDispatchPanel({
                 </p>
               )}
               <div className="grid gap-3 lg:grid-cols-2">
-                {board.orders.map((order) => {
-                  const available = board.drivers.filter((d) => d.enabled && d.onShift);
-                  const external = courierBookings[order.jobId];
-                  const awaiting =
-                    order.assignment === "offered" ||
-                    order.assignment === "assigned" ||
-                    order.assignment === "at_kitchen" ||
-                    order.assignment === "collected" ||
-                    order.assignment === "at_customer" ||
-                    order.assignment === "dropoff_reported";
-                  return (
-                    <div key={order.jobId} className="rounded-xl border p-4 space-y-2">
-                      <strong className="md-ops-ink">
-                        Job …{order.jobId.slice(-6).toUpperCase()} · {order.postcode}
-                      </strong>
-                      <p className="text-xs md-ops-muted">
-                        {external
-                          ? COURIER_PROVIDER_LABELS[external.provider] +
-                            ": " +
-                            COURIER_BOOKING_STATE_LABELS[external.state]
-                          : awaiting
-                            ? `Assigned: ${order.assignment}`
-                            : "Ready for driver"}{" "}
-                        · Kitchen handover: {order.driverStatus}
-                      </p>
-                      {external && (
-                        <p className="text-sm font-semibold md-ops-ink">
-                          Use the original booking in Courier bookings and recovery below.
-                        </p>
-                      )}
-                      {!awaiting && !external && (
-                        <SmartDeliveryReviewPanel
-                          key={tenantId + ":" + locationId + ":" + order.jobId}
-                          tenantId={tenantId}
-                          locationId={locationId}
-                          orderId={order.jobId}
-                          onChooseDriver={(driver) =>
-                            setChoices((current) => ({ ...current, [order.jobId]: driver }))
-                          }
-                          onBookingSaved={bookingSaved}
-                        />
-                      )}
-                      {!awaiting && !external && (
-                        <div className="flex flex-wrap gap-2">
-                          <label className="flex-1 text-sm font-bold md-ops-text">
-                            Driver
-                            <select
-                              className="md-ops-field mt-1 w-full"
-                              value={choices[order.jobId] ?? ""}
-                              onChange={(e) =>
-                                setChoices((c) => ({ ...c, [order.jobId]: e.target.value }))
-                              }
-                            >
-                              <option value="">Choose a driver</option>
-                              {available.map((d) => (
-                                <option key={d.driverId} value={d.driverId}>
-                                  {d.name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <button
-                            type="button"
-                            className="md-ops-button md-ops-primary self-end"
-                            disabled={busy || !choices[order.jobId]}
-                            onClick={() => void offer(order.jobId)}
-                          >
-                            Offer job
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                {board.orders.map((order) => (
+                  <DriverDispatchOrderCard
+                    key={order.jobId}
+                    order={order}
+                    board={board}
+                    fresh={fresh}
+                    busy={busy}
+                    canManage={canManage}
+                    selectedDriverId={choices[order.jobId] ?? ""}
+                    externalBooking={courierBookings[order.jobId]}
+                    onChooseDriver={(driver) =>
+                      setChoices((current) => ({ ...current, [order.jobId]: driver }))
+                    }
+                    onOffer={() => void offer(order.jobId)}
+                    comparison={
+                      <SmartDeliveryReviewPanel
+                        key={scopeKey + ":" + order.jobId}
+                        tenantId={tenantId}
+                        locationId={locationId}
+                        orderId={order.jobId}
+                        onChooseDriver={(driver) => {
+                          if (
+                            driverDispatchAvailableDrivers(board).some(
+                              (candidate) => candidate.driverId === driver,
+                            )
+                          )
+                            setChoices((current) => ({ ...current, [order.jobId]: driver }));
+                        }}
+                        onBookingSaved={bookingSaved}
+                      />
+                    }
+                  />
+                ))}
               </div>
               <div className="border-t pt-4 space-y-3">
                 <h4 className="font-bold md-ops-ink">Approved drivers</h4>
@@ -560,6 +855,7 @@ export function OpsDriverDispatchPanel({
             </>
           )}
           <OpsCourierBookingsPanel
+            key={scopeKey}
             canManage={canManage}
             tenantId={tenantId}
             locationId={locationId}
