@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { encodeOrderContext, readOrderContext, ORDER_CONTEXT_TTL_MS } from "../src/lib/mealdeck-order-session";
 import {
   getLaunchMenuScrollTarget,
   isLaunchMenuRoute,
@@ -69,4 +70,22 @@ describe("launch menu navigation", () => {
     expect(getLaunchMenuScrollTarget("wings", "items")).toBe("items");
   });
 
+});
+
+describe("bounded order preferences", () => {
+  const now = 1700000000000;
+  test("restores recent pickup and kerbside preferences only", () => {
+    for (const method of ["pickup", "curbside"] as const) {
+      expect(readOrderContext(encodeOrderContext(method, true, now), now)).toEqual({method, asap: true, expiresAt: now + ORDER_CONTEXT_TTL_MS});
+    }
+    expect(readOrderContext(encodeOrderContext("pickup", true, now), now + ORDER_CONTEXT_TTL_MS)).toBeNull();
+  });
+  test("requires a fresh server delivery check on remount", () => {
+    expect(readOrderContext(encodeOrderContext("delivery", true, now), now)?.asap).toBe(false);
+  });
+  test("rejects legacy, malformed, and implausibly future sessions", () => {
+    for (const raw of [null, "pickup", "{}", "[]", '{"version":2,"method":"dinein","asap":true,"expiresAt":1700000001000}', encodeOrderContext("pickup", true, now + 1)]) {
+      expect(readOrderContext(raw, now)).toBeNull();
+    }
+  });
 });
