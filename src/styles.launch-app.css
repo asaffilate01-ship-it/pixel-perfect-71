@@ -233,7 +233,7 @@
     bottom: var(--md-mobile-safe-bottom);
     left: 0;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
     padding: 8px max(12px, env(safe-area-inset-right, 0px))
       8px max(12px, env(safe-area-inset-left, 0px));
