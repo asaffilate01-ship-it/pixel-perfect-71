@@ -48,3 +48,24 @@ export function cleanDailySeries(value:unknown):DailyOpsPoint[]{
     Number.isSafeInteger((row as DailyOpsPoint).grossPence)&&
     (row as DailyOpsPoint).orders>=0&&(row as DailyOpsPoint).grossPence>=0).slice(0,94);
 }
+
+/** Recorded figures only, never an assertion of profit or settlement. */
+export function recordedAverageOrderPence(grossPence: number, paidOrders: number): number | null {
+  if (!Number.isSafeInteger(grossPence) || grossPence < 0 ||
+      !Number.isSafeInteger(paidOrders) || paidOrders <= 0) return null;
+  return Math.round(grossPence / paidOrders);
+}
+export function financeEvidenceFlags(value: {
+  unreconciled: boolean;
+  vatCalculated: boolean;
+  actualCogsCalculated: boolean;
+  bankSettlementVerified: boolean;
+} | null): {label:string;verified:boolean;known:boolean}[] {
+  const known = value !== null;
+  return [
+    {label:"Bank settlement",verified:value?.bankSettlementVerified === true,known},
+    {label:"VAT calculation",verified:value?.vatCalculated === true,known},
+    {label:"Actual food costs",verified:value?.actualCogsCalculated === true,known},
+    {label:"Reconciliation",verified:value?.unreconciled === false && value.bankSettlementVerified === true,known},
+  ];
+}
