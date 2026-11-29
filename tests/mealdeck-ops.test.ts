@@ -1,7 +1,7 @@
 import {describe,expect,it} from "bun:test";
 import {readFileSync} from "node:fs";
 import {
-  effectiveOpsPermissions,OPS_ROLE_PERMISSIONS,OPS_PERMISSIONS,
+  effectiveOpsPermissions,OPS_ROLE_PERMISSIONS,OPS_PERMISSIONS,accessibleOpsSections,primaryOpsSections,
 } from "../src/lib/mealdeck-ops-access";
 import {
   poundsToPence,penceToPounds,packCostPerBaseUnit,
@@ -163,5 +163,20 @@ describe("Recorded finance metrics",()=>{
     expect(flags.find(x=>x.label==="Reconciliation")?.verified).toBe(false);
     expect(flags.find(x=>x.label==="VAT calculation")?.verified).toBe(true);
     expect(flags.find(x=>x.label==="Actual food costs")?.verified).toBe(false);
+  });
+});
+
+describe("Cashier workspace navigation",()=>{
+  it("shows a cashier-only grant without exposing order history or financials",()=>{
+    const p=effectiveOpsPermissions([staff("viewer",tenantA,kitchenA,["payments.collect"],["menu.read"])],tenantA,kitchenA);
+    expect(accessibleOpsSections(p).map(x=>x.id)).toEqual(["cashier"]);
+    expect(primaryOpsSections(p)).toEqual(["cashier"]);
+  });
+  it("honours denials and keeps mobile navigation bounded",()=>{
+    const denied=effectiveOpsPermissions([staff("owner",tenantA,kitchenA,[],["payments.collect"])],tenantA,kitchenA);
+    expect(accessibleOpsSections(denied).some(x=>x.id==="cashier")).toBe(false);
+    const owner=effectiveOpsPermissions([staff("owner")],tenantA,kitchenA);
+    expect(primaryOpsSections(owner)).toEqual(["overview","cashier","kitchen","orders"]);
+    expect(primaryOpsSections(effectiveOpsPermissions([staff("kitchen")],tenantA,kitchenA))).not.toContain("cashier");
   });
 });
