@@ -219,6 +219,15 @@ async function auditPage(page, route, profile, engine) {
       return n ? { domContentLoadedMs: Math.round(n.domContentLoadedEventEnd), loadMs: Math.round(n.loadEventEnd), responseMs: Math.round(n.responseEnd - n.requestStart) } : null;
     });
     await page.screenshot({ path: join(output, id + ".png"), animations: "disabled", fullPage: false });
+    if (route.name === "home") {
+      await page.getByRole("region", { name: "Start your order" }).getByRole("link", { name: /^Pickup/ }).click();
+      await page.waitForURL(url => url.pathname === "/menus");
+      const gate = page.locator('[data-order-flow="progressive-v1"]');
+      await page.getByRole("region", { name: "Choose order timing" }).waitFor({ state: "visible" });
+      assert.equal(await page.locator('[data-order-menu="progressive-v1"]').isVisible(), false);
+      await gate.getByRole("button", { name: "Choose again", exact: true }).click();
+      await gate.getByRole("button", { name: /^Pickup/ }).waitFor({ state: "visible" });
+    }
   } catch (error) {
     entry.structural = "failed";
     entry.error = safeLabel(error instanceof Error ? error.message : error);
