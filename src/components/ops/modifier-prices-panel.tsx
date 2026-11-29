@@ -19,6 +19,7 @@ type Props = {
   canWrite: boolean;
   disabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
+  onDirtyChange?: (protectedEditor: boolean) => void;
 };
 
 export function ModifierPricesPanel({
@@ -27,6 +28,7 @@ export function ModifierPricesPanel({
   canWrite,
   disabled = false,
   onBusyChange,
+  onDirtyChange,
 }: Props) {
   const id = useId();
   const request = useRef(0);
@@ -61,7 +63,6 @@ export function ModifierPricesPanel({
       if (cycle === request.current) setRows(next);
     } catch (reason) {
       if (cycle === request.current) {
-        setRows([]);
         setLoadError(
           reason instanceof Error
             ? reason.message
@@ -96,7 +97,9 @@ export function ModifierPricesPanel({
     }
   }, [loading]);
 
-  const current = rows.find((row) => row.option_id === editing?.option_id);
+  const listedCurrent = rows.find((row) => row.option_id === editing?.option_id);
+  const current = listedCurrent ?? editing;
+  const missingCurrent = !!editing && !listedCurrent;
   const groups = [...new Map(rows.map((row) => [row.group_id, row.group_name])).entries()];
   const filtered = rows.filter(
     (row) =>
@@ -104,20 +107,26 @@ export function ModifierPricesPanel({
       `${row.group_name} ${row.option_name}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const changedElsewhere = !!current && !!editing && menuOptionChanged(editing, current);
-  const needsReview = conflict || changedElsewhere;
+  const needsReview = missingCurrent || conflict || changedElsewhere;
   const draft = { name: optionName, price: amount, active };
   const dirty = !!editing && menuOptionDraftChanged(draft, editing);
+  const dirtyHandler = useRef(onDirtyChange);
+  dirtyHandler.current = onDirtyChange;
   const locked = busy || loading || disabled;
 
   useEffect(() => {
-    if (!dirty) return;
+    onDirtyChange?.(dirty || busy);
+  }, [dirty, busy, onDirtyChange]);
+  useEffect(() => () => dirtyHandler.current?.(false), []);
+  useEffect(() => {
+    if (!dirty && !busy) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, busy]);
 
   function choose(row: OpsModifierPrice, discard = false) {
     if (locked) return;
@@ -143,7 +152,8 @@ export function ModifierPricesPanel({
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!canWrite || !editing || !current || locked || loadError || needsReview || !dirty) return;
+    if (!canWrite || !editing || !listedCurrent || locked || loadError || needsReview || !dirty)
+      return;
     const checked = validateMenuOptionDraft(draft);
     if (!checked.valid) {
       setSaveError(checked.message);
@@ -200,8 +210,10 @@ export function ModifierPricesPanel({
       setRows(next);
       const latest = next.find((row) => row.option_id === selected);
       if (!latest) {
-        setEditing(null);
-        setSaveError("This option is no longer available. Choose another option.");
+        setConflict(true);
+        setSaveError(
+          "This add-on was not returned in the latest list. Your last loaded record and draft are retained. Reload to verify access, or reset your local edits.",
+        );
         return;
       }
       setEditing(latest);
@@ -281,7 +293,7 @@ export function ModifierPricesPanel({
               No add-on or upgrade options have been added to this business yet.
             </p>
           )}
-          {rows.length > 0 && (
+          {(rows.length > 0 || editing) && (
             <div className="mt-5 grid gap-5 lg:grid-cols-[1.3fr_1fr]">
               <div className="min-w-0">
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -391,6 +403,12 @@ export function ModifierPricesPanel({
                       {dirty && <span className="md-menu-unsaved">Unsaved edits</span>}
                     </div>
                     <h3 className="mt-1 break-words text-lg font-black">{current.option_name}</h3>
+                    {missingCurrent && (
+                      <p className="md-menu-review" role="alert">
+                        This add-on is absent from the latest list. These are the last loaded
+                        details and your local draft. Reload add-ons before saving.
+                      </p>
+                    )}
                     <p className="mt-2 text-sm md-ops-muted">
                       {current.affected_item_count === 0
                         ? "Changes apply wherever this choice is offered, including shared meal upgrades."
@@ -480,6 +498,23 @@ export function ModifierPricesPanel({
                         Your role can view these add-ons. A business-wide menu editor can change
                         them.
                       </p>
+                    )}
+                    {dirty && (
+                      <button
+                        type="button"
+                        className="md-ops-button md-ops-secondary mt-3"
+                        disabled={busy || loading}
+                        onClick={() => {
+                          setOptionName(editing.option_name);
+                          setAmount((editing.price_delta_pence / 100).toFixed(2));
+                          setActive(editing.active);
+                          setRequested(null);
+                          setSaveError("");
+                          setNotice("");
+                        }}
+                      >
+                        Reset add-on edits
+                      </button>
                     )}
                   </form>
                 )}

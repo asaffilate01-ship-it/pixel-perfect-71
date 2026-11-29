@@ -240,6 +240,22 @@ jobs:
       - name: Ingredient provenance, stock recovery and guarded recipe versions
         run: bun test tests/mealdeck-ingredient-provenance.test.ts tests/mealdeck-stock-movement.test.ts tests/mealdeck-recipe-edit.test.ts
 
+      - name: Scoped food-review queue and captured source history contracts
+        run: bun test tests/mealdeck-food-review-queue.test.ts tests/mealdeck-food-review-history.test.ts tests/mealdeck-food-review-ui.test.tsx
+
+      - name: Food-review workspace implementation checks
+        run: >-
+          bunx eslint src/lib/mealdeck-food-review-queue.ts src/lib/mealdeck-food-review-history.ts
+          src/components/ops/food-review-centre.tsx src/components/ops/menu-workspace.tsx
+          src/components/ops/menu-manager.tsx src/components/ops/menu-categories-panel.tsx
+          src/components/ops/modifier-prices-panel.tsx src/components/ops/operations-workspace.tsx
+          tests/mealdeck-food-review-queue.test.ts tests/mealdeck-food-review-history.test.ts
+          tests/mealdeck-food-review-ui.test.tsx
+          tests/postgres/food-review-queue-behavior.mjs tests/postgres/food-review-history-behavior.mjs
+          tests/postgres/food-review-history-concurrency.mjs
+          tests/fixtures/food-review/*.tsx tests/fixtures/food-review/*.ts scripts/audit-mealdeck-food-review.mjs
+          --rule 'prettier/prettier: off'
+
       - name: Inventory and recipe implementation checks
         run: >-
           bunx eslint src/lib/mealdeck-ingredient-provenance.ts src/lib/mealdeck-stock-movement.ts src/lib/mealdeck-stock-movement-recovery.ts src/lib/mealdeck-recipe-edit.ts
@@ -481,6 +497,11 @@ jobs:
 
       - name: UK reporting periods and durable expense recovery in disposable database
         run: node tests/postgres/finance-reporting-behavior.mjs
+
+      - name: Food-review history, source locking and paged review queue
+        run: |
+          node tests/postgres/food-review-history-behavior.mjs
+          node tests/postgres/food-review-queue-behavior.mjs
 
       - name: Ingredient, stock and recipe operations in disposable databases
         run: |
@@ -981,6 +1002,8 @@ jobs:
             marketplace-kitchen-preparation,
             marketplace-saved-history,
             product-food-information,
+            food-review-history,
+            food-review-queue,
             finance-reporting,
             menu-master-edit,
             ingredient-provenance,

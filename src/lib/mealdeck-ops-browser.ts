@@ -112,7 +112,7 @@ export async function opsRpc<T>(
         "Your staff session has expired. Sign in again to continue.",
       );
     }
-    if (/mealdeck_food_information_mfa_required/.test(error.message))
+    if (/mealdeck_food_(information|review|queue)_mfa_required/.test(error.message))
       throw new OpsRequestError("forbidden", "Complete your enrolled two-step verification before reviewing food information.");
     if (/mealdeck_ops_menu_master_mfa_required/.test(error.message))
       throw new OpsRequestError("forbidden", "Complete your enrolled two-step verification before saving this menu product.");
@@ -124,6 +124,11 @@ export async function opsRpc<T>(
         "Complete staff two-step verification before accessing Financials.",
       );
     }
+    if (/mealdeck_food_queue_scope_changed/.test(error.message))
+      throw new OpsRequestError(
+        "forbidden",
+        "Product access changed while the queue was loading. Refresh from the first page.",
+      );
     if (error.code === "42501" || /forbidden|permission/i.test(error.message)) {
       throw new OpsRequestError(
         "forbidden",
@@ -190,13 +195,50 @@ export async function opsRpc<T>(
           "Choose a valid reporting period of no more than 94 days.",
         );
     }
-    if (["mealdeck_ops_food_information", "mealdeck_ops_save_food_information"].includes(name)) {
+    if (
+      [
+        "mealdeck_ops_food_information",
+        "mealdeck_ops_save_food_information",
+        "mealdeck_ops_save_food_information_checked",
+        "mealdeck_ops_food_review_context",
+        "mealdeck_ops_food_review_history",
+        "mealdeck_ops_food_review_queue",
+      ].includes(name)
+    ) {
       if (error.code === "PGRST202")
-        throw new OpsRequestError("unconfigured", "Food-information review needs setup for this kitchen. Existing menu and recipe controls remain available.");
+        throw new OpsRequestError(
+          "unconfigured",
+          "The food-review centre and protected review history need database setup for this kitchen. Your draft is retained; no food-information change was confirmed.",
+        );
       if (/mealdeck_food_information_conflict/.test(error.message))
-        throw new OpsRequestError("conflict", "The product, recipe, ingredients or food-information record changed. Reload the saved record and review your draft again.");
+        throw new OpsRequestError(
+          "conflict",
+          "The product, recipe, ingredients or food-information record changed. Reload the saved record and review your draft again.",
+        );
+      if (
+        /mealdeck_food_review_(cursor|filter|request|history|context).*invalid|mealdeck_food_review_invalid/.test(
+          error.message,
+        )
+      )
+        throw new OpsRequestError(
+          "unavailable",
+          "This food-review page could not be verified. Reload the queue or saved review before continuing.",
+        );
+      if (/mealdeck_food_queue_cursor_mismatch/.test(error.message))
+        throw new OpsRequestError(
+          "conflict",
+          "The food-review filters or staff scope changed. Refresh the queue from its first page.",
+        );
+      if (/mealdeck_food_queue_invalid/.test(error.message))
+        throw new OpsRequestError(
+          "unavailable",
+          "Check the food-review filters and page size, then refresh the queue.",
+        );
       if (/mealdeck_food_information_invalid/.test(error.message))
-        throw new OpsRequestError("unavailable", "Check the ingredient text, allergen selections, preparation assessment and evidence reference. Publishing also needs your explicit review confirmation.");
+        throw new OpsRequestError(
+          "unavailable",
+          "Check the ingredient text, allergen selections, preparation assessment and evidence reference. Publishing also needs your explicit review confirmation.",
+        );
     }
     if (name === "mealdeck_ops_update_menu_item_checked") {
       if (error.code === "PGRST202")

@@ -46,7 +46,7 @@ export async function saveFoodInformation(
       "Confirm the ingredient, supplier and preparation information before publishing.",
     );
   const saved = verified(
-    await request<unknown>("mealdeck_ops_save_food_information", {
+    await request<unknown>("mealdeck_ops_save_food_information_checked", {
       p_tenant: scope.tenantId,
       p_location: scope.locationId,
       p_item: scope.itemId,

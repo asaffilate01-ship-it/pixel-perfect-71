@@ -1,0 +1,110 @@
+name: Food-review workspace browser QA
+on:
+  pull_request:
+    paths:
+      - "src/components/ops/operations-workspace.tsx"
+      - "src/components/ops/menu-workspace.tsx"
+      - "src/components/ops/menu-manager.tsx"
+      - "src/components/ops/menu-categories-panel.tsx"
+      - "src/components/ops/modifier-prices-panel.tsx"
+      - "src/components/ops/menu-manager.css"
+      - "src/components/ops/food-information-panel.tsx"
+      - "src/components/ops/food-review-centre.*"
+      - "src/components/ops/ops-theme.css"
+      - "src/components/ops/operations-mobile.css"
+      - "src/components/ops/staff-mobile-navigation.tsx"
+      - "src/lib/mealdeck-ops-access.ts"
+      - "src/lib/mealdeck-ops-browser.ts"
+      - "src/lib/mealdeck-menu-manager.ts"
+      - "src/lib/mealdeck-menu-master-update.ts"
+      - "src/lib/mealdeck-ops-menu-structure.ts"
+      - "src/lib/mealdeck-food-review-*.ts"
+      - "src/lib/mealdeck*food-information*.ts"
+      - "src/styles*.css"
+      - "package.json"
+      - "bun.lock"
+      - "tests/fixtures/food-review/**"
+      - "scripts/audit-mealdeck-food-review.mjs"
+      - ".github/workflows/food-review-qa.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/components/ops/operations-workspace.tsx"
+      - "src/components/ops/menu-workspace.tsx"
+      - "src/components/ops/menu-manager.tsx"
+      - "src/components/ops/menu-categories-panel.tsx"
+      - "src/components/ops/modifier-prices-panel.tsx"
+      - "src/components/ops/menu-manager.css"
+      - "src/components/ops/food-information-panel.tsx"
+      - "src/components/ops/food-review-centre.*"
+      - "src/components/ops/ops-theme.css"
+      - "src/components/ops/operations-mobile.css"
+      - "src/components/ops/staff-mobile-navigation.tsx"
+      - "src/lib/mealdeck-ops-access.ts"
+      - "src/lib/mealdeck-ops-browser.ts"
+      - "src/lib/mealdeck-menu-manager.ts"
+      - "src/lib/mealdeck-menu-master-update.ts"
+      - "src/lib/mealdeck-ops-menu-structure.ts"
+      - "src/lib/mealdeck-food-review-*.ts"
+      - "src/lib/mealdeck*food-information*.ts"
+      - "src/styles*.css"
+      - "package.json"
+      - "bun.lock"
+      - "tests/fixtures/food-review/**"
+      - "scripts/audit-mealdeck-food-review.mjs"
+      - ".github/workflows/food-review-qa.yml"
+permissions:
+  contents: read
+concurrency:
+  group: mealdeck-food-review-qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  operations-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install application and isolated browser dependencies
+        run: |
+          npm install --global bun@1.4.4 --no-audit --no-fund
+          bun install --frozen-lockfile
+          echo "MEALDECK_BROWSER_QA_PACKAGES=${RUNNER_TEMP}/mealdeck-ops-browser-tools" >> "$GITHUB_ENV"
+          npm install --prefix "$RUNNER_TEMP/mealdeck-ops-browser-tools" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.58.2 axe-core@4.11.1
+          "$RUNNER_TEMP/mealdeck-ops-browser-tools/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Verify scoped queues, captured sources and draft recovery in Chromium and WebKit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p food-review-qa-results
+          bunx --no-install vite --config tests/fixtures/food-review/vite.config.ts > food-review-qa-results/server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl -fsS --max-time 3 http://127.0.0.1:4173/tests/fixtures/food-review/__food-review-qa.html -o /dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          if test "$ready" != 1; then
+            tail -80 food-review-qa-results/server.log
+            exit 1
+          fi
+          node scripts/audit-mealdeck-food-review.mjs
+      - name: Publish synthetic keyboard, layout and recovery findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mealdeck-food-review-qa
+          path: food-review-qa-results/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Add operations QA summary
+        if: always()
+        run: |
+          if test -f food-review-qa-results/summary.md; then
+            cat food-review-qa-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi

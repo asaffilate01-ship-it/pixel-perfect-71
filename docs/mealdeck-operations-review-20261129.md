@@ -97,7 +97,10 @@ current-authority/concurrency and actual-workspace browser checks described ther
 The additive operations require coordinated installation on the independent MealDeck
 database. Source implementation does not establish that live installation or that
 supplier records have been entered. The affected-recipe view exposes current review
-states; a dedicated cross-product review queue remains separate follow-on work.
+states. The follow-on [food-review centre](mealdeck-food-review-centre-phase-20261129.md)
+now implements the cross-product queue, captured review-source history, checked food
+save locks and protected menu-workspace drafts. It retains the full configured-meal
+and catalogue-publication boundaries below.
 
 ### 2. Reviewed catalogue and configured-meal publication
 

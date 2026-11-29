@@ -3,6 +3,13 @@ import {
   type OpsFoodInformation,
 } from "../../../src/lib/mealdeck-food-information";
 import { londonBusinessDate, type FinanceReport } from "../../../src/lib/mealdeck-finance-report";
+import type { FoodReviewHistoryEntry } from "../../../src/lib/mealdeck-food-review-history";
+import {
+  syntheticCapture,
+  syntheticHistoryPage,
+  syntheticReviewContext,
+  syntheticSource,
+} from "../food-review/synthetic-sources";
 
 export const fixtureId = (n: number) => "23000000-0000-4000-8000-" + String(n).padStart(12, "0");
 export const scope = {
@@ -20,6 +27,7 @@ type Ledger = {
   recordCalls: number;
   statusCalls: number;
   sourceVersion: number;
+  foodHistory: FoodReviewHistoryEntry[];
 };
 const initial = (): Ledger => ({
   food: {
@@ -37,8 +45,10 @@ const initial = (): Ledger => ({
   recordCalls: 0,
   statusCalls: 0,
   sourceVersion: 0,
+  foodHistory: [],
 });
 const ledger: Ledger = JSON.parse(sessionStorage.getItem(key) ?? "null") ?? initial();
+ledger.foodHistory ??= [];
 let revision = 0;
 let loseExpenseReply = false;
 let failExpenseBeforeSave = false;
@@ -70,8 +80,12 @@ export function simulateConcurrentFoodChange() {
   ledger.food = {
     ...ledger.food,
     revision: ledger.food.revision + 1,
+    status: ledger.food.reviewedAt ? "reviewed" : "unreviewed",
     updatedAt: new Date().toISOString(),
   };
+  ledger.foodHistory.push(
+    syntheticCapture(ledger.food, syntheticSource(ledger.food, ledger.sourceVersion)),
+  );
   changed();
 }
 export function simulateProductSourceChange() {
@@ -95,7 +109,21 @@ export async function opsRpc<T>(name: string, args: Record<string, unknown>): Pr
   if (args.p_tenant !== scope.tenantId || args.p_location !== scope.locationId)
     throw new OpsRequestError("forbidden", "The synthetic kitchen does not match.");
   if (name === "mealdeck_ops_food_information") return structuredClone(ledger.food) as T;
-  if (name === "mealdeck_ops_save_food_information") {
+  if (name === "mealdeck_ops_food_review_context")
+    return syntheticReviewContext(
+      scope,
+      ledger.food,
+      syntheticSource(ledger.food, ledger.sourceVersion),
+      ledger.foodHistory,
+    ) as T;
+  if (name === "mealdeck_ops_food_review_history")
+    return syntheticHistoryPage(
+      scope,
+      ledger.foodHistory,
+      args.p_before_revision as number | null,
+      Number(args.p_limit),
+    ) as T;
+  if (name === "mealdeck_ops_save_food_information_checked") {
     if (
       args.p_expected_revision !== ledger.food.revision ||
       args.p_expected_basis !== ledger.food.basis
@@ -110,6 +138,9 @@ export async function opsRpc<T>(name: string, args: Record<string, unknown>): Pr
       reviewedAt: reviewed ? new Date().toISOString() : null,
       updatedAt: new Date().toISOString(),
     };
+    ledger.foodHistory.push(
+      syntheticCapture(ledger.food, syntheticSource(ledger.food, ledger.sourceVersion)),
+    );
     changed();
     return structuredClone(ledger.food) as T;
   }

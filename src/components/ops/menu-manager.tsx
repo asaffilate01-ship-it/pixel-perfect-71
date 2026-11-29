@@ -18,7 +18,10 @@ import { opsRpc } from "@/lib/mealdeck-ops-browser";
 import type { OpsPermission } from "@/lib/mealdeck-ops-access";
 import type { OpsMenuItem, OpsTaxonomy } from "@/lib/mealdeck-ops-types";
 import { penceToPounds } from "@/lib/mealdeck-ops-math";
-import { buildMenuMasterUpdateInput, verifyMenuMasterUpdateResult } from "@/lib/mealdeck-menu-master-update";
+import {
+  buildMenuMasterUpdateInput,
+  verifyMenuMasterUpdateResult,
+} from "@/lib/mealdeck-menu-master-update";
 import {
   executeMenuAvailabilityChanges,
   filterMenuItems,
@@ -54,6 +57,10 @@ type Props = {
   notice: (message: string) => void;
   menu: OpsMenuItem[];
   taxonomy: OpsTaxonomy[];
+  refreshing?: boolean;
+  refreshVersion?: number;
+  refreshError?: string;
+  onDirtyChange?: (protectedEditor: boolean) => void;
 };
 
 const blankDraft = (): MenuProductDraft => ({
@@ -90,6 +97,10 @@ function MenuManager({
   can,
   canGlobal,
   notice,
+  refreshing = false,
+  refreshVersion = 0,
+  refreshError = "",
+  onDirtyChange,
 }: Props) {
   const id = useId();
   const [taxonomy, setTaxonomy] = useState(initialTaxonomy);
@@ -104,6 +115,8 @@ function MenuManager({
   const [structureBusy, setStructureBusy] = useState(false);
   const [foodBusy, setFoodBusy] = useState(false);
   const [foodDirty, setFoodDirty] = useState(false);
+  const [categoryDirty, setCategoryDirty] = useState(false);
+  const [modifierDirty, setModifierDirty] = useState(false);
   const [foodReset, setFoodReset] = useState(0);
   const [filters, setFilters] = useState<MenuFilters>(blankFilters);
   const [limit, setLimit] = useState(pageSize);
@@ -125,18 +138,25 @@ function MenuManager({
   const bulkReview = useRef<HTMLDivElement>(null);
   const generation = useRef(0);
   const actionLock = useRef(false);
+  const dirtyHandler = useRef(onDirtyChange);
+  dirtyHandler.current = onDirtyChange;
   const globalWrite = canGlobal("menu.write");
   const localWrite = can("menu.write");
-  const busy = !!pending || routingBusy || structureBusy || foodBusy;
-  const writable = !busy && !loadError;
+  const busy = !!pending || routingBusy || structureBusy || foodBusy || refreshing;
+  const listedCurrent = rows.find((item) => item.item_id === selected?.item_id);
+  const missingCurrent = !!selected && !listedCurrent;
+  const writable = !busy && !loadError && !refreshError && !missingCurrent;
   // A failed refresh blocks writes, not the local draft. Keep the form usable
   // while staff recover their connection; save still requires a verified menu.
   const draftEditable = globalWrite && !busy;
-  const current = rows.find((item) => item.item_id === selected?.item_id);
+  // Keep the selected editor mounted if a refreshed bounded list omits it.
+  // Its retained text is a local draft; writes require a current authorised row.
+  const current = listedCurrent ?? selected;
   const productDirty = !!selected && menuDraftHasChanges(draft, selected);
   const dirty = productDirty || foodDirty;
   const changedElsewhere = !!current && !!selected && menuMasterChanged(selected, current);
   const newDirty = !!(newDraft.name || newDraft.description || newDraft.price);
+  const protectedEditor = dirty || newDirty || categoryDirty || modifierDirty || busy;
   const brands = menuBrandChoices(rows);
   const categories = menuCategoryChoices(rows, filters.brand);
   const matchingScope = filterMenuItems(rows, { ...filters, visibility: "all" });
@@ -156,9 +176,22 @@ function MenuManager({
   useEffect(
     () => () => {
       generation.current++;
+      dirtyHandler.current?.(false);
     },
     [],
   );
+  useEffect(() => {
+    onDirtyChange?.(protectedEditor);
+  }, [onDirtyChange, protectedEditor]);
+  useEffect(() => {
+    const next = initialMenu(menu);
+    if (next.error) setLoadError(next.error);
+    else {
+      setRows(next.rows);
+      setLoadError("");
+      setTaxonomy(initialTaxonomy);
+    }
+  }, [menu, initialTaxonomy]);
   useEffect(() => {
     if (!focusEditor || !editorHeading.current) return;
     editorHeading.current.focus({ preventScroll: true });
@@ -170,14 +203,14 @@ function MenuManager({
     if (bulkAction) bulkReview.current?.focus({ preventScroll: true });
   }, [bulkAction]);
   useEffect(() => {
-    if (!dirty && !newDirty) return;
+    if (!protectedEditor) return;
     const beforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", beforeUnload);
     return () => window.removeEventListener("beforeunload", beforeUnload);
-  }, [dirty, newDirty]);
+  }, [protectedEditor]);
 
   function setFilter<K extends keyof MenuFilters>(key: K, value: MenuFilters[K]) {
     setFilters((previous) => ({
@@ -371,7 +404,8 @@ function MenuManager({
   }
 
   async function saveProduct(deactivationConfirmed = false) {
-    if (!globalWrite || !selected || !current || !writable || changedElsewhere || !productDirty) return;
+    if (!globalWrite || !selected || !current || !writable || changedElsewhere || !productDirty)
+      return;
     setFeedbackArea("editor");
     const checked = validateMenuProductDraft(draft);
     if (!checked.valid) {
@@ -1023,6 +1057,12 @@ function MenuManager({
                 <p className="md-menu-product-brand mt-2">
                   {current.brand_name ?? "Unassigned brand"} · {current.category_name}
                 </p>
+                {missingCurrent && (
+                  <p role="alert" className="md-menu-review">
+                    This product was not returned in the latest menu list. Your last loaded details
+                    and draft are retained. Reload the menu to verify access before saving.
+                  </p>
+                )}
                 {requestedItem && (
                   <div className="md-menu-review" role="alert">
                     <p>Keep or discard your changes before opening another product.</p>
@@ -1030,6 +1070,7 @@ function MenuManager({
                       <button
                         type="button"
                         className="md-ops-button md-ops-secondary"
+                        disabled={busy}
                         onClick={() => setRequestedItem(null)}
                       >
                         Keep editing
@@ -1037,7 +1078,9 @@ function MenuManager({
                       <button
                         type="button"
                         className="md-ops-button md-ops-secondary"
+                        disabled={busy}
                         onClick={() => {
+                          if (busy || actionLock.current) return;
                           const next = rows.find((item) => item.item_id === requestedItem);
                           if (next) selectProduct(next);
                           else setRequestedItem(null);
@@ -1208,9 +1251,22 @@ function MenuManager({
                   tenantId={tenantId}
                   locationId={locationId}
                   itemId={current.item_id}
-                  sourceVersion={JSON.stringify([current.item_name, current.description, current.allergens])}
+                  sourceVersion={JSON.stringify([
+                    current.item_name,
+                    current.description,
+                    current.allergens,
+                  ])}
+                  refreshVersion={refreshVersion}
                   canEdit={globalWrite}
-                  disabled={!!pending || routingBusy || structureBusy || !!loadError}
+                  disabled={
+                    !!pending ||
+                    routingBusy ||
+                    structureBusy ||
+                    !!loadError ||
+                    refreshing ||
+                    !!refreshError ||
+                    missingCurrent
+                  }
                   onBusyChange={setFoodBusy}
                   onDirtyChange={setFoodDirty}
                 />
@@ -1221,7 +1277,9 @@ function MenuManager({
                       tenantId={tenantId}
                       locationId={locationId}
                       itemId={current.item_id}
-                      disabled={!!pending || !!loadError}
+                      disabled={
+                        !!pending || !!loadError || refreshing || !!refreshError || missingCurrent
+                      }
                       canActivate={globalWrite}
                       onBusyChange={setRoutingBusy}
                     />
@@ -1255,7 +1313,9 @@ function MenuManager({
                 </button>
               </div>
               <p className="md-ops-muted mt-2">
-                Save an internal catalogue draft, assign its kitchen and review it before activation. New products also need a reviewed storefront mapping before customers can order them.
+                Save an internal catalogue draft, assign its kitchen and review it before
+                activation. New products also need a reviewed storefront mapping before customers
+                can order them.
               </p>
               {creating && (
                 <form
@@ -1342,8 +1402,9 @@ function MenuManager({
           tenantId={tenantId}
           canRead={canGlobal("menu.read")}
           canWrite={globalWrite}
-          disabled={busy}
+          disabled={busy || !!refreshError}
           onBusyChange={setStructureBusy}
+          onDirtyChange={setCategoryDirty}
           onSaved={categorySaved}
         />
       </div>
@@ -1353,8 +1414,9 @@ function MenuManager({
           tenantId={tenantId}
           canRead={canGlobal("menu.read")}
           canWrite={globalWrite}
-          disabled={busy}
+          disabled={busy || !!refreshError}
           onBusyChange={setStructureBusy}
+          onDirtyChange={setModifierDirty}
         />
       </div>
     </div>
