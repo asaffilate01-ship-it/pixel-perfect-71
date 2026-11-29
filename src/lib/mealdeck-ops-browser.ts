@@ -116,6 +116,8 @@ export async function opsRpc<T>(
       throw new OpsRequestError("forbidden", "Complete your enrolled two-step verification before reviewing food information.");
     if (/mealdeck_ops_menu_master_mfa_required/.test(error.message))
       throw new OpsRequestError("forbidden", "Complete your enrolled two-step verification before saving this menu product.");
+    if (/mealdeck_(stock|ingredient|recipe_edit)_mfa_required/.test(error.message))
+      throw new OpsRequestError("forbidden", "Complete your enrolled two-step verification before using ingredient, stock or recipe records.");
     if (/mealdeck_finance_mfa_required/.test(error.message)) {
       throw new OpsRequestError(
         "forbidden",
@@ -127,6 +129,44 @@ export async function opsRpc<T>(
         "forbidden",
         "Your staff role is not permitted to access this area.",
       );
+    }
+    if (["mealdeck_ops_stock_movement_list", "mealdeck_ops_record_stock_v2", "mealdeck_ops_stock_request_status"].includes(name)) {
+      if (error.code === "PGRST202")
+        throw new OpsRequestError("unconfigured", "Stock history and safe movement recovery need database setup for this kitchen. No stock change was confirmed.");
+      if (/mealdeck_stock_ingredient_changed/.test(error.message))
+        throw new OpsRequestError("conflict", "The ingredient changed. Keep this request, check whether it recorded, and close it if unused before reviewing the current ingredient details.");
+      if (/mealdeck_stock_ingredient_unavailable/.test(error.message))
+        throw new OpsRequestError("unavailable", "The ingredient or kitchen is unavailable for a new movement. An already recorded request can still be checked.");
+      if (/mealdeck_stock_request_conflict/.test(error.message))
+        throw new OpsRequestError("conflict", "This stock request is closed or has different details. Check the saved request before creating another movement.");
+      if (/mealdeck_stock_invalid_movement/.test(error.message))
+        throw new OpsRequestError("unavailable", "Check the movement type, quantity sign and reference. Use a non-zero quantity up to 1,000,000 units with no more than three decimal places.");
+    }
+    if (["mealdeck_ops_ingredient_detail", "mealdeck_ops_save_ingredient_provenance", "mealdeck_ops_ingredient_request"].includes(name)) {
+      if (error.code === "PGRST202")
+        throw new OpsRequestError("unconfigured", "Ingredient records and history need database setup. Your draft is retained; no ingredient change was confirmed.");
+      if (/mealdeck_ingredient_(conflict|request_conflict|request_closed)/.test(error.message))
+        throw new OpsRequestError("conflict", "This ingredient or saved request changed. Check the request result and reload the current ingredient before making another change.");
+      if (/mealdeck_ingredient_unit_in_use/.test(error.message))
+        throw new OpsRequestError("conflict", "This base unit is already used by recipes, costs or stock records. Create a separate ingredient for a different unit.");
+      if (/mealdeck_ingredient_impacts_required/.test(error.message))
+        throw new OpsRequestError("unavailable", "Review and acknowledge the affected recipes before archiving this ingredient.");
+      if (/mealdeck_ingredient_invalid/.test(error.message))
+        throw new OpsRequestError("unavailable", "Check the ingredient name, unit, reorder quantity, allergen entries, source details and change note.");
+      if (error.code === "23505")
+        throw new OpsRequestError("conflict", "An ingredient already uses this name and unit. Check its current record before adding another.");
+    }
+    if (["mealdeck_ops_recipe_detail", "mealdeck_ops_save_recipe_checked", "mealdeck_ops_recipe_history_checked"].includes(name)) {
+      if (error.code === "PGRST202")
+        throw new OpsRequestError("unconfigured", "Protected recipe editing and history need database setup. Your draft is retained; no recipe change was confirmed.");
+      if (/mealdeck_recipe_edit_conflict/.test(error.message))
+        throw new OpsRequestError("conflict", "The product, recipe or ingredient source changed. Reload the saved record and compare it with your retained draft before saving again.");
+      if (/mealdeck_recipe_edit_ingredient_unavailable/.test(error.message))
+        throw new OpsRequestError("unavailable", "A recipe ingredient is unavailable or archived. Reload its current details and choose an active ingredient before saving.");
+      if (/mealdeck_recipe_edit_duplicate_ingredient/.test(error.message))
+        throw new OpsRequestError("unavailable", "Use one recipe line per ingredient and combine its quantities before saving.");
+      if (/mealdeck_recipe_edit_invalid/.test(error.message))
+        throw new OpsRequestError("unavailable", "Check the recipe yield, preparation time, method, ingredient quantities and waste percentages.");
     }
     if (["mealdeck_ops_finance_report", "mealdeck_ops_record_expense_v2", "mealdeck_ops_expense_request_status"].includes(name)) {
       if (error.code === "PGRST202")

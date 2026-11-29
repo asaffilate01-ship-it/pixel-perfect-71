@@ -1,0 +1,108 @@
+name: Ingredient, stock and recipe browser QA
+on:
+  pull_request:
+    paths:
+      - 'src/components/ops/operations-workspace.tsx'
+      - 'src/components/ops/ops-panels.tsx'
+      - 'src/components/ops/inventory-panel.tsx'
+      - 'src/components/ops/ingredient-details-panel.tsx'
+      - 'src/components/ops/stock-movement-panel.tsx'
+      - 'src/components/ops/recipe-manager.tsx'
+      - 'src/components/ops/ops-theme.css'
+      - 'src/components/ops/operations-mobile.css'
+      - 'src/components/ops/staff-mobile-navigation.tsx'
+      - 'src/lib/mealdeck-ops-access.ts'
+      - 'src/lib/mealdeck-ops-alerts.ts'
+      - 'src/lib/mealdeck-ops-browser.ts'
+      - 'src/styles.css'
+      - 'src/styles.launch-*.css'
+      - 'package.json'
+      - 'bun.lock'
+      - 'src/styles.mealdeck-rebuild.css'
+      - 'src/lib/mealdeck-ingredient-provenance.ts'
+      - 'src/lib/mealdeck-stock-movement*.ts'
+      - 'src/lib/mealdeck-recipe-edit.ts'
+      - 'tests/fixtures/ops-inventory/**'
+      - 'scripts/audit-mealdeck-ops-inventory.mjs'
+      - '.github/workflows/ops-inventory-qa.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/components/ops/operations-workspace.tsx'
+      - 'src/components/ops/ops-panels.tsx'
+      - 'src/components/ops/inventory-panel.tsx'
+      - 'src/components/ops/ingredient-details-panel.tsx'
+      - 'src/components/ops/stock-movement-panel.tsx'
+      - 'src/components/ops/recipe-manager.tsx'
+      - 'src/components/ops/ops-theme.css'
+      - 'src/components/ops/operations-mobile.css'
+      - 'src/components/ops/staff-mobile-navigation.tsx'
+      - 'src/lib/mealdeck-ops-access.ts'
+      - 'src/lib/mealdeck-ops-alerts.ts'
+      - 'src/lib/mealdeck-ops-browser.ts'
+      - 'src/styles.css'
+      - 'src/styles.launch-*.css'
+      - 'package.json'
+      - 'bun.lock'
+      - 'src/styles.mealdeck-rebuild.css'
+      - 'src/lib/mealdeck-ingredient-provenance.ts'
+      - 'src/lib/mealdeck-stock-movement*.ts'
+      - 'src/lib/mealdeck-recipe-edit.ts'
+      - 'tests/fixtures/ops-inventory/**'
+      - 'scripts/audit-mealdeck-ops-inventory.mjs'
+      - '.github/workflows/ops-inventory-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mealdeck-ops-inventory-qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  operations-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install application and isolated browser dependencies
+        run: |
+          npm install --global bun@1.4.4 --no-audit --no-fund
+          bun install --frozen-lockfile
+          echo "MEALDECK_BROWSER_QA_PACKAGES=${RUNNER_TEMP}/mealdeck-ops-browser-tools" >> "$GITHUB_ENV"
+          npm install --prefix "$RUNNER_TEMP/mealdeck-ops-browser-tools" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.58.2 axe-core@4.11.1
+          "$RUNNER_TEMP/mealdeck-ops-browser-tools/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Verify ingredient, stock and recipe recovery in Chromium and WebKit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ops-inventory-qa-results
+          bunx --no-install vite --config tests/fixtures/ops-inventory/vite.config.ts > ops-inventory-qa-results/server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl -fsS --max-time 3 http://127.0.0.1:4173/tests/fixtures/ops-inventory/__ops-inventory-qa.html -o /dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          if test "$ready" != 1; then
+            tail -80 ops-inventory-qa-results/server.log
+            exit 1
+          fi
+          node scripts/audit-mealdeck-ops-inventory.mjs
+      - name: Publish synthetic keyboard, layout and recovery findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mealdeck-ops-inventory-qa
+          path: ops-inventory-qa-results/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Add operations QA summary
+        if: always()
+        run: |
+          if test -f ops-inventory-qa-results/summary.md; then
+            cat ops-inventory-qa-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi

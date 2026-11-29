@@ -40,3 +40,6 @@ deploy/mealdeck/generated/
 cinema-draw-ledger.json
 cinema-draw.lock
 .cinema-*.tmp
+
+# Synthetic ingredient, stock and recipe browser evidence
+ops-inventory-qa-results/

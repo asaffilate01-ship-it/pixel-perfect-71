@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useBlocker } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   AlertCircle,
@@ -202,6 +202,8 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [loadedRecordsKey, setLoadedRecordsKey] = useState("");
+  const [editorDirty, setEditorDirty] = useState(false);
   const [fromDate, setFromDate] = useState(lastMonth());
   const [toDate, setToDate] = useState(dateISO(new Date()));
   const [data, setData] = useState<WorkspaceData>(blank);
@@ -216,6 +218,17 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
   const workspaceMain = useRef<HTMLElement | null>(null);
   const mobileSectionHeading = useRef<HTMLHeadingElement | null>(null);
   const focusNewSection = useRef(false);
+
+  const canLeaveEditor = useCallback(() => {
+    if (!editorDirty) return true;
+    setError("Finish or discard your ingredient or recipe draft, and resolve any saved request, before changing workspace or kitchen.");
+    setMobileMoreOpen(false);
+    return false;
+  }, [editorDirty]);
+  useBlocker({
+    shouldBlockFn: () => !canLeaveEditor(),
+    enableBeforeUnload: editorDirty,
+  });
 
   const clearStaffState = useCallback(() => {
     reqRef.current++;
@@ -232,6 +245,8 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
     setLocationState("idle");
     setLocationError("");
     setData(blank());
+    setLoadedRecordsKey("");
+    setEditorDirty(false);
     setNotice("");
     setError("");
     setPassword("");
@@ -359,6 +374,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
 
   function changeTenant(nextTenant: string) {
     if (nextTenant === tenant) return;
+    if (!canLeaveEditor()) return;
     reqRef.current++;
     locationRequest.current++;
     setLocations([]);
@@ -367,6 +383,15 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
     setLocationError("");
     setData(blank());
     setTenant(nextTenant);
+    setNotice("");
+    setError("");
+  }
+
+  function changeLocation(nextLocation: string) {
+    if (nextLocation === location || !canLeaveEditor()) return;
+    reqRef.current++;
+    setData(blank());
+    setLocation(nextLocation);
     setNotice("");
     setError("");
   }
@@ -549,7 +574,10 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
           break;
         }
       }
-      if (request === reqRef.current) setData(next);
+      if (request === reqRef.current) {
+        setData(next);
+        setLoadedRecordsKey(`${tenant}:${location}:${user.id}:${selectedSection}`);
+      }
     } catch (reason) {
       if (request === reqRef.current) {
         setError(reason instanceof Error ? reason.message : "Operations data could not be loaded.");
@@ -613,6 +641,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
     }
   }
   async function signOut() {
+    if (editorDirty && !window.confirm("Sign out and discard unsaved form changes? Saved stock and ingredient requests can be checked when this staff account signs in again in this tab.")) return;
     signingOut.current = true;
     clearStaffState();
     try {
@@ -627,6 +656,8 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
     }
   }
   const kitchenSelected = selectedSection === "kitchen";
+  const retainEditorDuringReload = (selectedSection === "recipes" || selectedSection === "ingredients") &&
+    loadedRecordsKey === `${tenant}:${location}:${user?.id}:${selectedSection}`;
   const can = (perm: OpsPermission) => permissions.has(perm);
   const canGlobal = (perm: OpsPermission) => globalPermissions.has(perm);
   const common = {
@@ -645,6 +676,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
   function selectArea(next: OpsSection, mobile = false) {
     if (!accessibleSections.some((entry) => entry.id === next)) return;
     if (selectedSection !== next) {
+      if (!canLeaveEditor()) return;
       reqRef.current++;
       setData(blank());
       setSection(next);
@@ -925,12 +957,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                       aria-label="Kitchen"
                       value={location}
                       disabled={!locations.length}
-                      onChange={(e) => {
-                        reqRef.current++;
-                        setData(blank());
-                        setLocation(e.target.value);
-                        setNotice("");
-                      }}
+                      onChange={(e) => changeLocation(e.target.value)}
                       className={"mt-1 " + field}
                     >
                       {!locations.length && <option value="">No accessible kitchens</option>}
@@ -986,11 +1013,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                       aria-label="Kitchen"
                       value={location}
                       disabled={!locations.length}
-                      onChange={(e) => {
-                        reqRef.current++;
-                        setLocation(e.target.value);
-                        setNotice("");
-                      }}
+                      onChange={(e) => changeLocation(e.target.value)}
                       className={"mt-2 " + field}
                     >
                       {!locations.length && (
@@ -1134,12 +1157,13 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                   </>
                 )}
               </div>
-            ) : loading && !kitchenSelected && selectedSection !== "cashier" ? (
+            ) : loading && !kitchenSelected && selectedSection !== "cashier" && !retainEditorDuringReload ? (
               <div role="status" className={columns}>
                 Loading authorised records for this kitchen…
               </div>
             ) : (
               <div>
+                {loading && retainEditorDuringReload && <p role="status" className="mb-4 text-sm md-ops-muted">Refreshing saved records. Your open draft is retained.</p>}
                 {kitchenSelected &&
                   (can("orders.read") ? (
                     <div className="space-y-5">
@@ -1262,6 +1286,8 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                 {selectedSection === "recipes" && (
                   <OpsRecipePanel
                     {...common}
+                    key={`${tenant}:${location}:${user.id}`}
+                    onDirtyChange={setEditorDirty}
                     recipes={data.recipes}
                     ingredients={data.ingredients}
                     menu={data.menu}
@@ -1270,6 +1296,8 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                 {selectedSection === "ingredients" && (
                   <OpsIngredientPanel
                     {...common}
+                    staffUserId={user.id}
+                    onDirtyChange={setEditorDirty}
                     ingredients={data.ingredients}
                     stock={data.stock}
                   />
@@ -1430,12 +1458,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                     aria-label="Mobile kitchen"
                     value={location}
                     disabled={!locations.length}
-                    onChange={(event) => {
-                      reqRef.current++;
-                      setData(blank());
-                      setLocation(event.target.value);
-                      setNotice("");
-                    }}
+                    onChange={(event) => changeLocation(event.target.value)}
                     className={field}
                   >
                     {!locations.length && (
