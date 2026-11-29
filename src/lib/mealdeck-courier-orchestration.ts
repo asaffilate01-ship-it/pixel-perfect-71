@@ -64,7 +64,10 @@ export async function collectCourierQuotes(
       settings.set(setting.provider, setting);
   }
   const now = Date.parse(request.requestedAt);
-  return Promise.all(COURIER_PROVIDERS.map(async (provider): Promise<CourierQuoteResult> => {
+  const started = performance.now();
+  const results = await Promise.all(COURIER_PROVIDERS.map(async (provider): Promise<CourierQuoteResult> => {
+    if (providerSettings.filter(setting => setting.provider === provider).length > 1)
+      return { provider, status: "invalid_quote", quote: null };
     const setting = settings.get(provider);
     if (!setting?.enabled) return { provider, status: "disabled", quote: null };
     const quoteAdapter = adapters[provider];
@@ -86,7 +89,7 @@ export async function collectCourierQuotes(
           result.estimatedMinutes < 1 ||
           result.estimatedMinutes > request.maximumDeliveryMinutes ||
           !Number.isFinite(Date.parse(result.expiresAt)) ||
-          Date.parse(result.expiresAt) <= now ||
+          Date.parse(result.expiresAt) <= now + Math.max(0, performance.now() - started) ||
           Date.parse(result.expiresAt) > now + 30 * 60_000)
         return { provider, status: "invalid_quote", quote: null };
       return { provider, status: "quoted", quote: result };
@@ -96,6 +99,12 @@ export async function collectCourierQuotes(
       if (timer !== undefined) clearTimeout(timer);
     }
   }));
+  // A fast provider's short-lived quote can expire while another provider is
+  // still responding. Recheck the complete set at comparison time.
+  const completedAt = now + Math.max(0, performance.now() - started);
+  return results.map(result => result.quote && Date.parse(result.quote.expiresAt) <= completedAt
+    ? { provider: result.provider, status: "invalid_quote", quote: null }
+    : result);
 }
 
 export type CheapestCourierDecision = {
@@ -121,17 +130,24 @@ export async function chooseCheapestCourier(
   if (context.alreadyBooked || context.existingBookingRequest)
     return { selected: null, reason: "booking_already_requested", results: [], bookingIntent: null };
   if (context.orderId !== request.orderId || context.locationId !== request.locationId ||
-      context.tenantId !== request.tenantId || context.currency !== request.currency)
+      context.tenantId !== request.tenantId || context.currency !== request.currency ||
+      !Number.isFinite(Date.parse(request.requestedAt)) ||
+      !Number.isSafeInteger(context.maximumDeliveryMinutes) || context.maximumDeliveryMinutes < 1 ||
+      !Number.isSafeInteger(request.maximumDeliveryMinutes) || request.maximumDeliveryMinutes < 1)
     return { selected: null, reason: "no_verified_quote", results: [], bookingIntent: null };
-  const results = await collectCourierQuotes(request, settings, adapters);
+  const maximumDeliveryMinutes = Math.min(context.maximumDeliveryMinutes, request.maximumDeliveryMinutes);
+  const scopedRequest = { ...request, maximumDeliveryMinutes };
+  const started = performance.now();
+  const results = await collectCourierQuotes(scopedRequest, settings, adapters);
+  const comparedAt = new Date(Date.parse(request.requestedAt) + Math.max(0, performance.now() - started)).toISOString();
   const validQuotes = results.flatMap((r) => r.status === "quoted" && r.quote ? [r.quote] : []);
   const decision = chooseDelivery(
-    validQuotes, request.currency, request.requestedAt, request.maximumDeliveryMinutes,
+    validQuotes, request.currency, comparedAt, maximumDeliveryMinutes,
   );
   if (!decision.selected) return {
     selected: null, reason: "no_verified_quote", results, bookingIntent: null,
   };
-  const plan = planCourierBooking(context, validQuotes, request.requestedAt);
+  const plan = planCourierBooking({ ...context, maximumDeliveryMinutes }, validQuotes, comparedAt);
   return plan.allowed ? {
     selected: decision.selected, reason: "selected", results, bookingIntent: plan.intent,
   } : {

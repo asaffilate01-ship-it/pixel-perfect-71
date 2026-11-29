@@ -50,6 +50,7 @@ import { Route as PlayPromoteRouteImport } from './routes/play_.promote'
 import { Route as PlayReceiptRouteImport } from './routes/play_.receipt'
 import { Route as WhatsappCheckoutRouteImport } from './routes/whatsapp.checkout'
 import { Route as ApiAuthEmailRouteImport } from './routes/api.auth.email'
+import { Route as ApiMarketplaceBridgeRouteImport } from './routes/api.marketplace.bridge'
 import { Route as ApiNotificationsWorkerRouteImport } from './routes/api.notifications.worker'
 import { Route as ApiOpsCashRouteImport } from './routes/api.ops.cash'
 import { Route as ApiOpsIntegrationsRouteImport } from './routes/api.ops.integrations'
@@ -62,6 +63,10 @@ import { Route as ApiWhatsappChannelRouteImport } from './routes/api.whatsapp.ch
 import { Route as ApiWhatsappCheckoutRouteImport } from './routes/api.whatsapp.checkout'
 import { Route as ApiWhatsappWebhookRouteImport } from './routes/api.whatsapp.webhook'
 import { Route as ApiWhatsappWorkerRouteImport } from './routes/api.whatsapp.worker'
+import { Route as ApiMarketplaceConnectorIdCancelledRouteImport } from './routes/api.marketplace.$connectorId.cancelled'
+import { Route as ApiMarketplaceConnectorIdOrdersRouteImport } from './routes/api.marketplace.$connectorId.orders'
+import { Route as ApiMarketplaceWebhooksPlatformRouteImport } from './routes/api.marketplace.webhooks.$platform'
+import { Route as ApiOpsDeliveryCompareRouteImport } from './routes/api.ops.delivery.compare'
 import { Route as LovableEmailAuthPreviewRouteImport } from './routes/lovable/email/auth/preview'
 import { Route as LovableEmailAuthWebhookRouteImport } from './routes/lovable/email/auth/webhook'
 
@@ -270,6 +275,11 @@ const ApiAuthEmailRoute = ApiAuthEmailRouteImport.update({
   path: '/api/auth/email',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMarketplaceBridgeRoute = ApiMarketplaceBridgeRouteImport.update({
+  id: '/api/marketplace/bridge',
+  path: '/api/marketplace/bridge',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiNotificationsWorkerRoute = ApiNotificationsWorkerRouteImport.update({
   id: '/worker',
   path: '/worker',
@@ -330,6 +340,29 @@ const ApiWhatsappWorkerRoute = ApiWhatsappWorkerRouteImport.update({
   path: '/api/whatsapp/worker',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMarketplaceConnectorIdCancelledRoute =
+  ApiMarketplaceConnectorIdCancelledRouteImport.update({
+    id: '/api/marketplace/$connectorId/cancelled',
+    path: '/api/marketplace/$connectorId/cancelled',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiMarketplaceConnectorIdOrdersRoute =
+  ApiMarketplaceConnectorIdOrdersRouteImport.update({
+    id: '/api/marketplace/$connectorId/orders',
+    path: '/api/marketplace/$connectorId/orders',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiMarketplaceWebhooksPlatformRoute =
+  ApiMarketplaceWebhooksPlatformRouteImport.update({
+    id: '/api/marketplace/webhooks/$platform',
+    path: '/api/marketplace/webhooks/$platform',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiOpsDeliveryCompareRoute = ApiOpsDeliveryCompareRouteImport.update({
+  id: '/api/ops/delivery/compare',
+  path: '/api/ops/delivery/compare',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LovableEmailAuthPreviewRoute = LovableEmailAuthPreviewRouteImport.update({
   id: '/lovable/email/auth/preview',
   path: '/lovable/email/auth/preview',
@@ -383,6 +416,7 @@ export interface FileRoutesByFullPath {
   '/whatsapp/checkout': typeof WhatsappCheckoutRoute
   '/blog/': typeof BlogIndexRoute
   '/api/auth/email': typeof ApiAuthEmailRoute
+  '/api/marketplace/bridge': typeof ApiMarketplaceBridgeRoute
   '/api/notifications/worker': typeof ApiNotificationsWorkerRoute
   '/api/ops/cash': typeof ApiOpsCashRoute
   '/api/ops/integrations': typeof ApiOpsIntegrationsRoute
@@ -395,6 +429,10 @@ export interface FileRoutesByFullPath {
   '/api/whatsapp/checkout': typeof ApiWhatsappCheckoutRoute
   '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/api/whatsapp/worker': typeof ApiWhatsappWorkerRoute
+  '/api/marketplace/$connectorId/cancelled': typeof ApiMarketplaceConnectorIdCancelledRoute
+  '/api/marketplace/$connectorId/orders': typeof ApiMarketplaceConnectorIdOrdersRoute
+  '/api/marketplace/webhooks/$platform': typeof ApiMarketplaceWebhooksPlatformRoute
+  '/api/ops/delivery/compare': typeof ApiOpsDeliveryCompareRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
 }
@@ -440,6 +478,7 @@ export interface FileRoutesByTo {
   '/whatsapp/checkout': typeof WhatsappCheckoutRoute
   '/blog': typeof BlogIndexRoute
   '/api/auth/email': typeof ApiAuthEmailRoute
+  '/api/marketplace/bridge': typeof ApiMarketplaceBridgeRoute
   '/api/notifications/worker': typeof ApiNotificationsWorkerRoute
   '/api/ops/cash': typeof ApiOpsCashRoute
   '/api/ops/integrations': typeof ApiOpsIntegrationsRoute
@@ -452,6 +491,10 @@ export interface FileRoutesByTo {
   '/api/whatsapp/checkout': typeof ApiWhatsappCheckoutRoute
   '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/api/whatsapp/worker': typeof ApiWhatsappWorkerRoute
+  '/api/marketplace/$connectorId/cancelled': typeof ApiMarketplaceConnectorIdCancelledRoute
+  '/api/marketplace/$connectorId/orders': typeof ApiMarketplaceConnectorIdOrdersRoute
+  '/api/marketplace/webhooks/$platform': typeof ApiMarketplaceWebhooksPlatformRoute
+  '/api/ops/delivery/compare': typeof ApiOpsDeliveryCompareRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
 }
@@ -498,6 +541,7 @@ export interface FileRoutesById {
   '/whatsapp/checkout': typeof WhatsappCheckoutRoute
   '/blog/': typeof BlogIndexRoute
   '/api/auth/email': typeof ApiAuthEmailRoute
+  '/api/marketplace/bridge': typeof ApiMarketplaceBridgeRoute
   '/api/notifications/worker': typeof ApiNotificationsWorkerRoute
   '/api/ops/cash': typeof ApiOpsCashRoute
   '/api/ops/integrations': typeof ApiOpsIntegrationsRoute
@@ -510,6 +554,10 @@ export interface FileRoutesById {
   '/api/whatsapp/checkout': typeof ApiWhatsappCheckoutRoute
   '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/api/whatsapp/worker': typeof ApiWhatsappWorkerRoute
+  '/api/marketplace/$connectorId/cancelled': typeof ApiMarketplaceConnectorIdCancelledRoute
+  '/api/marketplace/$connectorId/orders': typeof ApiMarketplaceConnectorIdOrdersRoute
+  '/api/marketplace/webhooks/$platform': typeof ApiMarketplaceWebhooksPlatformRoute
+  '/api/ops/delivery/compare': typeof ApiOpsDeliveryCompareRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
 }
@@ -557,6 +605,7 @@ export interface FileRouteTypes {
     | '/whatsapp/checkout'
     | '/blog/'
     | '/api/auth/email'
+    | '/api/marketplace/bridge'
     | '/api/notifications/worker'
     | '/api/ops/cash'
     | '/api/ops/integrations'
@@ -569,6 +618,10 @@ export interface FileRouteTypes {
     | '/api/whatsapp/checkout'
     | '/api/whatsapp/webhook'
     | '/api/whatsapp/worker'
+    | '/api/marketplace/$connectorId/cancelled'
+    | '/api/marketplace/$connectorId/orders'
+    | '/api/marketplace/webhooks/$platform'
+    | '/api/ops/delivery/compare'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
   fileRoutesByTo: FileRoutesByTo
@@ -614,6 +667,7 @@ export interface FileRouteTypes {
     | '/whatsapp/checkout'
     | '/blog'
     | '/api/auth/email'
+    | '/api/marketplace/bridge'
     | '/api/notifications/worker'
     | '/api/ops/cash'
     | '/api/ops/integrations'
@@ -626,6 +680,10 @@ export interface FileRouteTypes {
     | '/api/whatsapp/checkout'
     | '/api/whatsapp/webhook'
     | '/api/whatsapp/worker'
+    | '/api/marketplace/$connectorId/cancelled'
+    | '/api/marketplace/$connectorId/orders'
+    | '/api/marketplace/webhooks/$platform'
+    | '/api/ops/delivery/compare'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
   id:
@@ -671,6 +729,7 @@ export interface FileRouteTypes {
     | '/whatsapp/checkout'
     | '/blog/'
     | '/api/auth/email'
+    | '/api/marketplace/bridge'
     | '/api/notifications/worker'
     | '/api/ops/cash'
     | '/api/ops/integrations'
@@ -683,6 +742,10 @@ export interface FileRouteTypes {
     | '/api/whatsapp/checkout'
     | '/api/whatsapp/webhook'
     | '/api/whatsapp/worker'
+    | '/api/marketplace/$connectorId/cancelled'
+    | '/api/marketplace/$connectorId/orders'
+    | '/api/marketplace/webhooks/$platform'
+    | '/api/ops/delivery/compare'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
   fileRoutesById: FileRoutesById
@@ -728,6 +791,7 @@ export interface RootRouteChildren {
   WhatsappCheckoutRoute: typeof WhatsappCheckoutRoute
   BlogIndexRoute: typeof BlogIndexRoute
   ApiAuthEmailRoute: typeof ApiAuthEmailRoute
+  ApiMarketplaceBridgeRoute: typeof ApiMarketplaceBridgeRoute
   ApiOpsCashRoute: typeof ApiOpsCashRoute
   ApiOpsIntegrationsRoute: typeof ApiOpsIntegrationsRoute
   ApiOpsNotificationsRoute: typeof ApiOpsNotificationsRoute
@@ -739,6 +803,10 @@ export interface RootRouteChildren {
   ApiWhatsappCheckoutRoute: typeof ApiWhatsappCheckoutRoute
   ApiWhatsappWebhookRoute: typeof ApiWhatsappWebhookRoute
   ApiWhatsappWorkerRoute: typeof ApiWhatsappWorkerRoute
+  ApiMarketplaceConnectorIdCancelledRoute: typeof ApiMarketplaceConnectorIdCancelledRoute
+  ApiMarketplaceConnectorIdOrdersRoute: typeof ApiMarketplaceConnectorIdOrdersRoute
+  ApiMarketplaceWebhooksPlatformRoute: typeof ApiMarketplaceWebhooksPlatformRoute
+  ApiOpsDeliveryCompareRoute: typeof ApiOpsDeliveryCompareRoute
   LovableEmailAuthPreviewRoute: typeof LovableEmailAuthPreviewRoute
   LovableEmailAuthWebhookRoute: typeof LovableEmailAuthWebhookRoute
 }
@@ -1032,6 +1100,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/marketplace/bridge': {
+      id: '/api/marketplace/bridge'
+      path: '/api/marketplace/bridge'
+      fullPath: '/api/marketplace/bridge'
+      preLoaderRoute: typeof ApiMarketplaceBridgeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/notifications/worker': {
       id: '/api/notifications/worker'
       path: '/worker'
@@ -1116,6 +1191,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWhatsappWorkerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/marketplace/$connectorId/cancelled': {
+      id: '/api/marketplace/$connectorId/cancelled'
+      path: '/api/marketplace/$connectorId/cancelled'
+      fullPath: '/api/marketplace/$connectorId/cancelled'
+      preLoaderRoute: typeof ApiMarketplaceConnectorIdCancelledRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/marketplace/$connectorId/orders': {
+      id: '/api/marketplace/$connectorId/orders'
+      path: '/api/marketplace/$connectorId/orders'
+      fullPath: '/api/marketplace/$connectorId/orders'
+      preLoaderRoute: typeof ApiMarketplaceConnectorIdOrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/marketplace/webhooks/$platform': {
+      id: '/api/marketplace/webhooks/$platform'
+      path: '/api/marketplace/webhooks/$platform'
+      fullPath: '/api/marketplace/webhooks/$platform'
+      preLoaderRoute: typeof ApiMarketplaceWebhooksPlatformRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ops/delivery/compare': {
+      id: '/api/ops/delivery/compare'
+      path: '/api/ops/delivery/compare'
+      fullPath: '/api/ops/delivery/compare'
+      preLoaderRoute: typeof ApiOpsDeliveryCompareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/lovable/email/auth/preview': {
       id: '/lovable/email/auth/preview'
       path: '/lovable/email/auth/preview'
@@ -1195,6 +1298,7 @@ const rootRouteChildren: RootRouteChildren = {
   WhatsappCheckoutRoute: WhatsappCheckoutRoute,
   BlogIndexRoute: BlogIndexRoute,
   ApiAuthEmailRoute: ApiAuthEmailRoute,
+  ApiMarketplaceBridgeRoute: ApiMarketplaceBridgeRoute,
   ApiOpsCashRoute: ApiOpsCashRoute,
   ApiOpsIntegrationsRoute: ApiOpsIntegrationsRoute,
   ApiOpsNotificationsRoute: ApiOpsNotificationsRoute,
@@ -1206,6 +1310,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWhatsappCheckoutRoute: ApiWhatsappCheckoutRoute,
   ApiWhatsappWebhookRoute: ApiWhatsappWebhookRoute,
   ApiWhatsappWorkerRoute: ApiWhatsappWorkerRoute,
+  ApiMarketplaceConnectorIdCancelledRoute:
+    ApiMarketplaceConnectorIdCancelledRoute,
+  ApiMarketplaceConnectorIdOrdersRoute: ApiMarketplaceConnectorIdOrdersRoute,
+  ApiMarketplaceWebhooksPlatformRoute: ApiMarketplaceWebhooksPlatformRoute,
+  ApiOpsDeliveryCompareRoute: ApiOpsDeliveryCompareRoute,
   LovableEmailAuthPreviewRoute: LovableEmailAuthPreviewRoute,
   LovableEmailAuthWebhookRoute: LovableEmailAuthWebhookRoute,
 }

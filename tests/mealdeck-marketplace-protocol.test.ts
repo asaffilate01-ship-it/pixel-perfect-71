@@ -28,6 +28,7 @@ describe("Marketplace machine wire contract (no live endpoint)", () => {
   test("preserves exact identities, complete modifiers and unknown prices", () => {
     expect(marketplaceObservationSchema.parse(observation)).toEqual(observation);
     expect(marketplaceObservationSchema.safeParse({ ...observation, platform: "just_eat" }).success).toBe(true);
+    expect(marketplaceObservationSchema.safeParse({ ...observation, platform: "deliveroo" }).success).toBe(true);
   });
 
   test("rejects ambiguous store/order references without normalising them", () => {

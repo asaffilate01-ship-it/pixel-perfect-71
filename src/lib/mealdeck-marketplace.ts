@@ -3,7 +3,7 @@ import { marketplacePlatformSchema, marketplaceActionSchema, marketplaceCapabili
 import { operationalEvidenceFresh, MARKETPLACE_HEARTBEAT_MAX_AGE_MS } from "./mealdeck-ops-evidence";
 
 /** Read-only staff presentation. Never use this projection as payment or command authority. */
-export const MARKETPLACE_LABELS = { uber_eats: "Uber Eats", just_eat: "Just Eat" } as const;
+export const MARKETPLACE_LABELS = { deliveroo: "Deliveroo", uber_eats: "Uber Eats", just_eat: "Just Eat" } as const;
 const state = z.enum(["unknown", "new", "accepted", "preparing", "ready", "handed_over", "cancelled"]);
 const sync = z.enum(["idle", "queued", "sending", "confirmed", "needs_checking", "unsupported", "unconfigured"]);
 const reference = z.string().min(1).max(160).refine(value =>
