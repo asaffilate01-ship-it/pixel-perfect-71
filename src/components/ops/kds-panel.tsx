@@ -64,6 +64,9 @@ import {
 import {
   KDS_ACTIVE_STAGES,
   KDS_FULFILMENT_LABELS as fulfilmentLabels,
+  KDS_STATION_ALL,
+  KDS_STATION_NEEDS_ROUTING,
+  kdsStationWorkload,
   kdsClockTime,
   kdsTicketProgress,
   selectCompletedKdsOrders,
@@ -165,6 +168,7 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
   const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const [pendingOrder, setPendingOrder] = useState<string | null>(null);
   const [filter, setFilter] = useState<StageFilter>("all");
+  const [station, setStation] = useState(KDS_STATION_ALL);
   const [query, setQuery] = useState("");
   const [fulfilment, setFulfilment] = useState<KdsFulfilmentFilter>("all");
   const [sort, setSort] = useState<KdsSort>("oldest");
@@ -213,6 +217,7 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
         setQuery("");
         setFilter("all");
         setFulfilment("all");
+        setStation(KDS_STATION_ALL);
         setFeedState("access_blocked");
       } else if (reason instanceof OpsRequestError && reason.code === "unconfigured") {
         boardRef.current = null;
@@ -303,9 +308,14 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
     for (const order of board?.orders ?? []) result[kdsOrderStage(order)]++;
     return result;
   }, [board]);
+  const stationWorkload = useMemo(
+    () => kdsStationWorkload(board?.stations ?? [], board?.orders ?? []),
+    [board],
+  );
+  const selectedStation = stationWorkload.find((entry) => entry.id === station);
   const visibleOrders = useMemo(
-    () => selectKdsOrders(board?.orders ?? [], { query, fulfilment, sort, stage: filter }),
-    [board, filter, query, fulfilment, sort],
+    () => selectKdsOrders(board?.orders ?? [], { query, fulfilment, sort, stage: filter, station }),
+    [board, filter, query, fulfilment, sort, station],
   );
 
   const completedOrders = useMemo(
@@ -507,11 +517,51 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
             setFilter("all");
             setQuery("");
             setFulfilment("all");
+            setStation(KDS_STATION_ALL);
             window.requestAnimationFrame(() => toolbarControl.current?.focus());
           }}
         />
       )}
 
+      {board?.readiness === "ready" && filter !== "done" && (
+        <section className="md-ops-card space-y-3 p-4" aria-label="Kitchen station view">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="min-w-0 flex-1 text-sm font-bold">
+              Kitchen station
+              <select
+                className={`${control} mt-1 w-full`}
+                value={station}
+                onChange={(event) => setStation(event.target.value)}
+              >
+                <option value={KDS_STATION_ALL}>All stations</option>
+                <option value={KDS_STATION_NEEDS_ROUTING}>Needs routing review</option>
+                {stationWorkload.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name} · {entry.orders} orders{entry.active ? "" : " · inactive"}
+                  </option>
+                ))}
+                {station !== KDS_STATION_ALL &&
+                  station !== KDS_STATION_NEEDS_ROUTING &&
+                  !selectedStation && <option value={station}>Station no longer listed</option>}
+              </select>
+            </label>
+            {station !== KDS_STATION_ALL && (
+              <button
+                type="button"
+                className={`${button} md-ops-secondary`}
+                onClick={() => setStation(KDS_STATION_ALL)}
+              >
+                All stations
+              </button>
+            )}
+          </div>
+          <p className="text-xs md-ops-muted">
+            Filters whole orders, not individual dishes. Stage totals are for the full loaded board.
+            {selectedStation &&
+              ` Selected station: ${selectedStation.openTickets} open tickets in the loaded board.`}
+          </p>
+        </section>
+      )}
       {board?.readiness === "ready" && can("orders.status") && (
         <OpsDriverDispatchPanel
           tenantId={tenantId}
@@ -782,12 +832,12 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
         >
           <p>
             {board.orders.length
-              ? "Try another order, dish, name or note, or clear the stage and fulfilment filters."
+              ? "Try another order, dish, name or note, or clear the station, stage and fulfilment filters."
               : stale
                 ? "Reconnect before checking whether new orders have arrived."
                 : "New orders will appear here after kitchen release."}
           </p>
-          {(filter !== "all" || query || fulfilment !== "all") && (
+          {(filter !== "all" || query || fulfilment !== "all" || station !== KDS_STATION_ALL) && (
             <button
               type="button"
               className={`${button} md-ops-secondary mt-5`}
@@ -795,6 +845,7 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
                 setFilter("all");
                 setQuery("");
                 setFulfilment("all");
+                setStation(KDS_STATION_ALL);
               }}
             >
               Show all orders
@@ -1337,6 +1388,7 @@ export function KitchenOrderCard({
     if (confirmingSeal) confirmButton.current?.focus();
   }, [confirmingSeal]);
   const groups = groupKdsItems(order);
+  const routedStations = [...new Set(order.tickets.map((ticket) => ticket.station_name))];
   const progress = kdsTicketProgress(order);
   const orderNumber = orderDisplayNumber(order.order_number, order.display_code);
   const hasOrderNumber = isOrderNumber(order.order_number);
@@ -1439,6 +1491,11 @@ export function KitchenOrderCard({
             </span>
           )}
         </div>
+        {routedStations.length > 0 && (
+          <p className="mt-2 text-xs font-semibold md-ops-muted">
+            Stations: {routedStations.join(" · ")}
+          </p>
+        )}
       </header>
       <div className="md-kds-ticket-body">
         <KdsPickupDetails
