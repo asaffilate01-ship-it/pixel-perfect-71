@@ -8,6 +8,8 @@ import type { KdsOrder, KdsOrderItem } from "../src/lib/mealdeck-kds";
 import type { KdsCompletedOrder } from "../src/lib/mealdeck-kds-workflow";
 import {
   kdsClockTime,
+  kdsStationWorkload,
+  KDS_STATION_NEEDS_ROUTING,
   kdsTicketProgress,
   matchesKdsOrderSearch,
   selectCompletedKdsOrders,
@@ -696,5 +698,38 @@ describe("ticket alignment retains every kitchen instruction", () => {
     expect(html).toContain('maxLength="4"');
     expect(html.match(/<button[^>]*type="submit"[^>]*>/)?.[0]).toContain('disabled=""');
     expect(html).toContain("Confirm handover · Mark done");
+  });
+});
+
+describe("Station views preserve master order integrity", () => {
+  const grill = { station_id: "grill", name: "Grill", code: "GR", active: true };
+  const drinks = { station_id: "drinks", name: "Drinks", code: "DR", active: false };
+  const ticket = (station: typeof grill, status: "queued" | "ready") => ({
+    ticket_id: station.station_id,
+    station_id: station.station_id,
+    station_name: station.name,
+    status,
+    version: "b".repeat(32),
+    created_at: "2026-11-06T15:00:00Z",
+    started_at: null,
+    ready_at: null,
+    items: [{ ...item(), ticket_item_id: station.station_id }],
+  });
+  test("station filtering includes all food and never mutates readiness", () => {
+    const mixed = order({
+      tickets: [ticket(grill, "queued"), ticket(drinks, "ready")],
+      items: [item(), item({ order_item_id: "line-2", item_name: "Drink" })],
+    });
+    const unresolved = order({ order_id: "held", routing_complete: false });
+    const selected = selectKdsOrders([mixed, unresolved], { ...filters, station: "grill" });
+    expect(selected).toEqual([mixed]);
+    expect(selected[0]).toBe(mixed);
+    expect(selected[0]!.items).toHaveLength(2);
+    expect(selectKdsOrders([mixed, unresolved], { ...filters, station: KDS_STATION_NEEDS_ROUTING })).toEqual([unresolved]);
+    expect(selectKdsOrders([mixed], { ...filters, station: "missing" })).toEqual([]);
+    expect(kdsStationWorkload([grill, drinks], [mixed, unresolved])).toEqual([
+      { id: "grill", name: "Grill", active: true, orders: 1, openTickets: 1 },
+      { id: "drinks", name: "Drinks", active: false, orders: 1, openTickets: 0 },
+    ]);
   });
 });
