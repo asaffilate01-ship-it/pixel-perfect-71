@@ -3,13 +3,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   MarketplaceOrderCard,
   MarketplaceOrderActions,
+  MarketplaceHeldEvents,
   OpsMarketplaceKitchenPanel,
+  type MarketplacePreparationControls,
 } from "../src/components/ops/marketplace-kitchen-panel";
 import {
   marketplaceBoardOrderSchema,
   marketplaceCourierEvidenceSchema,
   type MarketplaceBoardOrder,
 } from "../src/lib/mealdeck-marketplace-board";
+import { marketplacePreparationSchema } from "../src/lib/mealdeck-marketplace-preparation";
 
 const stamp = "2026-11-29T12:00:00Z";
 const order = marketplaceBoardOrderSchema.parse({
@@ -59,6 +62,27 @@ const render = (patch: Partial<MarketplaceBoardOrder> = {}, fresh = true) =>
   renderToStaticMarkup(<MarketplaceOrderCard order={{ ...order, ...patch }} fresh={fresh} />);
 
 describe("Marketplace kitchen presentation with synthetic source evidence", () => {
+  test("held-event warnings follow the selected source and never render an empty warning", () => {
+    const events = [
+      {
+        connector_id: order.connector_id,
+        platform: "uber_eats" as const,
+        external_order_id: "UE-0002",
+        received_at: stamp,
+        reason: "provider_review_required" as const,
+      },
+    ];
+    expect(renderToStaticMarkup(<MarketplaceHeldEvents events={events} source="deliveroo" />)).toBe(
+      "",
+    );
+    expect(renderToStaticMarkup(<MarketplaceHeldEvents events={[]} source="all" />)).toBe("");
+    for (const source of ["all", "uber_eats"] as const) {
+      const html = renderToStaticMarkup(<MarketplaceHeldEvents events={events} source={source} />);
+      expect(html).toContain("Marketplace orders requiring review");
+      expect(html).toContain("UE-0002");
+      expect(html).toContain("Uber Eats");
+    }
+  });
   test("native acceptance controls respect staff capability, freshness and an existing durable command", () => {
     const actionable: MarketplaceBoardOrder = {
       ...order,
@@ -394,5 +418,276 @@ describe("Read-only Just Eat courier evidence in marketplace tickets", () => {
         kitchen_eligible: false,
       }),
     ).toContain("Cancelled — do not prepare or hand over");
+  });
+});
+
+describe("Saved marketplace preparation controls", () => {
+  const kitchenOrder: MarketplaceBoardOrder = {
+    ...order,
+    items: [
+      ...order.items,
+      {
+        externalLineId: "original-2",
+        name: "Cold drink",
+        quantity: 1,
+        unitPricePence: null,
+        modifiers: [],
+        notes: "Pack chilled",
+      },
+    ],
+  };
+  const empty = marketplacePreparationSchema.parse({
+    revision: 0,
+    item_states: kitchenOrder.items.map((item) => ({
+      external_line_id: item.externalLineId,
+      ready_at: null,
+    })),
+    packed_at: null,
+    can_update: true,
+    can_send_ready: false,
+    ready_signal: null,
+  });
+  const prepared = marketplacePreparationSchema.parse({
+    ...empty,
+    revision: 2,
+    item_states: empty.item_states.map((item) => ({ ...item, ready_at: stamp })),
+  });
+  const packed = marketplacePreparationSchema.parse({
+    ...prepared,
+    revision: 3,
+    packed_at: stamp,
+    can_send_ready: true,
+  });
+  const sending = marketplacePreparationSchema.parse({
+    ...packed,
+    revision: 4,
+    can_update: false,
+    can_send_ready: false,
+    ready_signal: {
+      command_id: order.order_id,
+      status: "sending",
+      requested_at: stamp,
+      acknowledged_at: null,
+      problem: "awaiting_acknowledgement",
+    },
+  });
+  const controls: MarketplacePreparationControls = {
+    canManage: true,
+    busy: null,
+    needsRefresh: false,
+    onChange: () => {},
+    onRefresh: () => {},
+  };
+  const show = (
+    preparation: MarketplaceBoardOrder["preparation"] = empty,
+    patch: Partial<MarketplaceBoardOrder> = {},
+    controlPatch: Partial<MarketplacePreparationControls> = {},
+    fresh = true,
+  ) =>
+    renderToStaticMarkup(
+      <MarketplaceOrderCard
+        order={{ ...kitchenOrder, ...patch, preparation }}
+        fresh={fresh}
+        preparationControls={{ ...controls, ...controlPatch }}
+      />,
+    );
+  const button = (html: string, text: string) => {
+    const found = (html.match(/<button\b[\s\S]*?<\/button>/g) ?? []).find((entry) =>
+      entry.includes(text),
+    );
+    expect(found).toBeDefined();
+    return found!;
+  };
+
+  test("whole-line checks retain every quantity, choice and note and packing needs all lines", () => {
+    const html = show();
+    for (const text of [
+      "Fixture burger",
+      "2×",
+      "3× Extra cheese",
+      "No onion",
+      "Item instruction",
+      "Keep sauce separate",
+      "Order instruction",
+      "Separate cold drinks",
+      "Cold drink",
+      "Pack chilled",
+      "Each prepared check covers every unit, modifier and instruction on that food line.",
+      "0 of 2 food lines prepared",
+      "Kitchen preparation",
+      "Confirm all food packed",
+    ])
+      expect(html).toContain(text);
+    expect(button(html, "Mark all 2× prepared")).toContain('aria-pressed="false"');
+    expect(button(html, "Mark all 2× prepared")).not.toContain("disabled");
+    expect(button(html, "Confirm all food packed")).toContain("disabled");
+    expect(html).not.toContain("Food cooked and packed — send ready signal");
+    const partial = show({
+      ...empty,
+      revision: 1,
+      item_states: [{ ...empty.item_states[0]!, ready_at: stamp }, empty.item_states[1]!],
+    });
+    expect(partial).toContain("1 of 2 food lines prepared");
+    expect(button(partial, "Prepared · all 2×")).toContain('aria-pressed="true"');
+    expect(button(partial, "Confirm all food packed")).toContain("disabled");
+  });
+
+  test("packing and the Deliveroo signal require separate explicit controls and preserve source state", () => {
+    const readyToPack = show(prepared);
+    expect(button(readyToPack, "Confirm all food packed")).not.toContain("disabled");
+    expect(readyToPack).not.toContain("Food cooked and packed — send ready signal");
+    const html = show(packed);
+    expect(html).toContain("All food packed");
+    expect(button(html, "Reopen packing")).not.toContain("disabled");
+    expect(button(html, "Food cooked and packed — send ready signal")).not.toContain("disabled");
+    expect(html).toContain(">Accepted<");
+    expect(html).toContain("Marketplace acceptance, payment and physical handover stay separate");
+    expect(html).not.toContain("Handed over on the marketplace");
+    expect(html).not.toContain("Collection code");
+  });
+
+  test("staff permission, current kitchen eligibility and fresh source evidence gate every mutation", () => {
+    const readOnly = show(packed, {}, { canManage: false });
+    expect(readOnly).not.toContain("<button");
+    expect(readOnly).toContain("Your role can view the saved preparation checks");
+    const frozen = show({ ...packed, can_update: false, can_send_ready: false });
+    expect(button(frozen, "Reopen packing")).toContain("disabled");
+    for (const [patch, fresh] of [
+      [{}, false],
+      [{ kitchen_eligible: false }, true],
+      [{ kitchen_eligible: false, hold_reason: "snapshot_changed" }, true],
+      [{ kitchen_eligible: false, payment_status: "unverified" }, true],
+      [
+        { kitchen_eligible: false, marketplace: { ...order.marketplace, platform_state: "new" } },
+        true,
+      ],
+      [
+        {
+          kitchen_eligible: false,
+          marketplace: { ...order.marketplace, platform_state: "cancelled" },
+        },
+        true,
+      ],
+      [{ preparation_requires_confirmation: true }, true],
+      [{ not_before: "2099-11-29T12:00:00Z" }, true],
+    ] as [Partial<MarketplaceBoardOrder>, boolean][]) {
+      const html = show(packed, patch, {}, fresh);
+      expect(button(html, "Prepared · all 2×")).toContain("disabled");
+      expect(button(html, "Reopen packing")).toContain("disabled");
+      expect(button(html, "Food cooked and packed — send ready signal")).toContain("disabled");
+    }
+  });
+
+  test("unsupported providers, legacy capabilities and courier reports cannot offer the ready signal", () => {
+    for (const patch of [
+      { marketplace: { ...order.marketplace, platform: "uber_eats" as const } },
+      { marketplace: { ...order.marketplace, platform: "just_eat" as const } },
+      { fulfilment: "collection" as const },
+      { fulfilment: "merchant_delivery" as const },
+    ])
+      expect(show(packed, patch)).not.toContain("Food cooked and packed — send ready signal");
+    const legacy = show(null, {
+      marketplace: {
+        ...order.marketplace,
+        capabilities: { ...order.marketplace.capabilities, ready: true },
+      },
+    });
+    expect(legacy).not.toContain("Kitchen preparation");
+    expect(legacy).not.toContain("Food cooked and packed — send ready signal");
+    const courier = show(empty, {
+      kitchen_eligible: false,
+      marketplace: { ...order.marketplace, platform: "just_eat", platform_state: "new" },
+      courier_evidence: {
+        source: "just_eat_driver_status",
+        status: "delivered",
+        reported_at: stamp,
+        received_at: stamp,
+        revision: 1,
+        verification: "reported",
+        problem: null,
+      },
+    });
+    expect(courier).toContain("Just Eat reports delivery");
+    expect(courier).toContain("Courier activity does not authorise preparation or handover");
+    expect(button(courier, "Mark all 2× prepared")).toContain("disabled");
+    expect(courier).not.toContain("Food cooked and packed — send ready signal");
+  });
+
+  test("uncertain local changes pause further mutations until an explicit refresh", () => {
+    const html = show(
+      packed,
+      {},
+      {
+        needsRefresh: true,
+        error: "The response was not confirmed. Check the saved preparation.",
+      },
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Refresh to check the saved preparation before another change");
+    expect(button(html, "Prepared · all 2×")).toContain("disabled");
+    expect(button(html, "Food cooked and packed — send ready signal")).toContain("disabled");
+    expect(button(html, "Refresh preparation")).not.toContain("disabled");
+    const pending = show(
+      empty,
+      {},
+      {
+        needsRefresh: true,
+        busy: { action: "set_item_ready", externalLineId: "original-1", ready: true },
+      },
+    );
+    expect(button(pending, "Saving prepared check…")).toContain("disabled");
+    expect(button(pending, "Mark all 1× prepared")).toContain("disabled");
+  });
+
+  test("saved ready transport history locks checks without claiming source-ready or handover", () => {
+    const variants = [
+      [sending, "Sending ready signal to Deliveroo"],
+      [
+        {
+          ...sending,
+          revision: 5,
+          ready_signal: {
+            ...sending.ready_signal!,
+            status: "acknowledged",
+            acknowledged_at: stamp,
+            problem: null,
+          },
+        },
+        "Ready signal acknowledged by Deliveroo",
+      ],
+      [
+        {
+          ...sending,
+          revision: 5,
+          ready_signal: {
+            ...sending.ready_signal!,
+            status: "needs_checking",
+            problem: "dispatch_uncertain",
+          },
+        },
+        "Ready signal needs checking in Deliveroo",
+      ],
+    ] as const;
+    for (const [preparation, message] of variants) {
+      const html = show(preparation);
+      expect(html).toContain(message);
+      expect(html).toContain('role="group"');
+      expect(html).toContain('aria-label="Deliveroo ready signal"');
+      expect(html).toContain("The saved checklist and packing are locked");
+      expect(html).toContain("does not confirm a source status change or physical handover");
+      expect(html).toContain(">Accepted<");
+      expect(html).toContain("3× Extra cheese");
+      expect(html).not.toContain("Reopen packing");
+      expect(html).not.toContain("Mark all 2× prepared");
+      expect(html).not.toContain("Food cooked and packed — send ready signal");
+      expect(html).not.toContain("Handed over on the marketplace");
+    }
+    const cancelled = show(sending, {
+      kitchen_eligible: false,
+      marketplace: { ...order.marketplace, platform_state: "cancelled" },
+    });
+    expect(cancelled).toContain("Cancelled — do not prepare or hand over");
+    expect(cancelled).toContain("Sending ready signal to Deliveroo");
+    expect(cancelled).toContain("Saved checks do not authorise preparation or handover");
   });
 });

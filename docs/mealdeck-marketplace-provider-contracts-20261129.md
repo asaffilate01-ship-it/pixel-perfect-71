@@ -10,6 +10,47 @@ Keep placed, accepted, confirmed and cancelled states distinct. Preserve `start_
 
 Sources: [Order integration](https://api-docs.deliveroo.com/docs/order-integration), [Webhook signing](https://api-docs.deliveroo.com/docs/securing-webhooks), [Order Events](https://api-docs.deliveroo.com/reference/order-events-webhook-1), [Fulfilment payloads](https://api-docs.deliveroo.com/docs/fulfillment-types).
 
+### Deliveroo staff ready signal
+
+The restaurant preparation endpoint is
+`POST https://api.developers.deliveroo.com/order/v1/orders/{order_id}/prep_stage`.
+Use the original UK `gb:<UUID>` order identity and the separately approved
+Deliveroo OAuth bearer. The request contains only
+`{"stage":"ready_for_collection","occurred_at":"<UTC ISO 8601>"}`. The provider
+permits an event time within one hour in the past or five minutes in the future.
+The stored staff action supplies that timestamp; it is not replaced by a later
+retry time. No `collected`, delay, predicted-ready or acceptance instruction is
+sent by this action.
+
+Deliveroo requires an explicit staff signal when the food is cooked, packaged
+and ready to collect. A timer or algorithm must not trigger it. The documented
+success status is **HTTP 200**, distinct from the acceptance endpoint's 204.
+This acknowledges the readiness signal, not physical handover or a new source
+order state. The published Order Events status list contains no ready state;
+its `confirmed` status means scheduled preparation confirmation. The available
+GET v2 reference does not establish a preparation-stage readback field.
+
+Consequently the ready action has separate durable transport evidence. A
+claimed request is never automatically resent, including after a timeout or
+missing result persistence. No provider idempotency guarantee is assumed.
+An uncertain result stays with staff review in the original merchant workflow.
+Source cancellation, commercial holds, schedule confirmation and the original
+accepted/preparing state remain authoritative. Sending this signal cannot accept
+an order, clear a hold, mark customer delivery complete or advance direct
+MealDeck payment, printing or handover.
+
+This phase does not infer an Uber Eats ready mutation from its retail guide's
+`OrderReady` reference. Its exact method, payload, permission and independent
+readback must be verified before that action is enabled. Just Eat marketplace
+courier observations likewise confer no restaurant readiness authority.
+
+Sources: [Preparation endpoint](https://api-docs.deliveroo.com/reference/create-prep-stage-1),
+[Staff-triggered preparation guide](https://api-docs.deliveroo.com/docs/prep-stages-endpoint),
+[OAuth authentication](https://api-docs.deliveroo.com/docs/authentication),
+[Order Events statuses](https://api-docs.deliveroo.com/reference/order-events-webhook-1),
+[Single-order GET v2](https://api-docs.deliveroo.com/reference/get-order-v2),
+[Uber retail fulfillment guide](https://developer.uber.com/docs/eats/guides/retail-order-fulfillment).
+
 ## Uber Eats
 
 Authenticate the original body with the application's client secret and check `X-Environment`. Bind the signed store and order identifiers, then fetch the exact order from the fixed official `https://api.uber.com/v2/eats/order/{order_id}` endpoint using the configured bearer. Never follow the webhook's supplied resource URL. Verify the fetched order/store again. Notification receipt does not accept the order upstream; Uber's explicit accept/deny flow remains a separate commissioning responsibility.

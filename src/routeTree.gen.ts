@@ -73,6 +73,7 @@ import { Route as ApiOpsDeliveryBookRouteImport } from './routes/api.ops.deliver
 import { Route as ApiOpsDeliveryCompareRouteImport } from './routes/api.ops.delivery.compare'
 import { Route as ApiOpsDeliveryReconcileRouteImport } from './routes/api.ops.delivery.reconcile'
 import { Route as ApiOpsMarketplaceActionsRouteImport } from './routes/api.ops.marketplace.actions'
+import { Route as ApiOpsMarketplacePreparationRouteImport } from './routes/api.ops.marketplace.preparation'
 import { Route as LovableEmailAuthPreviewRouteImport } from './routes/lovable/email/auth/preview'
 import { Route as LovableEmailAuthWebhookRouteImport } from './routes/lovable/email/auth/webhook'
 
@@ -403,6 +404,12 @@ const ApiOpsMarketplaceActionsRoute =
     path: '/api/ops/marketplace/actions',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiOpsMarketplacePreparationRoute =
+  ApiOpsMarketplacePreparationRouteImport.update({
+    id: '/api/ops/marketplace/preparation',
+    path: '/api/ops/marketplace/preparation',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const LovableEmailAuthPreviewRoute = LovableEmailAuthPreviewRouteImport.update({
   id: '/lovable/email/auth/preview',
   path: '/lovable/email/auth/preview',
@@ -479,6 +486,7 @@ export interface FileRoutesByFullPath {
   '/api/ops/delivery/compare': typeof ApiOpsDeliveryCompareRoute
   '/api/ops/delivery/reconcile': typeof ApiOpsDeliveryReconcileRoute
   '/api/ops/marketplace/actions': typeof ApiOpsMarketplaceActionsRoute
+  '/api/ops/marketplace/preparation': typeof ApiOpsMarketplacePreparationRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
 }
@@ -547,6 +555,7 @@ export interface FileRoutesByTo {
   '/api/ops/delivery/compare': typeof ApiOpsDeliveryCompareRoute
   '/api/ops/delivery/reconcile': typeof ApiOpsDeliveryReconcileRoute
   '/api/ops/marketplace/actions': typeof ApiOpsMarketplaceActionsRoute
+  '/api/ops/marketplace/preparation': typeof ApiOpsMarketplacePreparationRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
 }
@@ -616,6 +625,7 @@ export interface FileRoutesById {
   '/api/ops/delivery/compare': typeof ApiOpsDeliveryCompareRoute
   '/api/ops/delivery/reconcile': typeof ApiOpsDeliveryReconcileRoute
   '/api/ops/marketplace/actions': typeof ApiOpsMarketplaceActionsRoute
+  '/api/ops/marketplace/preparation': typeof ApiOpsMarketplacePreparationRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
 }
@@ -686,6 +696,7 @@ export interface FileRouteTypes {
     | '/api/ops/delivery/compare'
     | '/api/ops/delivery/reconcile'
     | '/api/ops/marketplace/actions'
+    | '/api/ops/marketplace/preparation'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
   fileRoutesByTo: FileRoutesByTo
@@ -754,6 +765,7 @@ export interface FileRouteTypes {
     | '/api/ops/delivery/compare'
     | '/api/ops/delivery/reconcile'
     | '/api/ops/marketplace/actions'
+    | '/api/ops/marketplace/preparation'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
   id:
@@ -822,6 +834,7 @@ export interface FileRouteTypes {
     | '/api/ops/delivery/compare'
     | '/api/ops/delivery/reconcile'
     | '/api/ops/marketplace/actions'
+    | '/api/ops/marketplace/preparation'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
   fileRoutesById: FileRoutesById
@@ -889,6 +902,7 @@ export interface RootRouteChildren {
   ApiOpsDeliveryCompareRoute: typeof ApiOpsDeliveryCompareRoute
   ApiOpsDeliveryReconcileRoute: typeof ApiOpsDeliveryReconcileRoute
   ApiOpsMarketplaceActionsRoute: typeof ApiOpsMarketplaceActionsRoute
+  ApiOpsMarketplacePreparationRoute: typeof ApiOpsMarketplacePreparationRoute
   LovableEmailAuthPreviewRoute: typeof LovableEmailAuthPreviewRoute
   LovableEmailAuthWebhookRoute: typeof LovableEmailAuthWebhookRoute
 }
@@ -1343,6 +1357,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOpsMarketplaceActionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/ops/marketplace/preparation': {
+      id: '/api/ops/marketplace/preparation'
+      path: '/api/ops/marketplace/preparation'
+      fullPath: '/api/ops/marketplace/preparation'
+      preLoaderRoute: typeof ApiOpsMarketplacePreparationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/lovable/email/auth/preview': {
       id: '/lovable/email/auth/preview'
       path: '/lovable/email/auth/preview'
@@ -1446,6 +1467,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiOpsDeliveryCompareRoute: ApiOpsDeliveryCompareRoute,
   ApiOpsDeliveryReconcileRoute: ApiOpsDeliveryReconcileRoute,
   ApiOpsMarketplaceActionsRoute: ApiOpsMarketplaceActionsRoute,
+  ApiOpsMarketplacePreparationRoute: ApiOpsMarketplacePreparationRoute,
   LovableEmailAuthPreviewRoute: LovableEmailAuthPreviewRoute,
   LovableEmailAuthWebhookRoute: LovableEmailAuthWebhookRoute,
 }

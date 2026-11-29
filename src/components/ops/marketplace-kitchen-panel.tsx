@@ -3,12 +3,20 @@ import { RefreshCw, Search, Store, AlertCircle } from "lucide-react";
 import {
   fetchMarketplaceBoard,
   reconcileMarketplaceBoardSnapshot,
+  retainMarketplaceActionFloor,
+  retainMarketplaceBoardHistoryFloors,
   type MarketplaceBoard,
+  type MarketplaceBoardActionFloor,
+  type MarketplaceBoardActionResult,
   type MarketplaceBoardOrder,
 } from "@/lib/mealdeck-marketplace-board";
 import { MARKETPLACE_LABELS, MARKETPLACE_STATE_LABELS } from "@/lib/mealdeck-marketplace";
 import { OpsRequestError } from "@/lib/mealdeck-ops-browser";
-import { requestMarketplaceAction } from "@/lib/mealdeck-marketplace-actions";
+import {
+  requestMarketplaceAction,
+  type MarketplaceActionResult,
+} from "@/lib/mealdeck-marketplace-actions";
+import { requestMarketplacePreparation } from "@/lib/mealdeck-marketplace-preparation";
 
 type Source = "all" | keyof typeof MARKETPLACE_LABELS;
 type View = "active" | "review" | "completed" | "all";
@@ -24,6 +32,59 @@ const when = (at: string) =>
   });
 const completed = (order: MarketplaceBoardOrder) =>
   ["handed_over", "cancelled"].includes(order.marketplace.platform_state);
+
+export type MarketplacePreparationChange =
+  | { action: "set_item_ready"; externalLineId: string; ready: boolean }
+  | { action: "set_packed"; packed: boolean }
+  | { action: "send_ready" };
+export type MarketplacePreparationControls = {
+  canManage: boolean;
+  busy: MarketplacePreparationChange | null;
+  needsRefresh: boolean;
+  error?: string;
+  onChange: (change: MarketplacePreparationChange) => void;
+  onRefresh: () => void;
+};
+
+function preparationEligible(order: MarketplaceBoardOrder, fresh: boolean) {
+  return (
+    fresh &&
+    order.kitchen_eligible &&
+    order.payment_status === "provider_prepaid" &&
+    ["accepted", "preparing", "ready"].includes(order.marketplace.platform_state) &&
+    !order.hold_reason &&
+    (order.marketplace.platform !== "deliveroo" ||
+      order.preparation_requires_confirmation === false ||
+      ["preparing", "ready"].includes(order.marketplace.platform_state)) &&
+    (!order.not_before || Date.parse(order.not_before) <= Date.now())
+  );
+}
+
+function canEditPreparation(order: MarketplaceBoardOrder, fresh: boolean) {
+  const preparation = order.preparation;
+  return Boolean(
+    preparation &&
+    preparation.can_update &&
+    !preparation.ready_signal &&
+    preparationEligible(order, fresh) &&
+    preparation.item_states.length === order.items.length &&
+    preparation.item_states.every(
+      (item, index) => item.external_line_id === order.items[index]?.externalLineId,
+    ),
+  );
+}
+
+function canSendReadySignal(order: MarketplaceBoardOrder, fresh: boolean) {
+  return Boolean(
+    canEditPreparation(order, fresh) &&
+    order.preparation?.can_send_ready &&
+    order.preparation.packed_at &&
+    order.preparation.item_states.every((item) => item.ready_at !== null) &&
+    order.marketplace.platform === "deliveroo" &&
+    order.fulfilment === "platform_delivery" &&
+    ["accepted", "preparing"].includes(order.marketplace.platform_state),
+  );
+}
 const JUST_EAT_COURIER_LABELS = {
   driverArrivingAtRestaurant: "Courier approaching the restaurant",
   driverAtRestaurant: "Courier at the restaurant",
@@ -110,27 +171,67 @@ function MarketplaceCourierEvidence({
   );
 }
 
+export function MarketplaceHeldEvents({
+  events,
+  source,
+}: {
+  events: MarketplaceBoard["held_events"];
+  source: Source;
+}) {
+  const matching = events.filter((event) => source === "all" || event.platform === source);
+  if (matching.length === 0) return null;
+  return (
+    <section
+      className="md-ops-card border-amber-300 bg-amber-50 p-4"
+      aria-label="Marketplace orders requiring review"
+    >
+      <h3 className="font-bold md-ops-ink">Check these orders in the merchant apps</h3>
+      <p className="mt-1 text-sm md-ops-muted">
+        The source event needs payment, timing or order-detail review before it can become kitchen
+        work.
+      </p>
+      <ul className="mt-3 space-y-2">
+        {matching.map((event) => (
+          <li
+            key={event.connector_id + ":" + event.external_order_id}
+            className="break-all text-sm md-ops-ink"
+          >
+            <strong>{MARKETPLACE_LABELS[event.platform]}</strong> · {event.external_order_id} ·{" "}
+            {when(event.received_at)} UK
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function MarketplaceOrderCard({
   order,
   fresh,
   actions,
+  preparationControls,
 }: {
   order: MarketplaceBoardOrder;
   fresh: boolean;
   actions?: ReactNode;
+  preparationControls?: MarketplacePreparationControls;
 }) {
   const source = MARKETPLACE_LABELS[order.marketplace.platform];
   const state = order.marketplace.platform_state;
   const needsPreparationConfirmation =
     order.marketplace.platform === "deliveroo" && order.preparation_requires_confirmation !== false;
-  const verified =
-    fresh &&
-    order.kitchen_eligible &&
-    order.payment_status === "provider_prepaid" &&
-    ["accepted", "preparing", "ready"].includes(state) &&
-    !order.hold_reason &&
-    (!needsPreparationConfirmation || ["preparing", "ready"].includes(state)) &&
-    (!order.not_before || Date.parse(order.not_before) <= Date.now());
+  const verified = preparationEligible(order, fresh);
+  const preparation = order.preparation;
+  const readySignal = preparation?.ready_signal;
+  const readyItems = preparation?.item_states.filter((item) => item.ready_at !== null).length ?? 0;
+  const allPrepared = Boolean(preparation && readyItems === order.items.length);
+  const preparationBusy = Boolean(preparationControls?.busy);
+  const canEdit = Boolean(
+    preparationControls?.canManage &&
+    canEditPreparation(order, fresh) &&
+    !preparationBusy &&
+    !preparationControls.needsRefresh,
+  );
   return (
     <article
       className="md-ops-card min-w-0 space-y-4 p-4 sm:p-5"
@@ -218,35 +319,232 @@ export function MarketplaceOrderCard({
         </p>
       )}
       <MarketplaceCourierEvidence order={order} fresh={fresh} />
+      {preparation && (
+        <p className="text-xs md-ops-muted">
+          Each prepared check covers every unit, modifier and instruction on that food line.
+        </p>
+      )}
       <ul className="space-y-3 border-y py-3">
-        {order.items.map((item) => (
-          <li key={item.externalLineId} className="min-w-0">
-            <p className="font-black md-ops-ink [overflow-wrap:anywhere]">
-              <span className="mr-2 tabular-nums">{item.quantity}×</span>
-              {item.name}
-            </p>
-            {item.modifiers.length > 0 && (
-              <ul className="ml-5 mt-1 list-disc space-y-1 text-sm md-ops-text">
-                {item.modifiers.map((modifier, index) => (
-                  <li key={index} className="[overflow-wrap:anywhere]">
-                    {modifier.quantity}× {modifier.name}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {item.notes && (
-              <p className="mt-2 whitespace-pre-wrap rounded-lg border p-2 text-sm md-ops-text [overflow-wrap:anywhere]">
-                Item note: {item.notes}
+        {order.items.map((item) => {
+          const readyAt = preparation?.item_states.find(
+            (entry) => entry.external_line_id === item.externalLineId,
+          )?.ready_at;
+          const saving =
+            preparationControls?.busy?.action === "set_item_ready" &&
+            preparationControls.busy.externalLineId === item.externalLineId;
+          return (
+            <li key={item.externalLineId} className="min-w-0">
+              <p className="font-black md-ops-ink [overflow-wrap:anywhere]">
+                <span className="mr-2 tabular-nums">{item.quantity}×</span>
+                {item.name}
               </p>
-            )}
-          </li>
-        ))}
+              {item.modifiers.length > 0 && (
+                <ul className="ml-5 mt-1 list-disc space-y-1 text-sm md-ops-text">
+                  {item.modifiers.map((modifier, index) => (
+                    <li key={index} className="[overflow-wrap:anywhere]">
+                      {modifier.quantity}× {modifier.name}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {item.notes && (
+                <p className="mt-2 whitespace-pre-wrap rounded-lg border p-2 text-sm md-ops-text [overflow-wrap:anywhere]">
+                  Item note: {item.notes}
+                </p>
+              )}
+              {preparation && (
+                <div className="mt-2 space-y-1">
+                  {preparationControls?.canManage && !readySignal ? (
+                    <button
+                      type="button"
+                      className="md-ops-button md-ops-secondary whitespace-normal text-left"
+                      aria-pressed={Boolean(readyAt)}
+                      aria-label={
+                        (readyAt ? "Unmark" : "Mark") +
+                        " all " +
+                        item.quantity +
+                        " × " +
+                        item.name +
+                        " prepared"
+                      }
+                      disabled={!canEdit}
+                      onClick={() =>
+                        preparationControls.onChange({
+                          action: "set_item_ready",
+                          externalLineId: item.externalLineId,
+                          ready: !readyAt,
+                        })
+                      }
+                    >
+                      {saving
+                        ? "Saving prepared check…"
+                        : readyAt
+                          ? "Prepared · all " + item.quantity + "×"
+                          : "Mark all " + item.quantity + "× prepared"}
+                    </button>
+                  ) : (
+                    <p className="text-sm font-semibold md-ops-text">
+                      {readyAt
+                        ? "Prepared · all " + item.quantity + "×"
+                        : "Preparation not yet checked"}
+                    </p>
+                  )}
+                  {readyAt && (
+                    <p className="text-xs md-ops-muted">
+                      Saved <time dateTime={readyAt}>{when(readyAt)} UK</time>
+                    </p>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {order.notes && (
         <div className="rounded-xl border p-3 text-sm md-ops-text">
           <strong>Order notes</strong>
           <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{order.notes}</p>
         </div>
+      )}
+      {preparation && (
+        <section
+          aria-label="Marketplace kitchen preparation"
+          className="space-y-3 rounded-xl border p-3 text-sm md-ops-text"
+        >
+          <h4 className="font-bold md-ops-ink">Kitchen preparation</h4>
+          <p>
+            {readyItems} of {order.items.length} food lines prepared.
+          </p>
+          {preparation.packed_at ? (
+            <p className="font-semibold">
+              All food packed ·{" "}
+              <time dateTime={preparation.packed_at}>{when(preparation.packed_at)} UK</time>
+            </p>
+          ) : (
+            <p>
+              Check every food line, then confirm all food, choices and notes are packed together.
+            </p>
+          )}
+          {preparationControls?.canManage && !readySignal && (
+            <button
+              type="button"
+              className="md-ops-button md-ops-secondary whitespace-normal"
+              disabled={!canEdit || !allPrepared}
+              onClick={() =>
+                preparationControls.onChange({
+                  action: "set_packed",
+                  packed: !preparation.packed_at,
+                })
+              }
+            >
+              {preparationControls.busy?.action === "set_packed"
+                ? "Saving packing check…"
+                : preparation.packed_at
+                  ? "Reopen packing"
+                  : "Confirm all food packed"}
+            </button>
+          )}
+          {readySignal ? (
+            <div
+              role="group"
+              className="space-y-2 rounded-lg border p-3"
+              aria-label="Deliveroo ready signal"
+            >
+              <p role="status" className="font-bold">
+                {readySignal.status === "acknowledged"
+                  ? "Ready signal acknowledged by Deliveroo"
+                  : readySignal.status === "sending"
+                    ? "Sending ready signal to Deliveroo"
+                    : "Ready signal needs checking in Deliveroo"}
+              </p>
+              <p className="text-xs">
+                Requested{" "}
+                <time dateTime={readySignal.requested_at}>{when(readySignal.requested_at)} UK</time>
+                {readySignal.acknowledged_at && (
+                  <>
+                    {" "}
+                    · Acknowledged{" "}
+                    <time dateTime={readySignal.acknowledged_at}>
+                      {when(readySignal.acknowledged_at)} UK
+                    </time>
+                  </>
+                )}
+              </p>
+              {(readySignal.status === "needs_checking" ||
+                (readySignal.status === "sending" &&
+                  Date.now() - Date.parse(readySignal.requested_at) > 30_000)) && (
+                <p className="font-semibold text-amber-950">
+                  {readySignal.problem === "provider_rejected"
+                    ? "Deliveroo rejected this signal. Check the original merchant order."
+                    : "A saved response is still needed. Check the original Deliveroo order; do not resend this signal."}
+                </p>
+              )}
+              <p className="text-xs">
+                This signal does not confirm a source status change or physical handover. The saved
+                checklist and packing are locked.
+              </p>
+            </div>
+          ) : preparationControls?.canManage &&
+            preparation.can_send_ready &&
+            order.marketplace.platform === "deliveroo" &&
+            order.fulfilment === "platform_delivery" ? (
+            <button
+              type="button"
+              className="md-ops-button md-ops-primary whitespace-normal text-left"
+              disabled={!canEdit || !canSendReadySignal(order, fresh)}
+              onClick={() => preparationControls.onChange({ action: "send_ready" })}
+            >
+              {preparationControls.busy?.action === "send_ready"
+                ? "Sending ready signal…"
+                : "Food cooked and packed — send ready signal"}
+            </button>
+          ) : (
+            <p className="text-xs md-ops-muted">
+              Update readiness in the {source} merchant app when a ready signal is unavailable here.
+            </p>
+          )}
+          {!fresh ? (
+            <p className="font-semibold text-amber-950">
+              Refresh the feed before changing preparation.
+            </p>
+          ) : !preparationEligible(order, fresh) ? (
+            <p className="font-semibold text-amber-950">
+              Saved checks do not authorise preparation or handover while this source order needs
+              review.
+            </p>
+          ) : !preparation.can_update && !readySignal ? (
+            <p className="text-xs md-ops-muted">
+              Preparation changes are unavailable for this order. Continue in the original merchant
+              app.
+            </p>
+          ) : !preparationControls?.canManage ? (
+            <p className="text-xs md-ops-muted">Your role can view the saved preparation checks.</p>
+          ) : null}
+          {preparationControls?.error && (
+            <p role="alert" className="font-semibold text-red-800">
+              {preparationControls.error}
+            </p>
+          )}
+          {preparationControls?.needsRefresh && !preparationBusy && (
+            <p className="font-semibold text-amber-950">
+              Refresh to check the saved preparation before another change.
+            </p>
+          )}
+          {preparationControls && (readySignal || preparationControls.needsRefresh) && (
+            <button
+              type="button"
+              className="md-ops-button md-ops-secondary"
+              disabled={preparationBusy}
+              onClick={preparationControls.onRefresh}
+            >
+              <RefreshCw size={16} /> Refresh preparation
+            </button>
+          )}
+          <p className="text-xs md-ops-muted">
+            These are staff preparation checks. Marketplace acceptance, payment and physical
+            handover stay separate.
+          </p>
+        </section>
       )}
       <footer className="space-y-1 text-xs md-ops-muted">
         {actions ?? <p>Accept, reject and update this order in the {source} merchant app.</p>}
@@ -275,7 +573,7 @@ export function MarketplaceOrderActions({
   order: MarketplaceBoardOrder;
   fresh: boolean;
   canManage: boolean;
-  onChanged: () => Promise<void>;
+  onChanged: (result: MarketplaceActionResult) => Promise<void>;
 }) {
   const [busy, setBusy] = useState<"accept" | "refresh" | null>(null);
   const [attempted, setAttempted] = useState(false);
@@ -308,6 +606,10 @@ export function MarketplaceOrderActions({
         controller.signal,
       );
       if (controller.signal.aborted || pending.current !== controller) return;
+      if (result.revision < order.revision)
+        throw new Error(
+          "The marketplace result is older than this order. Refresh before continuing.",
+        );
       setNotice(
         result.platformState === "cancelled"
           ? source + " confirmed cancellation. Do not prepare this order."
@@ -320,7 +622,7 @@ export function MarketplaceOrderActions({
                 ? "Acceptance is awaiting source confirmation. Check the original order before preparing."
                 : "Source status checked. Review the order’s kitchen eligibility below.",
       );
-      await onChanged();
+      await onChanged(result);
     } catch (reason) {
       if (!controller.signal.aborted)
         setError(
@@ -412,13 +714,130 @@ export function MarketplaceOrderActions({
         </p>
       )}
       <p>
-        {capabilities?.can_accept || acceptance
-          ? "Preparation updates, rejection and handover continue in the " +
+        {order.preparation
+          ? (capabilities?.can_accept || acceptance
+              ? "Rejection and physical handover continue in the "
+              : "Accept, reject and confirm physical handover in the ") +
             source +
             " merchant app."
-          : "Accept, reject and update this order in the " + source + " merchant app."}
+          : capabilities?.can_accept || acceptance
+            ? "Preparation updates, rejection and handover continue in the " +
+              source +
+              " merchant app."
+            : "Accept, reject and update this order in the " + source + " merchant app."}
       </p>
     </section>
+  );
+}
+
+function MarketplaceKitchenTicket({
+  tenantId,
+  locationId,
+  order,
+  fresh,
+  canManage,
+  onChanged,
+  onRefresh,
+}: {
+  tenantId: string;
+  locationId: string;
+  order: MarketplaceBoardOrder;
+  fresh: boolean;
+  canManage: boolean;
+  onChanged: (result: MarketplaceBoardActionResult) => Promise<void>;
+  onRefresh: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState<MarketplacePreparationChange | null>(null);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      pending.current?.abort();
+      pending.current = null;
+    },
+    [],
+  );
+  async function changePreparation(change: MarketplacePreparationChange) {
+    const preparation = order.preparation;
+    if (
+      pending.current ||
+      needsRefresh ||
+      !canManage ||
+      !preparation ||
+      !canEditPreparation(order, fresh)
+    )
+      return;
+    if (
+      change.action === "set_item_ready" &&
+      !order.items.some((item) => item.externalLineId === change.externalLineId)
+    )
+      return;
+    if (
+      change.action === "set_packed" &&
+      change.packed &&
+      !preparation.item_states.every((item) => item.ready_at !== null)
+    )
+      return;
+    if (change.action === "send_ready" && !canSendReadySignal(order, fresh)) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(change);
+    setNeedsRefresh(true);
+    setError("");
+    try {
+      const result = await requestMarketplacePreparation(
+        {
+          tenantId,
+          locationId,
+          orderId: order.order_id,
+          expectedRevision: order.revision,
+          expectedPreparationRevision: preparation.revision,
+          ...change,
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted || pending.current !== controller) return;
+      await onChanged(result);
+    } catch (reason) {
+      if (!controller.signal.aborted)
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : "Refresh to check saved preparation before another change.",
+        );
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setBusy(null);
+      }
+    }
+  }
+  return (
+    <MarketplaceOrderCard
+      order={order}
+      fresh={fresh}
+      preparationControls={{
+        canManage,
+        busy,
+        needsRefresh,
+        error,
+        onChange: (change) => void changePreparation(change),
+        onRefresh: () => {
+          if (!pending.current) void onRefresh();
+        },
+      }}
+      actions={
+        <MarketplaceOrderActions
+          tenantId={tenantId}
+          locationId={locationId}
+          order={order}
+          fresh={fresh}
+          canManage={canManage}
+          onChanged={onChanged}
+        />
+      }
+    />
   );
 }
 
@@ -447,6 +866,7 @@ export function OpsMarketplaceKitchenPanel({
   const sequence = useRef(0);
   const fetching = useRef(false);
   const acceptedSnapshot = useRef<MarketplaceBoard | null>(null);
+  const actionFloors = useRef<Record<string, MarketplaceBoardActionFloor>>({});
   const scope = useMemo(
     () => ({ tenantId, locationId, active, live: false }),
     [tenantId, locationId, active],
@@ -464,7 +884,12 @@ export function OpsMarketplaceKitchenPanel({
       try {
         const result = await fetchMarketplaceBoard(scope.tenantId, scope.locationId);
         if (current !== sequence.current) return;
-        const accepted = reconcileMarketplaceBoardSnapshot(acceptedSnapshot.current, result);
+        const accepted = reconcileMarketplaceBoardSnapshot(
+          acceptedSnapshot.current,
+          result,
+          Object.values(actionFloors.current),
+        );
+        actionFloors.current = retainMarketplaceBoardHistoryFloors(actionFloors.current, accepted);
         acceptedSnapshot.current = accepted;
         setBoard(accepted);
         setNow(Date.now());
@@ -487,10 +912,27 @@ export function OpsMarketplaceKitchenPanel({
     },
     [scope],
   );
+  const actionChanged = useCallback(
+    async (result: MarketplaceBoardActionResult) => {
+      if (!scope.live) return;
+      if (result.tenantId !== scope.tenantId || result.locationId !== scope.locationId)
+        throw new OpsRequestError(
+          "unavailable",
+          "The marketplace result belongs to a different kitchen. Refresh before continuing.",
+        );
+      actionFloors.current[result.orderId] = retainMarketplaceActionFloor(
+        actionFloors.current[result.orderId],
+        result,
+      );
+      await refresh(true);
+    },
+    [scope, refresh],
+  );
   useEffect(() => {
     const requests = sequence,
       pending = fetching,
-      baseline = acceptedSnapshot;
+      baseline = acceptedSnapshot,
+      floors = actionFloors;
     scope.live = scope.active;
     if (!scope.active) {
       setBoard(null);
@@ -510,6 +952,7 @@ export function OpsMarketplaceKitchenPanel({
       requests.current++;
       pending.current = false;
       baseline.current = null;
+      floors.current = {};
     };
   }, [scope, refresh]);
   const renderTime = Math.max(now, Date.now());
@@ -642,31 +1085,7 @@ export function OpsMarketplaceKitchenPanel({
           </p>
         )}
       </div>
-      {!!board?.held_events.length && (
-        <section
-          className="md-ops-card border-amber-300 bg-amber-50 p-4"
-          aria-label="Marketplace orders requiring review"
-        >
-          <h3 className="font-bold md-ops-ink">Check these orders in the merchant apps</h3>
-          <p className="mt-1 text-sm md-ops-muted">
-            The source event needs payment, timing or order-detail review before it can become
-            kitchen work.
-          </p>
-          <ul className="mt-3 space-y-2">
-            {board.held_events
-              .filter((e) => source === "all" || e.platform === source)
-              .map((event) => (
-                <li
-                  key={event.connector_id + ":" + event.external_order_id}
-                  className="break-all text-sm md-ops-ink"
-                >
-                  <strong>{MARKETPLACE_LABELS[event.platform]}</strong> · {event.external_order_id}{" "}
-                  · {when(event.received_at)} UK
-                </li>
-              ))}
-          </ul>
-        </section>
-      )}
+      <MarketplaceHeldEvents events={board?.held_events ?? []} source={source} />
       {loading && !board && !error && (
         <p role="status" className="p-4 md-ops-muted">
           Checking the authorised marketplace feed…
@@ -679,20 +1098,15 @@ export function OpsMarketplaceKitchenPanel({
       )}
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
         {orders.map((order) => (
-          <MarketplaceOrderCard
+          <MarketplaceKitchenTicket
             key={order.order_id}
+            tenantId={tenantId}
+            locationId={locationId}
             order={order}
             fresh={fresh}
-            actions={
-              <MarketplaceOrderActions
-                tenantId={tenantId}
-                locationId={locationId}
-                order={order}
-                fresh={fresh}
-                canManage={canManage}
-                onChanged={() => refresh(true)}
-              />
-            }
+            canManage={canManage}
+            onChanged={actionChanged}
+            onRefresh={() => refresh(true)}
           />
         ))}
       </div>

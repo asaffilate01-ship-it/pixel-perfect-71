@@ -1,0 +1,76 @@
+name: Marketplace kitchen browser QA
+on:
+  pull_request:
+    paths:
+      - 'src/components/ops/marketplace-kitchen-panel.tsx'
+      - 'src/lib/mealdeck-marketplace*'
+      - 'src/components/ops/ops-theme.css'
+      - 'src/styles.css'
+      - 'tests/fixtures/marketplace/**'
+      - 'scripts/audit-mealdeck-marketplace-kitchen.mjs'
+      - '.github/workflows/marketplace-kitchen-qa.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/components/ops/marketplace-kitchen-panel.tsx'
+      - 'src/lib/mealdeck-marketplace*'
+      - 'src/components/ops/ops-theme.css'
+      - 'src/styles.css'
+      - 'tests/fixtures/marketplace/**'
+      - 'scripts/audit-mealdeck-marketplace-kitchen.mjs'
+      - '.github/workflows/marketplace-kitchen-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mealdeck-marketplace-kitchen-qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  kitchen-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install application and isolated browser dependencies
+        run: |
+          npm install --global bun@1.4.4 --no-audit --no-fund
+          bun install --frozen-lockfile
+          echo "MEALDECK_BROWSER_QA_PACKAGES=${RUNNER_TEMP}/mealdeck-marketplace-browser-tools" >> "$GITHUB_ENV"
+          npm install --prefix "$RUNNER_TEMP/mealdeck-marketplace-browser-tools" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.58.2 axe-core@4.11.1
+          "$RUNNER_TEMP/mealdeck-marketplace-browser-tools/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Run synthetic kitchen controls in Chromium and WebKit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p marketplace-kitchen-qa-results
+          bunx --no-install vite --config tests/fixtures/marketplace/vite.config.ts > marketplace-kitchen-qa-results/server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl -fsS --max-time 3 http://127.0.0.1:4173/tests/fixtures/marketplace/__marketplace-qa.html -o /dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          if test "$ready" != 1; then
+            tail -80 marketplace-kitchen-qa-results/server.log
+            exit 1
+          fi
+          node scripts/audit-mealdeck-marketplace-kitchen.mjs
+      - name: Publish synthetic keyboard, layout and accessibility findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mealdeck-marketplace-kitchen-qa
+          path: marketplace-kitchen-qa-results/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Add kitchen QA summary
+        if: always()
+        run: |
+          if test -f marketplace-kitchen-qa-results/summary.md; then
+            cat marketplace-kitchen-qa-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
