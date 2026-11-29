@@ -1006,6 +1006,7 @@ try {
       );
       const other = new pg.Client(db.config);
       await other.connect();
+      other.exec = (sql) => other.query(sql);
       try {
         const a = await scopedClaim(p);
         const [left, right] = await Promise.all([
@@ -1030,6 +1031,7 @@ try {
         assert.equal(await job(p), null);
         const other = new pg.Client(db.config);
         await other.connect();
+        other.exec = (sql) => other.query(sql);
         try {
           await db.exec("begin");
           await db.query(
@@ -1069,6 +1071,7 @@ try {
         const lease = await scopedClaim(p);
         const other = new pg.Client(db.config);
         await other.connect();
+        other.exec = (sql) => other.query(sql);
         try {
           await db.exec("begin");
           await db.query("select 1 from public.orders where id=$1 for update", [p.order.orderId]);
