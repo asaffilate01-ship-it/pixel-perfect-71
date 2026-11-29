@@ -180,7 +180,17 @@ async function auditPage(page, route, profile, engine) {
     await page.evaluate(async () => { await document.fonts.ready; });
     await waitFor(() => page.locator(".md-skip-link").count().then(n => n === 1), "One skip link is required");
     assert.equal(await page.locator(".md-skip-link").getAttribute("href"), "#mealdeck-main");
-    if (route.name === "home") await navigation(page, profile);
+    if (route.name === "home") {
+      await navigation(page, profile);
+      const entry = page.getByRole("region", { name: "Start your order" });
+      await entry.waitFor({state:"visible"});
+      await assertOrderContrast(entry);
+      for (const name of ["Delivery", "Pickup", "Kerbside"]) {
+        const link = entry.getByRole("link", {name:new RegExp("^"+name)});
+        const size = await link.boundingBox();
+        assert.ok(size && size.width >= 44 && size.height >= 44, "Fulfilment shortcut touch target");
+      }
+    }
     if (route.name === "menus" || route.name === "order") await progressiveOrdering(page);
     if (route.name === "play") {
       const summary = page.locator(".md-playbook > summary");
