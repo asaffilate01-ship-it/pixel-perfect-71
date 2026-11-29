@@ -35,7 +35,7 @@ export function BrandLogoGrid({ brands = marketingBrands }: { brands?: Marketing
   const nextBrands = brands.filter((brand) => !getLaunchMenuBrand(brand.id));
   return (
     <>
-      <div className="md-brand-grid md-brand-grid-launch" aria-label="Five launch menus to browse">
+      <div className="md-brand-grid md-brand-grid-launch" role="group" aria-label="Five launch menus to browse">
         {launchBrands.map((brand) => (
           <BrandTile key={brand.id} brand={brand} />
         ))}
