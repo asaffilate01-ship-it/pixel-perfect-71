@@ -183,6 +183,7 @@ describe("Menu manager — scoped availability changes", () => {
   it("re-reads every product before global deactivation so current prices and descriptions are preserved", async () => {
     let reads = 0;
     const writes: OpsMenuItem[] = [];
+    const reviewed: OpsMenuItem[] = [];
     const result = await executeMenuAvailabilityChanges({
       action: "deactivate",
       selectedIds: new Set([id(1), id(2)]),
@@ -199,8 +200,9 @@ describe("Menu manager — scoped availability changes", () => {
         setVisibility: async () => {
           throw new Error("Wrong scope");
         },
-        updateProduct: async (item) => {
+        updateProduct: async (item, expected) => {
           writes.push(item);
+          reviewed.push(expected);
           return true;
         },
       },
@@ -212,6 +214,14 @@ describe("Menu manager — scoped availability changes", () => {
       description: "Current approved details",
       active: false,
     });
+    expect(reviewed[0]).toMatchObject({ item_id: id(1), price_pence: 499, active: true });
+    expect(reviewed[1]).toMatchObject({
+      item_id: id(2),
+      description: "Current approved details",
+      active: true,
+    });
+    expect(reviewed[0]).not.toBe(writes[0]);
+    expect(reviewed[1]).not.toBe(writes[1]);
     expect([...result.completed]).toEqual([id(1), id(2)]);
     expect(result.failure).toBe("");
   });

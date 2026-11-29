@@ -35,6 +35,7 @@ import {
   opsRows,
   type OpsAccess,
 } from "@/lib/mealdeck-ops-browser";
+import { loadFinanceView, londonBusinessDate, type FinanceView } from "@/lib/mealdeck-finance-report";
 import { MEALDECK_BUSINESS } from "@/lib/business-identity";
 import { MealDeckLogo } from "@/components/mealdeck-logo";
 import "./ops-theme.css";
@@ -50,8 +51,6 @@ import type {
   OpsBrandSales,
   OpsAudit,
   OpsCost,
-  OpsExpense,
-  OpsFinance,
   OpsIngredient,
   OpsLocation,
   OpsMenuItem,
@@ -135,8 +134,7 @@ type WorkspaceData = {
   stock: OpsStock[];
   costs: OpsCost[];
   recipeCosts: OpsRecipeCost[];
-  expenses: OpsExpense[];
-  finance: OpsFinance | null;
+  finance: FinanceView | null;
   analytics: OpsAnalytics | null;
   brandSales: OpsBrandSales[];
   staff: OpsStaff[];
@@ -158,7 +156,6 @@ const blank = (): WorkspaceData => ({
   stock: [],
   costs: [],
   recipeCosts: [],
-  expenses: [],
   finance: null,
   analytics: null,
   brandSales: [],
@@ -173,12 +170,12 @@ const blank = (): WorkspaceData => ({
   invoiceSummary: null,
 });
 function dateISO(date: Date) {
-  return date.toISOString().slice(0, 10);
+  return londonBusinessDate(date);
 }
 function lastMonth() {
-  const date = new Date();
-  date.setDate(date.getDate() - 29);
-  return dateISO(date);
+  const date = new Date(londonBusinessDate() + "T12:00:00Z");
+  date.setUTCDate(date.getUTCDate() - 29);
+  return date.toISOString().slice(0, 10);
 }
 
 export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: boolean }) {
@@ -495,12 +492,9 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
           break;
         }
         case "finance": {
-          const [finance, expenses] = await Promise.all([
-            opsRpc<OpsFinance>("mealdeck_ops_finance_summary", period),
-            opsRpc<unknown>("mealdeck_ops_expense_list", period),
-          ]);
-          next.finance = finance;
-          next.expenses = row<OpsExpense>(expenses);
+          next.finance = await loadFinanceView(opsRpc, {
+            tenantId: tenant, locationId: location, periodFrom: fromDate, periodTo: toDate,
+          });
           break;
         }
         case "overview": {
@@ -1344,7 +1338,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                           <IntegrationStatusPanel tenantId={tenant} locationId={location} />
                         </div>
                       )}
-                    <OpsFinancePanel {...common} finance={data.finance} expenses={data.expenses} />
+                    <OpsFinancePanel {...common} staffUserId={user.id} finance={data.finance} />
                   </>
                 )}
                 {selectedSection === "team" && (

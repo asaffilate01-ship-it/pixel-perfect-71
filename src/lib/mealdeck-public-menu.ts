@@ -4,6 +4,7 @@ import {
   type LaunchMenuItem,
 } from "./launch-menu-catalogue";
 import { getLaunchCrossOffers } from "./launch-menu-upsells";
+import { parsePublicFoodInformation, type PublicFoodInformation } from "./mealdeck-food-information";
 import {
   isPublicMilkcakePromotion,
   type MealDeckMilkcakePromotion,
@@ -19,6 +20,7 @@ export type MealDeckPublicMenuSnapshot = {
     categoryName?: string;
     name: string;
     description: string | null;
+    foodInformation?: PublicFoodInformation;
     pricePence: number;
     promotion?: MealDeckMilkcakePromotion;
     options: Record<string, PublicMenuOption>;
@@ -76,7 +78,13 @@ export function parseMealDeckPublicMenu(value: unknown): MealDeckPublicMenuSnaps
         return null;
     }
   }
-  return data;
+  return {
+    ...data,
+    items: data.items.map((item) => ({
+      ...item,
+      ...(item.foodInformation === undefined ? {} : { foodInformation: parsePublicFoodInformation(item.foodInformation) }),
+    })),
+  };
 }
 
 /** Keep reviewed choice structures and artwork; overlay only current canonical values. */
@@ -168,6 +176,7 @@ export function hydrateMealDeckPublicMenu(snapshot: MealDeckPublicMenuSnapshot):
           const {
             description: sourceDescription,
             promotion: sourcePromotion,
+            foodInformation: sourceFoodInformation,
             ...itemTemplate
           } = item;
           const description = row ? row.description : sourceDescription;
@@ -185,6 +194,7 @@ export function hydrateMealDeckPublicMenu(snapshot: MealDeckPublicMenuSnapshot):
             ...itemTemplate,
             available: itemIsAvailable(brand, item),
             name: row?.name ?? item.name,
+            foodInformation: parsePublicFoodInformation(row?.foodInformation),
             ...(typeof description === "string" ? { description } : {}),
             pricePence: row
               ? availableVariants?.length

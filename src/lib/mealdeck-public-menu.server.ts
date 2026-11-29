@@ -3,6 +3,7 @@ import { z } from "zod";
 import { launchMenuBrands } from "./launch-menu-catalogue";
 import { checkoutModifierId } from "./mealdeck-checkout-selection";
 import type { MealDeckPublicMenuSnapshot } from "./mealdeck-public-menu";
+import { parsePublicFoodInformation } from "./mealdeck-food-information";
 import { readMealDeckBackendConfig, type MealDeckRuntimeEnv } from "./mealdeck-runtime-config";
 import {
   isMealDeckMilkcakePromotion,
@@ -45,6 +46,7 @@ const canonicalSnapshot = z.object({
         categoryName: z.string().trim().min(1).max(140).optional(),
         name: z.string().trim().min(1).max(140),
         description: z.string().max(2000).nullable(),
+        foodInformation: z.unknown().optional(),
         pricePence: pence,
         promotion: milkcakePromotion.optional(),
         requiredGroupIds: z.array(z.uuid()).max(100),
@@ -70,6 +72,7 @@ const publicSnapshot = z.object({
         categoryName: z.string().trim().min(1).max(140).optional(),
         name: z.string().trim().min(1).max(140),
         description: z.string().max(2000).nullable(),
+        foodInformation: z.unknown().optional(),
         pricePence: pence,
         promotion: milkcakePromotion.optional(),
         options: z
@@ -130,6 +133,7 @@ export function sanitizePublicMenuSnapshot(value: unknown): MealDeckPublicMenuSn
       ...(row.categoryName === undefined ? {} : { categoryName: row.categoryName }),
       name: row.name,
       description: row.description,
+      ...(row.foodInformation === undefined ? {} : { foodInformation: parsePublicFoodInformation(row.foodInformation) }),
       pricePence: row.pricePence,
       ...(row.promotion === undefined ? {} : { promotion: row.promotion }),
       options,
@@ -241,6 +245,7 @@ export function projectPublicMenuSnapshot(
       ...(row.categoryName === undefined ? {} : { categoryName: row.categoryName }),
       name: row.name,
       description: row.description,
+      ...(row.foodInformation === undefined ? {} : { foodInformation: parsePublicFoodInformation(row.foodInformation) }),
       pricePence: row.pricePence,
       ...(row.promotion === undefined ? {} : { promotion: row.promotion }),
       options,
@@ -277,9 +282,16 @@ export async function handlePublicMenuRequest(
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: fetcher },
     });
-    const { data, error } = await client
-      .rpc("mealdeck_public_menu", {})
+    let { data, error } = await client
+      .rpc("mealdeck_public_menu_with_food_information", {})
       .abortSignal(AbortSignal.timeout(8000));
+    // Older installations retain ordering with explicitly unknown food info.
+    // Only a missing function permits fallback; a failed installed projection
+    // is never silently replaced with a stale or unreviewed declaration.
+    if (error?.code === "PGRST202") {
+      ({ data, error } = await client.rpc("mealdeck_public_menu", {})
+        .abortSignal(AbortSignal.timeout(8000)));
+    }
     if (error) throw new Error("mealdeck_public_menu_unavailable");
     return Response.json(sanitizePublicMenuSnapshot(data), { headers });
   } catch {

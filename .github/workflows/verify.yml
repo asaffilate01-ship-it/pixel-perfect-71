@@ -221,6 +221,22 @@ jobs:
       - name: Own-driver offer expiry, explicit recovery and current dispatch state
         run: bun test tests/mealdeck-driver-dispatch.test.tsx
 
+      - name: Reviewed food information, UK financial reporting and safe menu edits
+        run: bun test tests/mealdeck-food-information.test.tsx tests/mealdeck-finance-report.test.ts tests/mealdeck-menu-master-update.test.ts tests/mealdeck-menu-manager.test.ts
+
+      - name: Operations details implementation checks
+        run: >-
+          bunx eslint src/lib/mealdeck-food-information.ts src/lib/mealdeck-food-information-types.ts src/lib/mealdeck-ops-food-information.ts
+          src/lib/mealdeck-finance-report.ts src/lib/mealdeck-expense-recovery.ts src/lib/mealdeck-menu-master-update.ts
+          src/components/ops/food-information-panel.tsx src/components/ops/finance-panel.tsx
+          src/components/menus/food-information.tsx
+          tests/mealdeck-food-information.test.tsx tests/mealdeck-finance-report.test.ts tests/mealdeck-menu-master-update.test.ts
+          tests/postgres/product-food-information-behavior.mjs tests/postgres/finance-reporting-behavior.mjs
+          tests/postgres/menu-master-edit-behavior.mjs tests/postgres/menu-master-edit-concurrency.mjs
+          tests/fixtures/ops-details/fixture.tsx tests/fixtures/ops-details/synthetic-backend.ts
+          tests/fixtures/ops-details/vite.config.ts scripts/audit-mealdeck-ops-details.mjs
+          --rule 'prettier/prettier: off'
+
       - name: Smart courier filtering and authenticated quote comparison
         run: bun test tests/mealdeck-smart-delivery.test.ts tests/mealdeck-smart-delivery-server.test.ts tests/mealdeck-courier-quotes.test.ts tests/mealdeck-courier-orchestration.test.ts
 
@@ -442,6 +458,14 @@ jobs:
 
       - name: Paged marketplace history, withdrawn connectors and read-only evidence
         run: node tests/postgres/marketplace-saved-history-behavior.mjs
+
+      - name: Reviewed food declarations and protected menu writes in disposable databases
+        run: |
+          node tests/postgres/product-food-information-behavior.mjs
+          node tests/postgres/menu-master-edit-behavior.mjs
+
+      - name: UK reporting periods and durable expense recovery in disposable database
+        run: node tests/postgres/finance-reporting-behavior.mjs
 
       - name: External courier ownership, immutable intent and verified staff handover
         run: node tests/postgres/external-courier-bookings-behavior.mjs
@@ -934,6 +958,9 @@ jobs:
             just-eat-courier-evidence,
             marketplace-kitchen-preparation,
             marketplace-saved-history,
+            product-food-information,
+            finance-reporting,
+            menu-master-edit,
             external-courier-bookings,
             courier-status-recovery,
             local-driver-delivery,

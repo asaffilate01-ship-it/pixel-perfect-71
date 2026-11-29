@@ -2073,3 +2073,7 @@ h2.lm-basket-title-brand {
 .lm-order-gate .lm-order-submit:disabled { opacity: 1; background: #e4dfd7; color: #625b53; }
 .lm-order-gate .lm-order-error { color: #951018; font-weight: 600; }
 .lm-order-gate :is(button, input):focus-visible { outline: 3px solid #075c93; outline-offset: 3px; }
+.lmc-food-information { margin-top: 1.25rem; padding: 1rem; border: 1px solid #d8d0c4; border-radius: 1rem; background: #fffdf7; color: #111; overflow-wrap: anywhere; }
+.lmc-food-information h3 { font-size: 1rem; font-weight: 800; margin-bottom: .6rem; }
+.lmc-food-information p { font-size: .875rem; line-height: 1.55; margin-top: .6rem; white-space: pre-line; }
+.lmc-food-information-status { font-weight: 700; }

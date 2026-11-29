@@ -128,7 +128,7 @@ describe("live catalogue availability guard for the cinema banner", () => {
     let calls = 0;
     const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
       calls++;
-      expect(String(input)).toBe("https://menufixture.supabase.co/rest/v1/rpc/mealdeck_public_menu");
+      expect(String(input)).toBe("https://menufixture.supabase.co/rest/v1/rpc/mealdeck_public_menu_with_food_information");
       const headers = new Headers(init?.headers);
       expect(headers.get("apikey")).toBe(env.MEALDECK_SUPABASE_PUBLISHABLE_KEY);
       expect(headers.has("Cookie")).toBe(false);

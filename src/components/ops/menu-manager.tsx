@@ -18,6 +18,7 @@ import { opsRpc } from "@/lib/mealdeck-ops-browser";
 import type { OpsPermission } from "@/lib/mealdeck-ops-access";
 import type { OpsMenuItem, OpsTaxonomy } from "@/lib/mealdeck-ops-types";
 import { penceToPounds } from "@/lib/mealdeck-ops-math";
+import { buildMenuMasterUpdateInput, verifyMenuMasterUpdateResult } from "@/lib/mealdeck-menu-master-update";
 import {
   executeMenuAvailabilityChanges,
   filterMenuItems,
@@ -40,6 +41,7 @@ import {
 import { MenuKitchenRoute } from "./menu-kitchen-route";
 import { ModifierPricesPanel } from "./modifier-prices-panel";
 import { MenuCategoriesPanel } from "./menu-categories-panel";
+import { FoodInformationPanel } from "./food-information-panel";
 import type { OpsMenuCategory } from "@/lib/mealdeck-ops-menu-structure";
 import "./menu-manager.css";
 
@@ -100,6 +102,9 @@ function MenuManager({
   const [pending, setPending] = useState("");
   const [routingBusy, setRoutingBusy] = useState(false);
   const [structureBusy, setStructureBusy] = useState(false);
+  const [foodBusy, setFoodBusy] = useState(false);
+  const [foodDirty, setFoodDirty] = useState(false);
+  const [foodReset, setFoodReset] = useState(0);
   const [filters, setFilters] = useState<MenuFilters>(blankFilters);
   const [limit, setLimit] = useState(pageSize);
   const [selected, setSelected] = useState<OpsMenuItem | null>(null);
@@ -122,13 +127,14 @@ function MenuManager({
   const actionLock = useRef(false);
   const globalWrite = canGlobal("menu.write");
   const localWrite = can("menu.write");
-  const busy = !!pending || routingBusy || structureBusy;
+  const busy = !!pending || routingBusy || structureBusy || foodBusy;
   const writable = !busy && !loadError;
   // A failed refresh blocks writes, not the local draft. Keep the form usable
   // while staff recover their connection; save still requires a verified menu.
   const draftEditable = globalWrite && !busy;
   const current = rows.find((item) => item.item_id === selected?.item_id);
-  const dirty = !!selected && menuDraftHasChanges(draft, selected);
+  const productDirty = !!selected && menuDraftHasChanges(draft, selected);
+  const dirty = productDirty || foodDirty;
   const changedElsewhere = !!current && !!selected && menuMasterChanged(selected, current);
   const newDirty = !!(newDraft.name || newDraft.description || newDraft.price);
   const brands = menuBrandChoices(rows);
@@ -183,6 +189,8 @@ function MenuManager({
   }
 
   function selectProduct(item: OpsMenuItem) {
+    setFoodReset((value) => value + 1);
+    setFoodDirty(false);
     setSelected(item);
     setDraft(menuProductDraft(item));
     setRequestedItem(null);
@@ -363,7 +371,7 @@ function MenuManager({
   }
 
   async function saveProduct(deactivationConfirmed = false) {
-    if (!globalWrite || !selected || !current || !writable || changedElsewhere || !dirty) return;
+    if (!globalWrite || !selected || !current || !writable || changedElsewhere || !productDirty) return;
     setFeedbackArea("editor");
     const checked = validateMenuProductDraft(draft);
     if (!checked.valid) {
@@ -393,16 +401,14 @@ function MenuManager({
             "This product changed on another screen. Review its latest saved values before editing again.",
           );
         }
-        const saved = await opsRpc<unknown>("mealdeck_ops_update_menu_item", {
-          p_tenant: tenantId,
-          p_item: baseline.item_id,
-          p_name: checked.name,
-          p_description: checked.description,
-          p_price_pence: checked.pricePence,
-          p_active: checked.active,
+        const request = buildMenuMasterUpdateInput(tenantId, latest, {
+          name: checked.name,
+          description: checked.description,
+          pricePence: checked.pricePence,
+          active: checked.active,
         });
-        if (saved !== true)
-          throw new Error("The product change was not confirmed. Reload before trying again.");
+        const saved = await opsRpc<unknown>("mealdeck_ops_update_menu_item_checked", request);
+        verifyMenuMasterUpdateResult(request, saved);
       },
       `${checked.name} saved.`,
       () => {
@@ -457,15 +463,16 @@ function MenuManager({
             p_item: itemId,
             p_visible: visible,
           }),
-        updateProduct: (item) =>
-          opsRpc<unknown>("mealdeck_ops_update_menu_item", {
-            p_tenant: tenantId,
-            p_item: item.item_id,
-            p_name: item.item_name,
-            p_description: item.description ?? "",
-            p_price_pence: item.price_pence,
-            p_active: false,
-          }),
+        updateProduct: async (item, expected) => {
+          const request = buildMenuMasterUpdateInput(tenantId, expected, {
+            name: item.item_name,
+            description: item.description,
+            pricePence: item.price_pence,
+            active: false,
+          });
+          const saved = await opsRpc<unknown>("mealdeck_ops_update_menu_item_checked", request);
+          return verifyMenuMasterUpdateResult(request, saved);
+        },
       },
     });
     if (cancelled) return;
@@ -537,7 +544,7 @@ function MenuManager({
           throw new Error("The new product could not be confirmed.");
         return created;
       },
-      `${checked.name} saved as an inactive draft. Assign its kitchen and review the product before activating.`,
+      `${checked.name} saved as an inactive internal catalogue draft. Kitchen routing and activation are separate from the reviewed storefront mapping needed to publish a new product.`,
       () => {
         setNewDraft(blankDraft());
         setCreating(false);
@@ -1149,7 +1156,7 @@ function MenuManager({
                       <button
                         type="submit"
                         className="md-ops-button md-ops-primary"
-                        disabled={!writable || !dirty || changedElsewhere}
+                        disabled={!writable || !productDirty || changedElsewhere}
                       >
                         {pending === "save" ? "Saving…" : "Save product"}
                       </button>
@@ -1196,6 +1203,17 @@ function MenuManager({
                     </div>
                   )}
                 </form>
+                <FoodInformationPanel
+                  key={current.item_id + ":" + foodReset}
+                  tenantId={tenantId}
+                  locationId={locationId}
+                  itemId={current.item_id}
+                  sourceVersion={JSON.stringify([current.item_name, current.description, current.allergens])}
+                  canEdit={globalWrite}
+                  disabled={!!pending || routingBusy || structureBusy || !!loadError}
+                  onBusyChange={setFoodBusy}
+                  onDirtyChange={setFoodDirty}
+                />
                 {!current.active && localWrite && (
                   <div className="mt-5">
                     <MenuKitchenRoute
@@ -1237,7 +1255,7 @@ function MenuManager({
                 </button>
               </div>
               <p className="md-ops-muted mt-2">
-                Save a draft, assign its kitchen, then review it before activation.
+                Save an internal catalogue draft, assign its kitchen and review it before activation. New products also need a reviewed storefront mapping before customers can order them.
               </p>
               {creating && (
                 <form

@@ -1,0 +1,88 @@
+name: Operations and food information browser QA
+on:
+  pull_request:
+    paths:
+      - 'src/components/ops/finance-panel.tsx'
+      - 'src/components/ops/food-information-panel.tsx'
+      - 'src/components/menus/food-information.tsx'
+      - 'src/components/ops/menu-manager.css'
+      - 'src/components/ops/ops-theme.css'
+      - 'src/styles.launch-customiser.css'
+      - 'src/styles.launch-menus.css'
+      - 'src/lib/mealdeck-finance-report.ts'
+      - 'src/lib/mealdeck-expense-recovery.ts'
+      - 'src/lib/mealdeck*food-information*.ts'
+      - 'tests/fixtures/ops-details/**'
+      - 'scripts/audit-mealdeck-ops-details.mjs'
+      - '.github/workflows/ops-details-qa.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/components/ops/finance-panel.tsx'
+      - 'src/components/ops/food-information-panel.tsx'
+      - 'src/components/menus/food-information.tsx'
+      - 'src/components/ops/menu-manager.css'
+      - 'src/components/ops/ops-theme.css'
+      - 'src/styles.launch-customiser.css'
+      - 'src/styles.launch-menus.css'
+      - 'src/lib/mealdeck-finance-report.ts'
+      - 'src/lib/mealdeck-expense-recovery.ts'
+      - 'src/lib/mealdeck*food-information*.ts'
+      - 'tests/fixtures/ops-details/**'
+      - 'scripts/audit-mealdeck-ops-details.mjs'
+      - '.github/workflows/ops-details-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mealdeck-ops-details-qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  operations-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install application and isolated browser dependencies
+        run: |
+          npm install --global bun@1.4.4 --no-audit --no-fund
+          bun install --frozen-lockfile
+          echo "MEALDECK_BROWSER_QA_PACKAGES=${RUNNER_TEMP}/mealdeck-ops-browser-tools" >> "$GITHUB_ENV"
+          npm install --prefix "$RUNNER_TEMP/mealdeck-ops-browser-tools" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.58.2 axe-core@4.11.1
+          "$RUNNER_TEMP/mealdeck-ops-browser-tools/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Verify food reviews and expense recovery in Chromium and WebKit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ops-details-qa-results
+          bunx --no-install vite --config tests/fixtures/ops-details/vite.config.ts > ops-details-qa-results/server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl -fsS --max-time 3 http://127.0.0.1:4173/tests/fixtures/ops-details/__ops-details-qa.html -o /dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          if test "$ready" != 1; then
+            tail -80 ops-details-qa-results/server.log
+            exit 1
+          fi
+          node scripts/audit-mealdeck-ops-details.mjs
+      - name: Publish synthetic keyboard, layout and recovery findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mealdeck-ops-details-qa
+          path: ops-details-qa-results/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Add operations QA summary
+        if: always()
+        run: |
+          if test -f ops-details-qa-results/summary.md; then
+            cat ops-details-qa-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi

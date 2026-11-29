@@ -132,7 +132,7 @@ export function menuBulkTargets(
 type MenuAvailabilityTransport = {
   read: () => Promise<OpsMenuItem[]>;
   setVisibility: (itemId: string, visible: boolean) => Promise<unknown>;
-  updateProduct: (item: OpsMenuItem) => Promise<unknown>;
+  updateProduct: (item: OpsMenuItem, expected: OpsMenuItem) => Promise<unknown>;
 };
 
 /** Each existing RPC audits its own change. Report partial completion explicitly. */
@@ -164,8 +164,8 @@ export async function executeMenuAvailabilityChanges(input: {
       }
       let saved: unknown;
       if (input.action === "deactivate") {
-        // The existing master-product RPC also writes name/description/price.
-        // Re-read immediately before each call instead of copying the initial list.
+        // A deactivation also writes name/description/price. Read its current
+        // baseline and pass it separately for atomic server-side comparison.
         const freshRows = await input.transport.read();
         if (!input.isCurrent()) {
           cancelled = true;
@@ -176,7 +176,7 @@ export async function executeMenuAvailabilityChanges(input: {
           skipped.add(target.item_id);
           continue;
         }
-        saved = await input.transport.updateProduct({ ...fresh, active: false });
+        saved = await input.transport.updateProduct({ ...fresh, active: false }, fresh);
       } else {
         saved = await input.transport.setVisibility(target.item_id, input.action === "restore");
       }

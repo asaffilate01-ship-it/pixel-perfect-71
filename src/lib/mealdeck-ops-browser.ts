@@ -112,11 +112,61 @@ export async function opsRpc<T>(
         "Your staff session has expired. Sign in again to continue.",
       );
     }
+    if (/mealdeck_food_information_mfa_required/.test(error.message))
+      throw new OpsRequestError("forbidden", "Complete your enrolled two-step verification before reviewing food information.");
+    if (/mealdeck_ops_menu_master_mfa_required/.test(error.message))
+      throw new OpsRequestError("forbidden", "Complete your enrolled two-step verification before saving this menu product.");
+    if (/mealdeck_finance_mfa_required/.test(error.message)) {
+      throw new OpsRequestError(
+        "forbidden",
+        "Complete staff two-step verification before accessing Financials.",
+      );
+    }
     if (error.code === "42501" || /forbidden|permission/i.test(error.message)) {
       throw new OpsRequestError(
         "forbidden",
         "Your staff role is not permitted to access this area.",
       );
+    }
+    if (["mealdeck_ops_finance_report", "mealdeck_ops_record_expense_v2", "mealdeck_ops_expense_request_status"].includes(name)) {
+      if (error.code === "PGRST202")
+        throw new OpsRequestError(
+          "unconfigured",
+          "Financial reporting and safe expense recovery need setup for this kitchen. Existing records are unchanged.",
+        );
+      if (/mealdeck_finance_expense_conflict/.test(error.message))
+        throw new OpsRequestError(
+          "conflict",
+          "This saved expense request has different details. Recover the original request before creating another expense.",
+        );
+      if (/mealdeck_finance_invalid_expense/.test(error.message))
+        throw new OpsRequestError(
+          "unavailable",
+          "Check the expense date, category, positive amount and note (maximum 300 characters).",
+        );
+      if (/mealdeck_finance_invalid_period/.test(error.message))
+        throw new OpsRequestError(
+          "unavailable",
+          "Choose a valid reporting period of no more than 94 days.",
+        );
+    }
+    if (["mealdeck_ops_food_information", "mealdeck_ops_save_food_information"].includes(name)) {
+      if (error.code === "PGRST202")
+        throw new OpsRequestError("unconfigured", "Food-information review needs setup for this kitchen. Existing menu and recipe controls remain available.");
+      if (/mealdeck_food_information_conflict/.test(error.message))
+        throw new OpsRequestError("conflict", "The product, recipe, ingredients or food-information record changed. Reload the saved record and review your draft again.");
+      if (/mealdeck_food_information_invalid/.test(error.message))
+        throw new OpsRequestError("unavailable", "Check the ingredient text, allergen selections, preparation assessment and evidence reference. Publishing also needs your explicit review confirmation.");
+    }
+    if (name === "mealdeck_ops_update_menu_item_checked") {
+      if (error.code === "PGRST202")
+        throw new OpsRequestError("unconfigured", "Protected menu editing needs database setup. Your draft is retained; no product change was confirmed.");
+      if (/mealdeck_ops_menu_item_conflict/.test(error.message))
+        throw new OpsRequestError("conflict", "This product changed on another screen. Reload its current name, description, price and availability before saving.");
+      if (/mealdeck_ops_menu_item_expected_invalid/.test(error.message))
+        throw new OpsRequestError("unavailable", "The reviewed product values could not be verified. Reload the menu before saving.");
+      if (/mealdeck_ops_menu_item_not_found/.test(error.message))
+        throw new OpsRequestError("unavailable", "This product is no longer available to edit in this business. Reload the menu.");
     }
     if (/mealdeck_courier_booking_(exists|handover_unverified|delivery_unverified)/.test(error.message))
       throw new OpsRequestError("conflict", "This order has an external courier booking. Check its latest provider status in Delivery dispatch before handover, completion or another driver offer.");
