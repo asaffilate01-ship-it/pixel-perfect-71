@@ -1,0 +1,45 @@
+# Marketplace provider contracts — 29 November 2026
+
+This record describes the official API contracts used by the native provider parser. It is not evidence of approved API access, installed database changes, provider commissioning or a live received order. The parser performs no upstream acceptance, payment collection, refund, courier booking or receipt printing.
+
+## Deliveroo
+
+Use modern Order Events, not the deprecated POS callback. Verify `X-Deliveroo-Hmac-Sha256` as hexadecimal HMAC-SHA256 over the sequence GUID, one ASCII space, then the unchanged request bytes. The old POS protocol uses a different separator and is deliberately rejected. Require version 1, the expected event header, and the exact configured `location_id`.
+
+Keep placed, accepted, confirmed and cancelled states distinct. Preserve `start_preparing_at` for scheduled kitchen release. Only explicit zero `cash_due` in GBP can produce the prepaid marketplace observation. A marketplace observation does not become a MealDeck Stripe payment or settled payout. Fulfilment distinguishes Deliveroo's courier, customer collection and restaurant delivery.
+
+Sources: [Order integration](https://api-docs.deliveroo.com/docs/order-integration), [Webhook signing](https://api-docs.deliveroo.com/docs/securing-webhooks), [Order Events](https://api-docs.deliveroo.com/reference/order-events-webhook-1), [Fulfilment payloads](https://api-docs.deliveroo.com/docs/fulfillment-types).
+
+## Uber Eats
+
+Authenticate the original body with the application's client secret and check `X-Environment`. Bind the signed store and order identifiers, then fetch the exact order from the fixed official `https://api.uber.com/v2/eats/order/{order_id}` endpoint using the configured bearer. Never follow the webhook's supplied resource URL. Verify the fetched order/store again. Notification receipt does not accept the order upstream; Uber's explicit accept/deny flow remains a separate commissioning responsibility.
+
+Merchant delivery with missing cash evidence remains held. Positive cash due never becomes prepaid. The returned `charges.total` is a merchant amount, not necessarily the customer total or settled net proceeds. Preserve item-level allergy notes, removed modifiers and disposable-item choices. An account commissioned for fast release waits for its release event. Unsupported scheduled events and unresolved fulfilment issues stay held.
+
+Sources: [Webhook contract](https://developer.uber.com/docs/eats/guides/webhooks), [Order details v2](https://developer.uber.com/docs/eats/references/api/v2/get-eats-order-orderid), [Release event](https://developer.uber.com/docs/eats/references/api/webhooks/orders-release), [Order integration](https://developer.uber.com/docs/eats/guides/order-integration).
+
+## Just Eat / JET Connect
+
+The official JET Connect Dispatch Orders schema is used, not an invented common webhook format. Require the configured `Authorization` value. When an order HMAC secret is provisioned, also require `X-JET-Connect-Hash`, whose signature is base64 HMAC-SHA256 of the original body. The documented timestamp is not included in that signed message; timestamp checks cannot replace durable replay deduplication.
+
+`posLocationId` must match the provisioned store. Retain promotion items as food lines; their absence from the top-level items array does not mean they should be omitted. Use the final tax-inclusive payment amount. A `CARD` injection starts in the review inbox because a successful POS injection is not documented proof of restaurant acceptance. Cash and unknown methods remain held.
+
+Return `200 {"OrderId":"<durable local id>"}` only after complete persisted injection. Held requests use failure fallback. The asynchronous 202/callback flow is not implemented. Cancellation callbacks use the separately configured endpoint, exact original order ID and documented configured-key authentication; no undocumented HMAC requirement is imposed on that callback.
+
+Source: [Official JET Connect OpenAPI](https://uk.api.just-eat.io/docs/jetconnect/openapi.yaml), [POS integration flow](https://developers.just-eat.com/docs/pos-integration-flow).
+
+## Shared persistence boundary
+
+Uber has one primary callback URL per application and Deliveroo configures Order Events at integrator level. The shared platform webhook route therefore supports multiple brand stores. It reads a bounded store hint solely to select an existing server configuration, then verifies the unchanged raw bytes and exact store binding before any database call. An unknown/ambiguous store is rejected. JET order intake can use the same selection by `posLocationId`; cancellation remains on its exact provisioned connector endpoint because that callback lacks a store field. Sources: [Uber webhook setup](https://developer.uber.com/docs/eats/guides/webhooks), [Deliveroo webhook configuration](https://api-docs.deliveroo.com/reference/put-order-events-webhook-config).
+
+Native verification returns an event ID, raw-body SHA256, exact external store/order binding, event time and verification time. These timestamps can differ after delivery delay. Persist the event and observation atomically under the provisioned connector before acknowledging it. An identical retry must reuse the existing outcome. A different body under the same event identity must be held rather than overwrite frozen food. Cancellation arriving before the order must create a durable tombstone so a later old event cannot revive it.
+
+The helper returns separate `paymentEvidence`; it cannot confer a direct checkout payment, cash tender or settlement. Unknown/cash observations contain no prepaid snapshot. Provider credentials and recipient data must not appear in public replies or logs. Native API connectors and machine observation bridges require separate database admission modes; a bridge observation cannot assert native verification.
+
+## Delivery providers are separate products
+
+Uber Direct is distinct from Uber Eats marketplace ordering. Its current DaaS quote API returns a quote ID, fee in minor units, currency, expiry and timing. Direct callbacks use a dedicated webhook signing key, not the Eats application secret. Bind the quote to the exact pickup/drop-off input and preserve provider expiry.
+
+JET Go uses a different API from JET Connect. UK production hosts are region-specific. The estimate request pairs a provisioned collection point with the delivery address; its `requestId` is single-use for creation and expires after five minutes. Its webhook contract allows Basic or configured API-key authentication and documents that failed callbacks are not retried. Polling/reconciliation is therefore necessary before production dispatch. Do not assume quoted fees include every contractual tax or surcharge without account-specific evidence.
+
+Sources: [Uber Direct overview](https://developer.uber.com/docs/deliveries/overview), [Uber Direct setup and quote](https://developer.uber.com/docs/deliveries/get-started), [Direct webhook authentication](https://developer.uber.com/docs/deliveries/guides/webhooks), [Official JET Go OpenAPI](https://uk.api.just-eat.io/docs/daas/openapi.yaml).

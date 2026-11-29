@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Truck, RefreshCw, ShieldCheck, UserPlus } from "lucide-react";
 import { opsRpc } from "@/lib/mealdeck-ops-browser";
 import { z } from "zod";
+import { SmartDeliveryReviewPanel } from "./smart-delivery-review";
 
 const driverId = z.uuid();
 const dispatchSchema = z.strictObject({
@@ -163,6 +164,11 @@ export function OpsDriverDispatchPanel({ tenantId, locationId, canEnrol }:{
             return <div key={order.jobId} className="rounded-xl border p-4 space-y-2">
               <strong className="md-ops-ink">Job …{order.jobId.slice(-6).toUpperCase()} · {order.postcode}</strong>
               <p className="text-xs md-ops-muted">{awaiting ? `Assigned: ${order.assignment}`:"Ready for driver"} · Kitchen handover: {order.driverStatus}</p>
+              {!awaiting && <SmartDeliveryReviewPanel
+                key={tenantId+":"+locationId+":"+order.jobId}
+                tenantId={tenantId} locationId={locationId} orderId={order.jobId}
+                onChooseDriver={driver=>setChoices(current=>({...current,[order.jobId]:driver}))}
+              />}
               {!awaiting && <div className="flex flex-wrap gap-2">
                 <label className="flex-1 text-sm font-bold md-ops-text">Driver
                   <select className="md-ops-field mt-1 w-full" value={choices[order.jobId]??""}

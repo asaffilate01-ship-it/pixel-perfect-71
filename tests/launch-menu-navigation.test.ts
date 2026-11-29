@@ -1,4 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
+import { LaunchMenuBrowser } from "../src/components/menus/launch-menu-browser";
+import { PwaProvider } from "../src/components/pwa-provider";
 import { encodeOrderContext, readOrderContext, ORDER_CONTEXT_TTL_MS, ORDER_CONTEXT_KEY, startHomeOrder } from "../src/lib/mealdeck-order-session";
 import {
   getLaunchMenuScrollTarget,
@@ -74,6 +85,38 @@ describe("launch menu navigation", () => {
 
 describe("bounded order preferences", () => {
   const now = 1700000000000;
+  test("server-rendered fulfilment controls wait for hydration and session restoration", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createRouter({
+      routeTree: createRootRoute(),
+      history: createMemoryHistory({ initialEntries: ["/menus"] }),
+    });
+    try {
+      const html = renderToStaticMarkup(
+        createElement(RouterContextProvider, {
+          router,
+          children: createElement(
+            QueryClientProvider,
+            { client },
+            createElement(PwaProvider, { children: createElement(LaunchMenuBrowser) }),
+          ),
+        }),
+      );
+      const gate = html.match(
+        /<section\b[^>]*data-order-flow="progressive-v1"[^>]*>[\s\S]*?<\/section>/,
+      )?.[0];
+      expect(gate).toBeDefined();
+      expect(gate).toContain('aria-busy="true"');
+      const methods = gate?.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
+      expect(methods).toHaveLength(3);
+      for (const [index, label] of ["Delivery", "Pickup", "Kerbside"].entries()) {
+        expect(methods[index]).toContain(`<strong>${label}</strong>`);
+        expect(methods[index]).toMatch(/<button\b[^>]*\bdisabled=""/);
+      }
+    } finally {
+      client.clear();
+    }
+  });
   test("restores recent pickup and kerbside preferences only", () => {
     for (const method of ["pickup", "curbside"] as const) {
       expect(readOrderContext(encodeOrderContext(method, true, now), now)).toEqual({method, asap: true, expiresAt: now + ORDER_CONTEXT_TTL_MS});

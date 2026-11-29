@@ -79,6 +79,10 @@ async function navigation(page, profile) {
     await menu.waitFor({ state: "visible" });
     await page.setViewportSize({ width: 1440, height: 900 });
     await menu.waitFor({ state: "hidden" });
+    // CSS hides the narrow menu immediately; wait for its controlled state to
+    // close as well before reversing the breakpoint (especially in WebKit).
+    await waitFor(() => page.locator(".md-mobile-menu-button").getAttribute("aria-expanded").then(value => value === "false"),
+      "Wide layout should close the menu state before restoring the viewport");
     await page.setViewportSize({ width: profile.width, height: profile.height });
     await trigger.waitFor({ state: "visible" });
     assert.equal(await trigger.getAttribute("aria-expanded"), "false");
@@ -147,7 +151,8 @@ async function progressiveOrdering(page) {
   for (const method of ["Pickup", "Kerbside"]) {
     const choice = gate.getByRole("button", { name: new RegExp("^" + method) });
     await choice.click();
-    await timing.waitFor({ state: "visible" });
+    try { await timing.waitFor({ state: "visible" }); }
+    catch (error) { throw new Error(method + " first click did not open order timing: " + (error instanceof Error ? error.message : String(error))); }
     await assertOrderContrast(gate);
     await assertOrderContrast(timing);
     assert.equal(await menu.isVisible(), false);
@@ -259,7 +264,8 @@ for (const [engine, browserType, matrix] of [
         return url.origin === origin ? route.continue() : route.abort();
       });
       const page = await context.newPage();
-      page.on("pageerror", error => diagnostics.push({ engine, profile: profile.name, kind: safeLabel(error.name) }));
+      page.on("pageerror", error => diagnostics.push({ engine, profile: profile.name,
+        route: new URL(page.url()).pathname, kind: safeLabel(error.name), message: safeLabel(error.message) }));
       try { for (const route of routes) await auditPage(page, route, profile, engine); }
       finally { await context.close(); }
     }

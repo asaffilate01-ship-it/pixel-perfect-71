@@ -200,7 +200,24 @@ jobs:
         run: bun test tests/mealdeck-marketplace-protocol.test.ts tests/mealdeck-operations-safety.test.ts tests/mealdeck-marketplace-admission.test.ts
 
       - name: Marketplace presentation and direct KDS isolation
-        run: bun test tests/mealdeck-marketplace-projection.test.ts tests/mealdeck-kds.test.ts tests/mealdeck-kds-workflow.test.ts
+        run: bun test tests/mealdeck-marketplace-projection.test.ts tests/mealdeck-marketplace-board.test.ts tests/mealdeck-marketplace-kitchen.test.tsx tests/mealdeck-kds.test.ts tests/mealdeck-kds-workflow.test.ts
+
+      - name: Native marketplace signatures, source identity and durable intake
+        run: bun test tests/mealdeck-marketplace-providers.test.ts tests/mealdeck-marketplace-ingest.test.ts
+
+      - name: Smart courier filtering and authenticated quote comparison
+        run: bun test tests/mealdeck-smart-delivery.test.ts tests/mealdeck-smart-delivery-server.test.ts tests/mealdeck-courier-quotes.test.ts tests/mealdeck-courier-orchestration.test.ts
+
+      - name: Marketplace and smart delivery lint
+        run: >-
+          bunx eslint src/lib/mealdeck-marketplace*.ts src/lib/mealdeck-smart-delivery*.ts
+          src/lib/mealdeck-courier-quotes.server.ts src/lib/mealdeck-courier-orchestration.ts
+          src/components/ops/marketplace-kitchen-panel.tsx src/components/ops/kitchen-source-workspace.tsx
+          src/components/ops/smart-delivery-review.tsx src/components/ops/driver-dispatch-panel.tsx
+          src/routes/api.marketplace.*.ts src/routes/api.ops.delivery.compare.ts
+          tests/mealdeck-marketplace*.test.ts tests/mealdeck-marketplace-kitchen.test.tsx
+          tests/mealdeck-smart-delivery*.test.ts tests/mealdeck-courier-quotes.test.ts
+          --rule 'prettier/prettier: off'
 
       - name: Operational evidence freshness and marketplace health
         run: node --experimental-strip-types --test tests/mealdeck-ops-evidence.test.mjs
@@ -375,6 +392,12 @@ jobs:
 
       - name: Marketplace ledger foundation in disposable database
         run: node tests/postgres/marketplace-ledger-foundation-behavior.mjs
+
+      - name: Native marketplace ingestion and scoped kitchen board in disposable database
+        run: node tests/postgres/marketplace-observe-board-behavior.mjs
+
+      - name: Own-driver context, current assignments and courier comparison isolation
+        run: node tests/postgres/local-driver-delivery-behavior.mjs
 
       - name: Category and add-on authorization, conflicts and canonical checkout
         run: node tests/postgres/menu-structure-behavior.mjs
@@ -853,6 +876,8 @@ jobs:
             staff-vouchers,
             munchbox-cinema-export,
             marketplace-ledger-foundation,
+            marketplace-observe-board,
+            local-driver-delivery,
             receipt-archive,
             staff-cash-orders,
             meal-components,

@@ -19,11 +19,11 @@ const NO_STORE = {
 type BridgeScope = { tenantId: string; locationId: string };
 
 /**
- * Unmounted admission boundary. Only a reviewed server-owned implementation
- * may supply this dependency. It must authenticate the connector hash,
- * enforce connector/store/profile/tenant/location/lease scope atomically,
- * and reconcile command results against the marketplace ledger.
- * There is intentionally no default database client or public route.
+ * Machine admission boundary. The mounted route supplies the reviewed,
+ * server-owned observation RPC, which authenticates the connector hash and
+ * enforces connector/store/profile/tenant/location scope atomically. The
+ * current store never leases merchant commands or accepts command results.
+ * Tests may supply an isolated store; no browser database client is accepted.
  */
 export type MarketplaceBridgeStore = (
   scope: BridgeScope,

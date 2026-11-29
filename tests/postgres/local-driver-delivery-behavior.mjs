@@ -31,6 +31,9 @@ try {
   await db.exec(readFileSync(
     new URL("../../deploy/mealdeck/post-install-migrations/20261109235500_mealdeck_courier_switchboard.sql",import.meta.url),"utf8"
   ));
+  await db.exec(readFileSync(
+    new URL("../../deploy/mealdeck/operations/20261129_smart_delivery_context.sql",import.meta.url),"utf8"
+  ));
   await db.exec(buildCustomerPushSql());
   await db.exec(readFileSync(
     new URL("../../deploy/mealdeck/post-install-migrations/20261111100000_mealdeck_verified_driver_push.sql",import.meta.url),"utf8"
@@ -220,6 +223,19 @@ try {
     event: "evt_localdriver",
   });
   const card = () => f.card(order.orderId);
+  const deliveryContext = (actor=f.owner,orderId=order.orderId) => f.service(()=>scalar(
+    "select public.mealdeck_smart_delivery_context($1,$2,$3,$4)",
+    [actor,f.tenantId,f.locationId,orderId],
+  ));
+  await check("courier comparison is service-only and refuses unprepared or unauthorized orders",async()=>{
+    const signature="public.mealdeck_smart_delivery_context(uuid,uuid,uuid,uuid)";
+    for(const role of ["anon","authenticated"])
+      assert.equal(await scalar("select has_function_privilege($1,$2,'EXECUTE')",[role,signature]),false);
+    assert.equal(await scalar("select has_function_privilege('service_role',$1,'EXECUTE')",[signature]),true);
+    await assert.rejects(()=>deliveryContext(),/order_not_ready/);
+    await assert.rejects(()=>deliveryContext(f.customer),/forbidden/);
+    await assert.rejects(()=>deliveryContext(f.owner,id(999991)),/order_not_ready/);
+  });
   const driver = async (status, version) =>
     f.staff("mealdeck_ops_kds_transition_local_driver", [
       f.tenantId,
@@ -367,9 +383,84 @@ try {
     assert.equal((await driverActor("mealdeck_driver_shift",[true])).onShift,true);
     const dispatch=await f.staff("mealdeck_ops_driver_dispatch_board",[f.tenantId,f.locationId]);
     assert.equal(dispatch.orders.some(x=>x.jobId===order.orderId),true);
+    const context=await deliveryContext();
+    assert.equal(context.orderId,order.orderId);
+    assert.equal(context.tenantId,f.tenantId);
+    assert.deepEqual(context.address,address);
+    assert.equal(context.requiredBagCapacity,1);
+    assert.equal(context.drivers.find(d=>d.driverId===f.customer).activeJobs,0);
+    assert.equal(context.providers.find(p=>p.provider==="uber_direct").enabled,false);
+    assert.equal(context.providers.find(p=>p.provider==="just_eat_go").enabled,false);
+    assert.equal(context.providers.find(p=>p.provider==="own_fleet").enabled,true);
+  });
+  await check("comparison releases expired other-order offers but retains accepted jobs and original-order recovery",async()=>{
+    // Keep the additional canonical paid, packed delivery isolated from the
+    // original order's remaining handover, push and GPS lifecycle checks.
+    await db.exec("begin");
+    try {
+      const otherQuote=await quoteFor();
+      await bind(otherQuote.quoteId);
+      const otherOrder=await f.guest.prepare(token,otherQuote.quoteId,{attemptId:id(98762)});
+      await f.bind(otherOrder.orderId,"cs_test_capacity");
+      await f.reconcile(otherOrder,{
+        session:"cs_test_capacity",intent:"pi_capacity",event:"evt_capacity",
+      });
+      await f.accept(otherOrder.orderId);
+      const otherCard=()=>f.card(otherOrder.orderId);
+      await f.staff("mealdeck_ops_kds_transition_order",[
+        f.tenantId,f.locationId,otherOrder.orderId,(await otherCard()).version,"preparing",
+      ]);
+      for(const item of (await otherCard()).items){
+        await f.staff("mealdeck_ops_kds_set_item_ready",[
+          f.tenantId,f.locationId,otherOrder.orderId,item.order_item_id,(await otherCard()).version,true,
+        ]);
+      }
+      for(const status of ["packing","sealed"]){
+        await f.staff("mealdeck_ops_kds_transition_pass",[
+          f.tenantId,f.locationId,otherOrder.orderId,(await otherCard()).pass.version,status,
+        ]);
+      }
+      const activeJobs=async()=>(await deliveryContext()).drivers.find(d=>d.driverId===f.customer).activeJobs;
+      assert.equal(await activeJobs(),0);
+      const offer=await f.staff("mealdeck_ops_driver_offer",[
+        f.tenantId,f.locationId,otherOrder.orderId,f.customer,
+      ]);
+      assert.equal(await activeJobs(),1);
+      // The authoritative offer path uses a strict deadline, including equality.
+      await db.query("update mealdeck_private.driver_assignments set offered_until=now() where order_id=$1",[
+        otherOrder.orderId,
+      ]);
+      assert.equal(await activeJobs(),0);
+      await db.query("update mealdeck_private.driver_assignments set offered_until=now()-interval '1 second' where order_id=$1",[
+        otherOrder.orderId,
+      ]);
+      assert.equal(await activeJobs(),0);
+      // Expiry releases this driver's other-order capacity only. It must not
+      // clear the original order's unresolved assignment/recovery protection.
+      await db.exec("savepoint expired_offer_recovery");
+      await assert.rejects(()=>scalar(
+        "select public.mealdeck_smart_delivery_context($1,$2,$3,$4)",
+        [f.owner,f.tenantId,f.locationId,otherOrder.orderId],
+      ),/mealdeck_smart_delivery_booking_exists/);
+      await db.exec("rollback to savepoint expired_offer_recovery");
+      await db.query("update mealdeck_private.driver_assignments set offered_until=now()+interval '2 minutes' where order_id=$1",[
+        otherOrder.orderId,
+      ]);
+      assert.equal((await driverActor("mealdeck_driver_action",[
+        otherOrder.orderId,offer.version,"accept",id(99210),
+      ])).status,"assigned");
+      await db.query("update mealdeck_private.driver_assignments set offered_until=now()-interval '1 second' where order_id=$1",[
+        otherOrder.orderId,
+      ]);
+      assert.equal(await activeJobs(),1);
+    } finally {
+      await db.exec("rollback");
+    }
+    assert.equal((await deliveryContext()).drivers.find(d=>d.driverId===f.customer).activeJobs,0);
   });
   await check("staff offers once and address remains hidden until driver accepts",async()=>{
     await f.staff("mealdeck_ops_driver_offer",[f.tenantId,f.locationId,order.orderId,f.customer]);
+    await assert.rejects(()=>deliveryContext(),/booking_exists/);
     const offered=(await driverActor("mealdeck_driver_portal")).jobs[0];
     assert.equal(offered.jobId,order.orderId);
     assert.equal(offered.status,"offered");

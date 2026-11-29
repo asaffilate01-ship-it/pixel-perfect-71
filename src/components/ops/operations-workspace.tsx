@@ -87,7 +87,7 @@ import {
 import { paidOrderGoalRange, summariseWeeklyPaidOrders } from "@/lib/mealdeck-weekly-paid-goal";
 import type { OpsSupplier, OpsPurchase, OpsBatch } from "@/lib/mealdeck-ops-procurement-types";
 
-import { OpsKdsPanel } from "@/components/ops/kds-panel";
+import { KitchenSourceWorkspace } from "@/components/ops/kitchen-source-workspace";
 import { CashOrderPanel } from "@/components/ops/cash-order-panel";
 import { CheckoutLaunchSettings } from "@/components/ops/checkout-launch-settings";
 import { IntegrationStatusPanel } from "@/components/ops/integration-status-panel";
@@ -1149,7 +1149,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                 {kitchenSelected &&
                   (can("orders.read") ? (
                     <div className="space-y-5">
-                      <OpsKdsPanel
+                      <KitchenSourceWorkspace
                         key={tenant + ":" + location + ":" + user.id}
                         tenantId={tenant}
                         locationId={location}

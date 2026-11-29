@@ -26,7 +26,7 @@ const timestamp = z.iso.datetime({ offset: true });
 const money = z.number().int().min(0).max(10_000_000);
 const quantity = z.number().int().min(1).max(999);
 
-export const marketplacePlatformSchema = z.enum(["uber_eats", "just_eat"]);
+export const marketplacePlatformSchema = z.enum(["deliveroo", "uber_eats", "just_eat"]);
 export const marketplaceRemoteStateSchema = z.enum([
   "new",
   "accepted",
@@ -75,6 +75,10 @@ export const marketplaceObservationSchema = z
     state: marketplaceRemoteStateSchema,
     fulfilment: z.enum(["collection", "platform_delivery", "merchant_delivery"]),
     paymentResponsibility: z.literal("platform"),
+    // Informational input only. Native event provenance is verified and stored
+    // independently; a legacy bridge cannot grant payment or kitchen authority.
+    paymentStatus: z.enum(["provider_prepaid", "cash_due", "unverified"]).optional(),
+    cashDuePence: money.nullable().optional(),
     currency: z.literal("GBP"),
     totalPence: money,
     placedAt: timestamp,

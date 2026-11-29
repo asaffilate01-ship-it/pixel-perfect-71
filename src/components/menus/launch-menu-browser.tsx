@@ -171,6 +171,7 @@ export function LaunchMenuBrowser({
   const [checkingPostcode, setCheckingPostcode] = useState(false);
   const postcodeGeneration = useRef(0);
   const [orderMethod, setOrderMethod] = useState<OrderMethod | null>(null);
+  const [orderContextReady, setOrderContextReady] = useState(false);
   useEffect(() => {
     try {
       const saved = readOrderContext(sessionStorage.getItem(ORDER_CONTEXT_KEY));
@@ -180,7 +181,12 @@ export function LaunchMenuBrowser({
       } else {
         sessionStorage.removeItem(ORDER_CONTEXT_KEY);
       }
-    } catch { /* Session storage is optional. */ }
+    } catch {
+      /* Session storage is optional. */
+    } finally {
+      // Enable SSR controls only after handlers and restored preferences are ready.
+      setOrderContextReady(true);
+    }
   }, []);
   const [timingConfirmed, setTimingConfirmed] = useState(false);
   const methodReady = orderMethod !== null && (orderMethod !== "delivery" || (deliveryLive && verifiedPostcode !== null && verifiedPostcode === normaliseUkPostcode(deliveryPostcode)));
@@ -655,7 +661,12 @@ export function LaunchMenuBrowser({
             />
           </span>
         </div>
-        <section className="lm-order-gate" aria-label="Choose how to receive your order" data-order-flow="progressive-v1">
+        <section
+          className="lm-order-gate"
+          aria-label="Choose how to receive your order"
+          aria-busy={!orderContextReady}
+          data-order-flow="progressive-v1"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-xl font-bold">1. How would you like your order?</h1>
             {orderMethod && <button type="button" className="lm-order-edit" onClick={restartOrderPreferences}>Choose again</button>}
@@ -664,7 +675,14 @@ export function LaunchMenuBrowser({
           <p className="mt-1 text-sm">Five brands, one basket. Choose how to receive your food to get started.</p>
           <div className="lm-order-method-grid" role="group" aria-label="Order type">
             {([{id: "delivery", label: "Delivery", detail: "Within 4 km · £15 minimum"}, {id: "pickup", label: "Pickup", detail: "Collect at the counter"}, {id: "curbside", label: "Kerbside", detail: "Collect by your car"}] as const).map(method => (
-              <button key={method.id} type="button" disabled={method.id === "delivery" && !deliveryLive} aria-pressed={orderMethod === method.id} onClick={() => chooseOrderMethod(method.id)} className="lm-order-method">
+              <button
+                key={method.id}
+                type="button"
+                disabled={!orderContextReady || (method.id === "delivery" && !deliveryLive)}
+                aria-pressed={orderMethod === method.id}
+                onClick={() => chooseOrderMethod(method.id)}
+                className="lm-order-method"
+              >
                 <span className="lm-order-method-icon" aria-hidden="true">{method.id === "delivery" ? <Bike /> : method.id === "pickup" ? <ShoppingBag /> : <CarFront />}</span>
                 <strong>{method.label}</strong><small>{method.id === "delivery" && !deliveryLive ? "Currently unavailable" : method.detail}</small>
               </button>

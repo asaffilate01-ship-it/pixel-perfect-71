@@ -177,4 +177,34 @@ describe("MealDeck cheapest eligible courier routing", () => {
     }, 120);
     expect(results.find(r => r.provider === "stuart")?.status).toBe("unavailable");
   });
+
+  test("the stricter context ETA applies to both the displayed choice and booking intent", async () => {
+    const result = await chooseCheapestCourier({ ...context, maximumDeliveryMinutes: 20 }, request,
+      [enabled("uber_direct"), enabled("just_eat_go")], {
+        uber_direct: async () => ({ ...quote("uber_direct", 100), estimatedMinutes: 30 }),
+        just_eat_go: async () => ({ ...quote("just_eat_go", 200), estimatedMinutes: 15 }),
+      });
+    expect(result.selected?.provider).toBe("just_eat_go");
+    expect(result.bookingIntent?.provider).toBe(result.selected?.provider);
+    expect(result.bookingIntent?.quoteId).toBe(result.selected?.quoteId);
+  });
+
+  test("a quote that expires while another provider responds is removed before comparison", async () => {
+    const result = await collectCourierQuotes(request, [enabled("uber_direct"), enabled("just_eat_go")], {
+      uber_direct: async () => ({ ...quote("uber_direct", 1), expiresAt: new Date(Date.parse(now) + 30).toISOString() }),
+      just_eat_go: async () => { await new Promise(resolve => setTimeout(resolve, 60)); return quote("just_eat_go", 500); },
+    });
+    expect(result.find(row => row.provider === "uber_direct")?.status).toBe("invalid_quote");
+    expect(result.find(row => row.provider === "just_eat_go")?.status).toBe("quoted");
+  });
+
+  test("conflicting provider settings never query a provider", async () => {
+    let calls = 0;
+    const result = await collectCourierQuotes(request, [enabled("uber_direct"), enabled("uber_direct", false)], {
+      uber_direct: async () => { calls++; return quote("uber_direct", 100); },
+    });
+    expect(calls).toBe(0);
+    expect(result.find(row => row.provider === "uber_direct")?.status).toBe("invalid_quote");
+    expect((await chooseCheapestCourier(context, { ...request, requestedAt: "bad" }, [], {})).selected).toBeNull();
+  });
 });
