@@ -62,7 +62,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      MEALDECK_BROWSER_QA_PACKAGES: ${{ runner.temp }}/mealdeck-browser-tools
       MEALDECK_ONLINE_CHECKOUT_ENABLED: 'false'
       MEALDECK_STAFF_VOUCHERS_ENABLED: 'false'
       MEALDECK_MUNCHBOX_CINEMA_PROMO_APPROVED: 'false'
@@ -75,6 +74,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Set isolated browser tooling path
+        run: echo "MEALDECK_BROWSER_QA_PACKAGES=${RUNNER_TEMP}/mealdeck-browser-tools" >> "$GITHUB_ENV"
       - name: Install existing application from frozen lockfile
         run: |
           npm install --global bun@1.4.4 --no-audit --no-fund
