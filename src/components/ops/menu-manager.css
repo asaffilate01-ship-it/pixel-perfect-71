@@ -744,3 +744,19 @@
     font-size: 16px;
   }
 }
+/* Food declarations stay within the existing product editor and typography. */
+.md-food-editor { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--md-ops-border, #d8d0c4); min-width: 0; }
+.md-food-editor-heading { display: flex; flex-wrap: wrap; gap: 1rem; align-items: start; justify-content: space-between; }
+.md-food-editor h3 { font-size: 1.1rem; font-weight: 800; }
+.md-food-editor-heading p, .md-food-editor small { font-size: .875rem; }
+.md-food-editor-body, .md-food-fields { display: grid; gap: 1rem; margin-top: 1rem; min-width: 0; }
+.md-food-fields > label { display: grid; gap: .5rem; font-weight: 600; min-width: 0; }
+.md-food-fields .md-ops-field { width: 100%; min-width: 0; }
+.md-food-fields small { font-weight: 400; }
+.md-food-allergen-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.md-food-allergen-list { min-width: 0; padding: .75rem; border: 1px solid var(--md-ops-border, #d8d0c4); border-radius: .75rem; }
+.md-food-allergen-list legend { padding: 0 .25rem; font-weight: 800; }
+.md-food-allergen-list label, .md-food-fields > .md-food-attestation { display: flex; align-items: flex-start; gap: .6rem; min-height: 44px; padding: .5rem 0; font-size: .875rem; font-weight: 500; overflow-wrap: anywhere; }
+.md-food-allergen-list input, .md-food-attestation input { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; margin-top: .15rem; accent-color: #d5141d; }
+.md-food-review-state { padding: .8rem; border: 1px solid var(--md-ops-border, #d8d0c4); border-radius: .75rem; font-size: .9rem; }
+@media (max-width: 420px) { .md-food-allergen-groups { grid-template-columns: 1fr; } }

@@ -145,7 +145,7 @@ describe("public canonical menu adapter", () => {
     };
     const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
       expect(String(input)).toBe(
-        "https://menufixture.supabase.co/rest/v1/rpc/mealdeck_public_menu",
+        "https://menufixture.supabase.co/rest/v1/rpc/mealdeck_public_menu_with_food_information",
       );
       const headers = new Headers(init?.headers);
       expect(headers.get("apikey")).toBe(env.MEALDECK_SUPABASE_PUBLISHABLE_KEY);
@@ -324,7 +324,7 @@ describe("public canonical menu adapter", () => {
     ]) {
       let calls = 0;
       const fetcher = (async (input: RequestInfo | URL) => {
-        expect(String(input)).toEndWith("/rpc/mealdeck_public_menu");
+        expect(String(input)).toEndWith("/rpc/mealdeck_public_menu_with_food_information");
         calls++;
         return Response.json(bad);
       }) as typeof fetch;

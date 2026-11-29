@@ -11,11 +11,11 @@ import {
   parseOpsCheckoutExpirations,
 } from "@/lib/mealdeck-expired-checkout";
 import {OPS_PERMISSIONS,type OpsPermission} from "@/lib/mealdeck-ops-access";
-import {penceToPounds,poundsToPence,packCostPerBaseUnit,estimatedRecipeMargin,cleanDailySeries,recordedAverageOrderPence,financeEvidenceFlags} from "@/lib/mealdeck-ops-math";
+import {penceToPounds,poundsToPence,packCostPerBaseUnit,estimatedRecipeMargin,cleanDailySeries,recordedAverageOrderPence} from "@/lib/mealdeck-ops-math";
 import type {
   OpsMenuItem,OpsIngredient,OpsOrder,OpsOrderLine,
-  OpsRecipe,OpsStock,OpsCost,OpsRecipeCost,OpsExpense,
-  OpsFinance,OpsAnalytics,OpsStaff,OpsLocation,OpsBrandSales,OpsAudit,
+  OpsRecipe,OpsStock,OpsCost,OpsRecipeCost,
+  OpsAnalytics,OpsStaff,OpsLocation,OpsBrandSales,OpsAudit,
 } from "@/lib/mealdeck-ops-types";
 
 const field="md-ops-field";
@@ -503,88 +503,7 @@ export function OpsCostsPanel(props:Common&{
   </div>;
 }
 
-export function OpsFinancePanel(props:Common&{
-  finance:OpsFinance|null;expenses:OpsExpense[];
-}){
-  const{finance,expenses,tenantId,locationId,can,reload,notice}=props;
-  const{busy,error,commit}=useCommit({reload,notice});
-  const[category,setCategory]=useState("supplies");
-  const[amount,setAmount]=useState("");
-  const[date,setDate]=useState(new Date().toISOString().slice(0,10));
-  const[note,setNote]=useState("");
-  const metrics=[
-    {label:"Recorded paid orders",value:String(finance?.recordedPaidOrders??"—")},
-    {label:"Recorded gross paid",value:finance?penceToPounds(finance.recordedPaidGrossPence):"—"},
-    {label:"Recorded average order",value:finance?penceToPounds(recordedAverageOrderPence(finance.recordedPaidGrossPence,finance.recordedPaidOrders)):"—"},
-    {label:"Pending order value",value:finance?penceToPounds(finance.pendingOrderValuePence):"—"},
-    {label:"Settled Hive refunds",value:finance?penceToPounds(finance.settledHiveRefundsPence):"—"},
-    {label:"Manually recorded expenses",value:finance?penceToPounds(finance.recordedManualExpensesPence):"—"},
-  ];
-  return <div className="space-y-5">
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {metrics.map(x=><div key={x.label} className={card}>
-        <p className="text-xs font-semibold uppercase tracking-wide md-ops-muted">{x.label}</p>
-        <p className="mt-3 text-2xl font-black">{x.value}</p>
-      </div>)}
-    </div>
-    <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-      <ShieldCheck className="mt-0.5 size-5 shrink-0"/>
-      <p><b>Not an audited profit-and-loss statement.</b> Paid totals are recorded in MealDeck and have not been independently bank-reconciled. Refund figures use recorded settled allocations; manual expenses may be incomplete. VAT, actual stock consumption, provider fees, payroll accruals and merchant settlement verification are not yet calculated.</p>
-    </div>
-    <section className={card} aria-label="Financial evidence status">
-      <h2 className="text-lg font-black">Financial evidence status</h2>
-      <p className="mt-1 text-sm md-ops-muted">Based on the current authorised reporting response. These indicators do not certify an audited profit figure.</p>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        {financeEvidenceFlags(finance).map(flag=><div key={flag.label} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border md-ops-border p-3">
-          <span className="font-semibold">{flag.label}</span><Status label={!flag.known?"No data":flag.verified?"Reported complete":"Not verified"}/>
-        </div>)}
-      </div>
-    </section>
-    <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-      <section className={card}>
-        <h2 className="text-lg font-black">Recorded operating expenses</h2>
-        <div className="mt-4 overflow-x-auto"><table className="min-w-full text-sm">
-          <thead className="text-left text-xs uppercase md-ops-muted"><tr>
-            {["Date","Category","Amount","Note"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}
-          </tr></thead>
-          <tbody>{expenses.map(x=><tr key={x.expense_id} className="border-t md-ops-divider">
-            <td className="px-3 py-3">{x.occurred_on}</td><td className="px-3 py-3">{x.category}</td>
-            <td className="px-3 py-3 font-semibold">{penceToPounds(x.amount_pence)}</td>
-            <td className="px-3 py-3">{x.note||"—"}</td>
-          </tr>)}</tbody>
-        </table></div>
-        {expenses.length===0&&<div className={empty}>No manual expenses recorded for this period.</div>}
-      </section>
-      {can("finance.manage")&&<section className={card}>
-        <h2 className="text-lg font-black">Record an expense</h2>
-        <p className="mt-1 text-xs md-ops-muted">Creates an append-only operations record; it does not submit a payment, tax return or bank transaction.</p>
-        <div className="mt-4 space-y-3">
-          <Labelled label="Date"><input type="date" className={field} value={date}
-            onChange={e=>setDate(e.target.value)}/></Labelled>
-          <Labelled label="Category"><select className={field} value={category}
-            onChange={e=>setCategory(e.target.value)}>
-            {["labour","rent","utilities","marketing","packaging","supplies","software","repair","transport","other"].map(x=><option key={x} value={x}>{x}</option>)}
-          </select></Labelled>
-          <Labelled label="Amount (£)"><input className={field} inputMode="decimal" value={amount}
-            onChange={e=>setAmount(e.target.value)}/></Labelled>
-          <Labelled label="Reference / note"><input className={field} value={note}
-            onChange={e=>setNote(e.target.value)}/></Labelled>
-          <button className={primary} type="button" disabled={busy}
-            onClick={()=>void commit(async()=>{
-              const pence=poundsToPence(amount);
-              if(pence===null||pence<=0)throw new Error("A valid positive expense is required.");
-              await opsRpc("mealdeck_ops_add_expense",{
-                p_tenant:tenantId,p_location:locationId,p_date:date,p_category:category,
-                p_amount_pence:pence,p_note:note,
-              });
-              setAmount("");setNote("");
-            },"Expense recorded; reconciliation is still required.")}>Save expense</button>
-          <ErrorRow error={error}/>
-        </div>
-      </section>}
-    </div>
-  </div>;
-}
+export { OpsFinancePanel } from "./finance-panel";
 
 export function OpsAnalyticsPanel({analytics,brandSales}:{analytics:OpsAnalytics|null;brandSales:OpsBrandSales[]}){
   const points=cleanDailySeries(analytics?.daily);

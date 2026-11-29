@@ -1,5 +1,6 @@
 import { usePublicMenu } from "./use-public-menu";
 import { MilkcakeOfferTerms } from "./milkcake-offer-terms";
+import { FoodInformation } from "./food-information";
 import { isMealDeckMilkcakePromotion } from "@/lib/mealdeck-milkcake-promotion";
 import { launchMenuItemDescriptor } from "@/lib/launch-menu-item-descriptor";
 import { findLaunchMenuItem } from "@/lib/launch-menu-picks";
@@ -610,10 +611,8 @@ export function LaunchItemCustomiser({
               </p>
             )}
             {summaries.length > 0 && <p className="lmc-help">Your choices apply to each item.</p>}
-            <p className="lmc-allergy">
-              For allergies or dietary needs, check with the team before ordering
-              {context === "preview" ? " when we launch" : ""}.
-            </p>
+            <FoodInformation information={item.foodInformation}
+              customised={labels.length > 0 || summaries.length > 0} />
           </div>
         )}
       </div>

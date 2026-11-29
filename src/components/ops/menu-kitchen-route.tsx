@@ -168,7 +168,7 @@ export function MenuKitchenRoute({
                 {canActivate
                   ? "Review allergens and modifiers, then activate and save the product."
                   : "Ask staff with a business-wide menu role to activate and save the product."}{" "}
-                Kitchen opening and ordering settings still apply.
+                Customer menus also require an approved storefront mapping. Kitchen opening and ordering settings still apply.
               </span>
             </p>
           ) : (

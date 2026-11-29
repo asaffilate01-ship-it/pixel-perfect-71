@@ -5,6 +5,7 @@
  */
 
 import type { MealDeckMilkcakePromotion } from "./mealdeck-milkcake-promotion";
+import type { PublicFoodInformation } from "./mealdeck-food-information";
 
 export type LaunchMenuBrandId = "tavo-chicken" | "moktl" | "loadd" | "skorch-burgers" | "souvano";
 
@@ -50,6 +51,8 @@ export type LaunchMenuItem = {
   available?: boolean;
   /** Validated live server metadata only; source templates cannot activate an offer. */
   promotion?: MealDeckMilkcakePromotion;
+  /** Server-projected, reviewed base-dish information; never inferred from names. */
+  foodInformation?: PublicFoodInformation;
   replacementPricePence?: number | null;
   replacementLabel?: string;
   availableOptionIds?: string[];
