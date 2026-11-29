@@ -4,7 +4,7 @@ import {
   Plus,ShieldCheck,Trash2,
 } from "lucide-react";
 import {opsRpc} from "@/lib/mealdeck-ops-browser";
-import {reviewOrderExceptions} from "@/lib/mealdeck-ops-alerts";
+import {reviewOrderExceptions,reviewStockLevels,type StockReviewState} from "@/lib/mealdeck-ops-alerts";
 import {orderDisplayNumber} from "@/lib/mealdeck-order-number";
 import {
   opsCheckoutDisplayStatus,
@@ -324,22 +324,41 @@ export function OpsIngredientPanel(props:Common&{
   const[delta,setDelta]=useState("");
   const[reason,setReason]=useState("purchase");
   const[note,setNote]=useState("");
+  const[stockQuery,setStockQuery]=useState("");
+  const[attentionOnly,setAttentionOnly]=useState(false);
+  const review=reviewStockLevels(stock,stockQuery,attentionOnly);
+  const stockLabels:Record<StockReviewState,string>={negative:"Negative balance",empty:"No recorded balance",reorder:"At / below reorder level",recorded:"Above reorder level",invalid:"Check data"};
   return <div className="grid gap-5 xl:grid-cols-[1.2fr_1fr]">
     <section className={card}>
       <h2 className="text-xl font-black">Ingredient stock</h2>
       <p className="mt-1 text-sm md-ops-muted">Append-only purchase, production and waste movements. No automatic stock deductions or accounting postings are claimed.</p>
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {(["negative","empty","reorder"] as const).map(state=><div className="rounded-xl border md-ops-border p-3" key={state}>
+          <p className="text-xs md-ops-muted">{stockLabels[state]}</p>
+          <p className="mt-1 text-xl font-black">{review.counts[state]}</p>
+        </div>)}
+      </div>
+      {review.counts.invalid>0&&<p role="alert" className="mt-3 text-sm font-semibold">Some stock records cannot be interpreted. Review the ledger before replenishing.</p>}
+      <div className="mt-4 flex flex-wrap items-end gap-3">
+        <label className="min-w-0 flex-1 text-sm font-semibold">Search ingredients
+          <input className={field+" mt-1 w-full"} type="search" value={stockQuery} onChange={e=>setStockQuery(e.target.value)}/>
+        </label>
+        <button type="button" aria-pressed={attentionOnly} className={secondary} onClick={()=>setAttentionOnly(!attentionOnly)}>{attentionOnly?"Show all stock":"Show stock needing review"}</button>
+      </div>
+      <p className="mt-2 text-xs md-ops-muted" role="status">{review.visible.length} of {stock.length} recorded ingredients. A zero balance is not evidence of physical stock availability.</p>
       <div className="mt-5 overflow-x-auto"><table className="min-w-full text-sm">
         <thead className="text-left text-xs uppercase md-ops-muted"><tr>
           {["Ingredient","On hand","Reorder","State"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}
         </tr></thead>
-        <tbody>{stock.map(row=><tr key={row.ingredient_id} className="border-t md-ops-divider">
+        <tbody>{review.visible.map(({row,state})=><tr key={row.ingredient_id} className="border-t md-ops-divider">
           <td className="px-3 py-3 font-bold">{row.name}</td>
-          <td className="px-3 py-3">{row.quantity} {row.base_unit}</td>
-          <td className="px-3 py-3">{row.reorder_threshold} {row.base_unit}</td>
-          <td className="px-3 py-3">{row.quantity<=row.reorder_threshold?<span className="font-bold md-ops-accent">Check stock</span>:"—"}</td>
+          <td className="px-3 py-3">{state==="invalid"?"—":row.quantity+" "+row.base_unit}</td>
+          <td className="px-3 py-3">{state==="invalid"?"—":row.reorder_threshold+" "+row.base_unit}</td>
+          <td className="px-3 py-3"><span className={state==="recorded"?"md-ops-muted":"font-bold md-ops-accent"}>{stockLabels[state]}</span></td>
         </tr>)}</tbody>
       </table></div>
       {!stock.length&&<div className={empty}>No stock or ingredients have been recorded for this location.</div>}
+      {stock.length>0&&!review.visible.length&&<div className={empty}>No recorded ingredients match your filters.</div>}
     </section>
     <div className="space-y-5">
       {canGlobal("recipes.write")&&<section className={card}>
