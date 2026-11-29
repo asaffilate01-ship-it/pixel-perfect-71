@@ -245,7 +245,7 @@ describe("food information authenticated transport", () => {
       true,
       true,
       rpc((name, params) => {
-        expect(name).toBe("mealdeck_ops_save_food_information");
+        expect(name).toBe("mealdeck_ops_save_food_information_checked");
         expect(params.p_expected_revision).toBe(0);
         expect(params.p_expected_basis).toBe(previous.basis);
         expect(params.p_attested).toBe(true);

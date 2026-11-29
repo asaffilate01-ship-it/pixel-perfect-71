@@ -35,7 +35,11 @@ import {
   opsRows,
   type OpsAccess,
 } from "@/lib/mealdeck-ops-browser";
-import { loadFinanceView, londonBusinessDate, type FinanceView } from "@/lib/mealdeck-finance-report";
+import {
+  loadFinanceView,
+  londonBusinessDate,
+  type FinanceView,
+} from "@/lib/mealdeck-finance-report";
 import { MEALDECK_BUSINESS } from "@/lib/business-identity";
 import { MealDeckLogo } from "@/components/mealdeck-logo";
 import "./ops-theme.css";
@@ -66,11 +70,11 @@ import {
   OpsCostsPanel,
   OpsFinancePanel,
   OpsIngredientPanel,
-  OpsMenuPanel,
   OpsOrdersPanel,
   OpsRecipePanel,
   OpsTeamPanel,
 } from "@/components/ops/ops-panels";
+import { MenuWorkspace } from "@/components/ops/menu-workspace";
 import { OpsSupplierInvoicesPanel } from "@/components/ops/supplier-invoices-panel";
 import type {
   OpsSupplierInvoice,
@@ -203,6 +207,9 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadedRecordsKey, setLoadedRecordsKey] = useState("");
+  const loadedRecordsRef = useRef("");
+  const [recordsRefreshVersion, setRecordsRefreshVersion] = useState(0);
+  const [recordsRefreshError, setRecordsRefreshError] = useState("");
   const [editorDirty, setEditorDirty] = useState(false);
   const [fromDate, setFromDate] = useState(lastMonth());
   const [toDate, setToDate] = useState(dateISO(new Date()));
@@ -221,7 +228,9 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
 
   const canLeaveEditor = useCallback(() => {
     if (!editorDirty) return true;
-    setError("Finish or discard your ingredient or recipe draft, and resolve any saved request, before changing workspace or kitchen.");
+    setError(
+      "Finish or discard your menu, food-review, ingredient or recipe draft, and resolve any saved request, before changing workspace or kitchen.",
+    );
     setMobileMoreOpen(false);
     return false;
   }, [editorDirty]);
@@ -246,6 +255,8 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
     setLocationError("");
     setData(blank());
     setLoadedRecordsKey("");
+    loadedRecordsRef.current = "";
+    setRecordsRefreshError("");
     setEditorDirty(false);
     setNotice("");
     setError("");
@@ -518,7 +529,10 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
         }
         case "finance": {
           next.finance = await loadFinanceView(opsRpc, {
-            tenantId: tenant, locationId: location, periodFrom: fromDate, periodTo: toDate,
+            tenantId: tenant,
+            locationId: location,
+            periodFrom: fromDate,
+            periodTo: toDate,
           });
           break;
         }
@@ -576,12 +590,22 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
       }
       if (request === reqRef.current) {
         setData(next);
-        setLoadedRecordsKey(`${tenant}:${location}:${user.id}:${selectedSection}`);
+        const savedKey = `${tenant}:${location}:${user.id}:${selectedSection}`;
+        loadedRecordsRef.current = savedKey;
+        setLoadedRecordsKey(savedKey);
+        setRecordsRefreshVersion((version) => version + 1);
+        setRecordsRefreshError("");
       }
     } catch (reason) {
       if (request === reqRef.current) {
-        setError(reason instanceof Error ? reason.message : "Operations data could not be loaded.");
-        setData(blank());
+        const failure =
+          reason instanceof Error ? reason.message : "Operations data could not be loaded.";
+        setError(failure);
+        setRecordsRefreshError(failure);
+        const sameEditor =
+          ["menu", "recipes", "ingredients"].includes(selectedSection) &&
+          loadedRecordsRef.current === `${tenant}:${location}:${user.id}:${selectedSection}`;
+        if (!sameEditor) setData(blank());
       }
     } finally {
       if (request === reqRef.current) setLoading(false);
@@ -641,7 +665,13 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
     }
   }
   async function signOut() {
-    if (editorDirty && !window.confirm("Sign out and discard unsaved form changes? Saved stock and ingredient requests can be checked when this staff account signs in again in this tab.")) return;
+    if (
+      editorDirty &&
+      !window.confirm(
+        "Sign out and discard unsaved form changes? Check the saved review after signing in if a food-information save was uncertain. Saved stock and ingredient requests can be checked when this staff account signs in again in this tab.",
+      )
+    )
+      return;
     signingOut.current = true;
     clearStaffState();
     try {
@@ -656,7 +686,8 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
     }
   }
   const kitchenSelected = selectedSection === "kitchen";
-  const retainEditorDuringReload = (selectedSection === "recipes" || selectedSection === "ingredients") &&
+  const retainEditorDuringReload =
+    ["menu", "recipes", "ingredients"].includes(selectedSection) &&
     loadedRecordsKey === `${tenant}:${location}:${user?.id}:${selectedSection}`;
   const can = (perm: OpsPermission) => permissions.has(perm);
   const canGlobal = (perm: OpsPermission) => globalPermissions.has(perm);
@@ -1157,13 +1188,20 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                   </>
                 )}
               </div>
-            ) : loading && !kitchenSelected && selectedSection !== "cashier" && !retainEditorDuringReload ? (
+            ) : loading &&
+              !kitchenSelected &&
+              selectedSection !== "cashier" &&
+              !retainEditorDuringReload ? (
               <div role="status" className={columns}>
                 Loading authorised records for this kitchen…
               </div>
             ) : (
               <div>
-                {loading && retainEditorDuringReload && <p role="status" className="mb-4 text-sm md-ops-muted">Refreshing saved records. Your open draft is retained.</p>}
+                {loading && retainEditorDuringReload && (
+                  <p role="status" className="mb-4 text-sm md-ops-muted">
+                    Refreshing saved records. Your open draft is retained.
+                  </p>
+                )}
                 {kitchenSelected &&
                   (can("orders.read") ? (
                     <div className="space-y-5">
@@ -1208,14 +1246,27 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                       )}
                     <section className={columns} aria-label="Quick actions">
                       <h2 className="text-xl font-black md-ops-ink">Run your kitchen</h2>
-                      <p className="mt-1 text-sm md-ops-muted">Open the tools available to your role at this location.</p>
+                      <p className="mt-1 text-sm md-ops-muted">
+                        Open the tools available to your role at this location.
+                      </p>
                       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                        {accessibleSections.filter((entry) => entry.id !== "overview").map((entry) => {
-                          const Icon = sectionIcons[entry.id];
-                          return <button key={entry.id} type="button" onClick={() => selectArea(entry.id)} className="md-ops-button flex min-h-14 items-center gap-3 text-left">
-                            <Icon className="size-5 shrink-0" aria-hidden="true" /><span className="flex-1">{entry.label}</span><ChevronRight className="size-4" aria-hidden="true" />
-                          </button>;
-                        })}
+                        {accessibleSections
+                          .filter((entry) => entry.id !== "overview")
+                          .map((entry) => {
+                            const Icon = sectionIcons[entry.id];
+                            return (
+                              <button
+                                key={entry.id}
+                                type="button"
+                                onClick={() => selectArea(entry.id)}
+                                className="md-ops-button flex min-h-14 items-center gap-3 text-left"
+                              >
+                                <Icon className="size-5 shrink-0" aria-hidden="true" />
+                                <span className="flex-1">{entry.label}</span>
+                                <ChevronRight className="size-4" aria-hidden="true" />
+                              </button>
+                            );
+                          })}
                       </div>
                     </section>
                     <PaidOrdersGoalPanel locations={data.paidGoalLocations} />
@@ -1223,7 +1274,17 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                   </div>
                 )}
                 {selectedSection === "menu" && (
-                  <OpsMenuPanel {...common} menu={data.menu} taxonomy={data.taxonomy} />
+                  <MenuWorkspace
+                    key={`${tenant}:${location}:${user?.id}`}
+                    {...common}
+                    staffUserId={user?.id ?? ""}
+                    menu={data.menu}
+                    taxonomy={data.taxonomy}
+                    refreshVersion={recordsRefreshVersion}
+                    refreshing={loading}
+                    refreshError={recordsRefreshError}
+                    onDirtyChange={setEditorDirty}
+                  />
                 )}
                 {selectedSection === "cashier" && can("payments.collect") && (
                   <div className="space-y-5">
@@ -1247,8 +1308,8 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                       </div>
                       <p className="mt-3 text-sm md-ops-muted">
                         Review the server-priced basket, collect cash, then confirm the original
-                        attempt. Card collection uses the separately commissioned staff terminal.
-                        Do not record a card payment as cash.
+                        attempt. Card collection uses the separately commissioned staff terminal. Do
+                        not record a card payment as cash.
                       </p>
                     </section>
                     {!!location && can("payments.collect") && (
@@ -1376,9 +1437,22 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                         (a) =>
                           a.tenant_id === tenant && a.location_id === null && a.role === "owner",
                       ) && <StaffPasswordPanel key={tenant + ":" + user.id} />}
-                    {!!location && can("staff.manage") && can("finance.manage") &&
-                      accesses.some(a=>a.tenant_id===tenant && (a.location_id===null||a.location_id===location) && (a.role==="owner"||a.role==="admin")) &&
-                      <StaffVoucherPanel key={tenant+":"+location+":"+user.id} tenantId={tenant} locationId={location} staff={data.staff} />}
+                    {!!location &&
+                      can("staff.manage") &&
+                      can("finance.manage") &&
+                      accesses.some(
+                        (a) =>
+                          a.tenant_id === tenant &&
+                          (a.location_id === null || a.location_id === location) &&
+                          (a.role === "owner" || a.role === "admin"),
+                      ) && (
+                        <StaffVoucherPanel
+                          key={tenant + ":" + location + ":" + user.id}
+                          tenantId={tenant}
+                          locationId={location}
+                          staff={data.staff}
+                        />
+                      )}
                     <OpsTeamPanel
                       {...common}
                       staff={data.staff}

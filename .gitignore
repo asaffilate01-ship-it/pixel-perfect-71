@@ -43,3 +43,7 @@ cinema-draw.lock
 
 # Synthetic ingredient, stock and recipe browser evidence
 ops-inventory-qa-results/
+
+# Synthetic food-review workspace evidence
+food-review-qa-results/
+ops-details-qa-results/

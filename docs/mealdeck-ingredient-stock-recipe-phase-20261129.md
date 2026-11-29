@@ -115,8 +115,10 @@ account in the independent MealDeck project; retain the audit/readback evidence.
 - [Guarded recipe editing and history](mealdeck-recipe-editing-and-history.md)
 - [Prior operations/menu/financial review](mealdeck-operations-review-20261129.md)
 
+The follow-on [food-review centre](mealdeck-food-review-centre-phase-20261129.md)
+implements the cross-product review queue and immutable food-review source history.
 The next capabilities remain a reviewed catalogue publication workflow, complete
-configured-order allergen evidence, a cross-product review queue, reconciled
+configured-order allergen evidence, reconciled
 supplier/bank/marketplace financial operations and scheduled-order/live-device
 acceptance. Existing financials remain recorded operating evidence, with their
 previous explicit reconciliation limits.

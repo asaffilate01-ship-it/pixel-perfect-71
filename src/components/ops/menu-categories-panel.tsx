@@ -20,6 +20,7 @@ type Props = {
   canWrite: boolean;
   disabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
+  onDirtyChange?: (protectedEditor: boolean) => void;
   onSaved?: (category: OpsMenuCategory) => Promise<void> | void;
 };
 
@@ -29,6 +30,7 @@ export function MenuCategoriesPanel({
   canWrite,
   disabled = false,
   onBusyChange,
+  onDirtyChange,
   onSaved,
 }: Props) {
   const id = useId();
@@ -46,9 +48,14 @@ export function MenuCategoriesPanel({
   const [draft, setDraft] = useState<MenuCategoryDraft>({ name: "", active: false });
   const [conflict, setConflict] = useState(false);
   const [requested, setRequested] = useState<OpsMenuCategory | null>(null);
-  const current = rows.find((row) => row.category_id === editing?.category_id);
+  const listedCurrent = rows.find((row) => row.category_id === editing?.category_id);
+  const current = listedCurrent ?? editing;
+  const missingCurrent = !!editing && !listedCurrent;
   const dirty = !!editing && menuCategoryDraftChanged(draft, editing);
-  const needsReview = conflict || (!!editing && !!current && menuCategoryChanged(editing, current));
+  const dirtyHandler = useRef(onDirtyChange);
+  dirtyHandler.current = onDirtyChange;
+  const needsReview =
+    missingCurrent || conflict || (!!editing && !!current && menuCategoryChanged(editing, current));
   const locked = disabled || busy || loading;
   const cancelRequests = useCallback(() => {
     sequence.current++;
@@ -84,14 +91,18 @@ export function MenuCategoriesPanel({
     return cancelRequests;
   }, [load, cancelRequests]);
   useEffect(() => {
-    if (!dirty) return;
+    onDirtyChange?.(dirty || busy);
+  }, [dirty, busy, onDirtyChange]);
+  useEffect(() => () => dirtyHandler.current?.(false), []);
+  useEffect(() => {
+    if (!dirty && !busy) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, busy]);
 
   function choose(row: OpsMenuCategory, discard = false) {
     if (locked) return;
@@ -118,7 +129,8 @@ export function MenuCategoriesPanel({
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!canWrite || !editing || !current || locked || loadError || needsReview || !dirty) return;
+    if (!canWrite || !editing || !listedCurrent || locked || loadError || needsReview || !dirty)
+      return;
     const checked = validateMenuChoiceName(draft.name, "category");
     if (!checked.valid) {
       setSaveError(checked.message);
@@ -180,8 +192,10 @@ export function MenuCategoriesPanel({
       setRows(next);
       const latest = next.find((row) => row.category_id === selected);
       if (!latest) {
-        setEditing(null);
-        setSaveError("This category is no longer available to edit.");
+        setConflict(true);
+        setSaveError(
+          "This category was not returned in the latest list. Your last loaded record and draft are retained. Reload to verify access, or reset your local edits.",
+        );
         return;
       }
       setEditing(latest);
@@ -348,6 +362,12 @@ export function MenuCategoriesPanel({
                     {dirty && <span className="md-menu-unsaved">Unsaved edits</span>}
                   </div>
                   <h3>{current.category_name}</h3>
+                  {missingCurrent && (
+                    <p className="md-menu-review" role="alert">
+                      This category is absent from the latest list. These are the last loaded
+                      details and your local draft. Reload categories before saving.
+                    </p>
+                  )}
                   <p className="md-menu-scope-note">
                     This category contains {current.affected_item_count}{" "}
                     {current.affected_item_count === 1 ? "product" : "products"}.
@@ -406,8 +426,8 @@ export function MenuCategoriesPanel({
                       Review latest category
                     </button>
                   )}
-                  {canWrite ? (
-                    <div className="md-menu-save-row mt-4">
+                  <div className="md-menu-save-row mt-4">
+                    {canWrite ? (
                       <button
                         type="submit"
                         className="md-ops-button md-ops-primary"
@@ -415,10 +435,16 @@ export function MenuCategoriesPanel({
                       >
                         {busy ? "Saving category…" : "Save category"}
                       </button>
+                    ) : (
+                      <p className="md-ops-muted mt-4">
+                        Your role can view categories. A business-wide menu editor can change them.
+                      </p>
+                    )}
+                    {dirty && (
                       <button
                         type="button"
                         className="md-ops-button md-ops-secondary"
-                        disabled={locked || !dirty}
+                        disabled={busy || loading}
                         onClick={() => {
                           setDraft(menuCategoryDraft(editing));
                           setRequested(null);
@@ -427,12 +453,8 @@ export function MenuCategoriesPanel({
                       >
                         Reset edits
                       </button>
-                    </div>
-                  ) : (
-                    <p className="md-ops-muted mt-4">
-                      Your role can view categories. A business-wide menu editor can change them.
-                    </p>
-                  )}
+                    )}
+                  </div>
                 </form>
               )}
               {saveError && (
