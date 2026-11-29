@@ -1,4 +1,4 @@
-import type { OpsOrder } from "./mealdeck-ops-types";
+import type { OpsOrder, OpsStock } from "./mealdeck-ops-types";
 
 /** Phase 21: evidence-limited operations review suggestions, NOT verified incidents.
  * Only canonical order metadata is used; no estimated KDS, courier or Adyen state.
@@ -74,4 +74,34 @@ export function reviewOrderExceptions(
   }
   return alerts.sort((a, b) => priorities[a.priority] - priorities[b.priority] ||
     b.ageMinutes - a.ageMinutes || a.orderId.localeCompare(b.orderId)).slice(0, limit);
+}
+
+/** Review the recorded, location-scoped stock ledger; not a physical stock count. */
+export type StockReviewState = "negative" | "empty" | "reorder" | "recorded" | "invalid";
+export function stockReviewState(row: OpsStock): StockReviewState {
+  if (!Number.isFinite(row.quantity) || !Number.isFinite(row.reorder_threshold) ||
+      row.reorder_threshold < 0 || !["g", "ml", "each"].includes(row.base_unit)) return "invalid";
+  if (row.quantity < 0) return "negative";
+  if (row.quantity === 0) return "empty";
+  if (row.quantity <= row.reorder_threshold) return "reorder";
+  return "recorded";
+}
+const stockPriority: Record<StockReviewState, number> = {
+  invalid: 0, negative: 1, empty: 2, reorder: 3, recorded: 4,
+};
+export function reviewStockLevels(rows: readonly OpsStock[], query = "", attentionOnly = false) {
+  const needle = query.trim().toLowerCase();
+  const counts: Record<StockReviewState, number> = {
+    negative: 0, empty: 0, reorder: 0, recorded: 0, invalid: 0,
+  };
+  const reviewed = rows.map(row => {
+    const state = stockReviewState(row);
+    counts[state]++;
+    return {row, state};
+  });
+  const visible = reviewed.filter(({row,state}) =>
+    (!attentionOnly || state !== "recorded") &&
+    (!needle || row.name.toLowerCase().includes(needle))
+  ).sort((a,b) => stockPriority[a.state] - stockPriority[b.state] || a.row.name.localeCompare(b.row.name));
+  return {counts, visible};
 }

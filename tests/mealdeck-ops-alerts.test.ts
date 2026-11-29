@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { reviewOrderExceptions } from "../src/lib/mealdeck-ops-alerts";
-import type { OpsOrder } from "../src/lib/mealdeck-ops-types";
+import { reviewOrderExceptions, reviewStockLevels, stockReviewState } from "../src/lib/mealdeck-ops-alerts";
+import type { OpsOrder, OpsStock } from "../src/lib/mealdeck-ops-types";
 
 const now = "2026-11-03T12:00:00Z";
 function order(id: string, status: string, minutes: number, paidAt: string | null = null): OpsOrder {
@@ -44,5 +44,21 @@ describe("Phase 21: read-only staff exception review", () => {
     expect(reviewOrderExceptions([order("x", "payment_pending", 40)], "not_date")).toEqual([]);
     expect(reviewOrderExceptions([order("x", "payment_pending", 40)], now,
       { pendingAfterMinutes: -2 })).toEqual([]);
+  });
+});
+
+describe("Location stock review", () => {
+  const row = (name: string, quantity: number, threshold = 5): OpsStock => ({
+    ingredient_id: name, name, quantity, reorder_threshold: threshold, base_unit: "each",
+  });
+  test("prioritises negative and zero balances and never claims physical availability", () => {
+    const rows = [row("Bread", 9), row("Oil", 0), row("Chicken", -3), row("Cheese", 5)];
+    const result = reviewStockLevels(rows, "", true);
+    expect(result.visible.map(x => x.state)).toEqual(["negative", "empty", "reorder"]);
+    expect(result.counts.recorded).toBe(1);
+    expect(reviewStockLevels(rows, " CHEESE ").visible.map(x=>x.row.name)).toEqual(["Cheese"]);
+    expect(stockReviewState(row("Invalid", NaN))).toBe("invalid");
+    expect(stockReviewState(row("Invalid threshold", 1, -1))).toBe("invalid");
+    expect(reviewStockLevels([], "", true).visible).toEqual([]);
   });
 });
