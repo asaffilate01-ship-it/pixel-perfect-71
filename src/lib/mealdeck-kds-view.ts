@@ -1,4 +1,4 @@
-import type { KdsOrder } from "./mealdeck-kds";
+import type { KdsOrder, KdsStation } from "./mealdeck-kds";
 import type { KdsCompletedOrder } from "./mealdeck-kds-workflow";
 import { kdsOrderStage, type KdsOrderStage } from "./mealdeck-kds-presentation";
 import { formatPackingBagName } from "./mealdeck-packing-name";
@@ -58,14 +58,47 @@ export function matchesKdsOrderSearch(order: KdsOrder | KdsCompletedOrder, query
 
 type Filters = { query: string; fulfilment: KdsFulfilmentFilter; sort: KdsSort };
 
+export const KDS_STATION_ALL = "all";
+export const KDS_STATION_NEEDS_ROUTING = "needs_routing";
+
+/** Read-only grouping of the current, authorised board snapshot. */
+export function kdsStationWorkload(stations: readonly KdsStation[], orders: readonly KdsOrder[]) {
+  return stations.map((station) => {
+    const routed = orders.filter((order) =>
+      order.tickets.some((ticket) => ticket.station_id === station.station_id),
+    );
+    return {
+      id: station.station_id,
+      name: station.name,
+      active: station.active,
+      orders: routed.length,
+      openTickets: routed.reduce(
+        (total, order) =>
+          total +
+          order.tickets.filter(
+            (ticket) => ticket.station_id === station.station_id && ticket.status !== "ready",
+          ).length,
+        0,
+      ),
+    };
+  });
+}
+
+function matchesStation(order: KdsOrder, station: string | undefined): boolean {
+  if (!station || station === KDS_STATION_ALL) return true;
+  if (station === KDS_STATION_NEEDS_ROUTING) return !order.routing_complete;
+  return order.tickets.some((ticket) => ticket.station_id === station);
+}
+
 export function selectKdsOrders(
   orders: readonly KdsOrder[],
-  filters: Filters & { stage: KdsStageFilter },
+  filters: Filters & { stage: KdsStageFilter; station?: string },
 ): KdsOrder[] {
   return orders
     .filter(
       (order) =>
         (filters.stage === "all" || kdsOrderStage(order) === filters.stage) &&
+        matchesStation(order, filters.station) &&
         (filters.fulfilment === "all" || order.fulfilment === filters.fulfilment) &&
         matchesKdsOrderSearch(order, filters.query),
     )
