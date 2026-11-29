@@ -55,6 +55,7 @@ export type CourierBookingProviderResult = {
     | "response_invalid"
     | "binding_mismatch"
     | "cost_changed"
+    | "return_job_observed"
     | "awaiting_confirmation"
     | "booking_id_required";
 };
@@ -369,6 +370,7 @@ const jetResponseSchema = z.object({
   vendorOrderId: text(100),
   timestamp: iso,
   metadata: z.object({ mealdeckReference: z.string() }),
+  deliveryProperties: z.object({ isReturn: z.boolean() }).optional(),
 });
 const uberStatuses: Record<
   z.infer<typeof uberResponseSchema>["status"],
@@ -670,6 +672,15 @@ export async function lookupJustEatGoDelivery(
     (reference.providerBookingId !== null && data.orderId !== reference.providerBookingId)
   ) {
     return result("status", reference, observedAt, "binding_mismatch");
+  }
+  // The original request can include a separate return logistics job. Its
+  // DELIVERED status is not evidence of delivery to the customer. The current
+  // documented GET enum does not establish return-leg progression, so retain
+  // the verified original order identity for operational review.
+  if (data.deliveryProperties?.isReturn === true) {
+    return result("status", reference, observedAt, "return_job_observed", {
+      providerBookingId: data.orderId,
+    });
   }
   if (jetStatuses[data.status] === "unknown") {
     return result("status", reference, observedAt, "awaiting_confirmation", {

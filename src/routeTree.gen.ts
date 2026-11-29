@@ -63,6 +63,8 @@ import { Route as ApiWhatsappChannelRouteImport } from './routes/api.whatsapp.ch
 import { Route as ApiWhatsappCheckoutRouteImport } from './routes/api.whatsapp.checkout'
 import { Route as ApiWhatsappWebhookRouteImport } from './routes/api.whatsapp.webhook'
 import { Route as ApiWhatsappWorkerRouteImport } from './routes/api.whatsapp.worker'
+import { Route as ApiDeliveryRecoveryWorkerRouteImport } from './routes/api.delivery.recovery.worker'
+import { Route as ApiDeliveryWebhooksProviderRouteImport } from './routes/api.delivery.webhooks.$provider'
 import { Route as ApiMarketplaceConnectorIdCancelledRouteImport } from './routes/api.marketplace.$connectorId.cancelled'
 import { Route as ApiMarketplaceConnectorIdOrdersRouteImport } from './routes/api.marketplace.$connectorId.orders'
 import { Route as ApiMarketplaceWebhooksPlatformRouteImport } from './routes/api.marketplace.webhooks.$platform'
@@ -343,6 +345,18 @@ const ApiWhatsappWorkerRoute = ApiWhatsappWorkerRouteImport.update({
   path: '/api/whatsapp/worker',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDeliveryRecoveryWorkerRoute =
+  ApiDeliveryRecoveryWorkerRouteImport.update({
+    id: '/api/delivery/recovery/worker',
+    path: '/api/delivery/recovery/worker',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiDeliveryWebhooksProviderRoute =
+  ApiDeliveryWebhooksProviderRouteImport.update({
+    id: '/api/delivery/webhooks/$provider',
+    path: '/api/delivery/webhooks/$provider',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiMarketplaceConnectorIdCancelledRoute =
   ApiMarketplaceConnectorIdCancelledRouteImport.update({
     id: '/api/marketplace/$connectorId/cancelled',
@@ -448,6 +462,8 @@ export interface FileRoutesByFullPath {
   '/api/whatsapp/checkout': typeof ApiWhatsappCheckoutRoute
   '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/api/whatsapp/worker': typeof ApiWhatsappWorkerRoute
+  '/api/delivery/recovery/worker': typeof ApiDeliveryRecoveryWorkerRoute
+  '/api/delivery/webhooks/$provider': typeof ApiDeliveryWebhooksProviderRoute
   '/api/marketplace/$connectorId/cancelled': typeof ApiMarketplaceConnectorIdCancelledRoute
   '/api/marketplace/$connectorId/orders': typeof ApiMarketplaceConnectorIdOrdersRoute
   '/api/marketplace/webhooks/$platform': typeof ApiMarketplaceWebhooksPlatformRoute
@@ -513,6 +529,8 @@ export interface FileRoutesByTo {
   '/api/whatsapp/checkout': typeof ApiWhatsappCheckoutRoute
   '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/api/whatsapp/worker': typeof ApiWhatsappWorkerRoute
+  '/api/delivery/recovery/worker': typeof ApiDeliveryRecoveryWorkerRoute
+  '/api/delivery/webhooks/$provider': typeof ApiDeliveryWebhooksProviderRoute
   '/api/marketplace/$connectorId/cancelled': typeof ApiMarketplaceConnectorIdCancelledRoute
   '/api/marketplace/$connectorId/orders': typeof ApiMarketplaceConnectorIdOrdersRoute
   '/api/marketplace/webhooks/$platform': typeof ApiMarketplaceWebhooksPlatformRoute
@@ -579,6 +597,8 @@ export interface FileRoutesById {
   '/api/whatsapp/checkout': typeof ApiWhatsappCheckoutRoute
   '/api/whatsapp/webhook': typeof ApiWhatsappWebhookRoute
   '/api/whatsapp/worker': typeof ApiWhatsappWorkerRoute
+  '/api/delivery/recovery/worker': typeof ApiDeliveryRecoveryWorkerRoute
+  '/api/delivery/webhooks/$provider': typeof ApiDeliveryWebhooksProviderRoute
   '/api/marketplace/$connectorId/cancelled': typeof ApiMarketplaceConnectorIdCancelledRoute
   '/api/marketplace/$connectorId/orders': typeof ApiMarketplaceConnectorIdOrdersRoute
   '/api/marketplace/webhooks/$platform': typeof ApiMarketplaceWebhooksPlatformRoute
@@ -646,6 +666,8 @@ export interface FileRouteTypes {
     | '/api/whatsapp/checkout'
     | '/api/whatsapp/webhook'
     | '/api/whatsapp/worker'
+    | '/api/delivery/recovery/worker'
+    | '/api/delivery/webhooks/$provider'
     | '/api/marketplace/$connectorId/cancelled'
     | '/api/marketplace/$connectorId/orders'
     | '/api/marketplace/webhooks/$platform'
@@ -711,6 +733,8 @@ export interface FileRouteTypes {
     | '/api/whatsapp/checkout'
     | '/api/whatsapp/webhook'
     | '/api/whatsapp/worker'
+    | '/api/delivery/recovery/worker'
+    | '/api/delivery/webhooks/$provider'
     | '/api/marketplace/$connectorId/cancelled'
     | '/api/marketplace/$connectorId/orders'
     | '/api/marketplace/webhooks/$platform'
@@ -776,6 +800,8 @@ export interface FileRouteTypes {
     | '/api/whatsapp/checkout'
     | '/api/whatsapp/webhook'
     | '/api/whatsapp/worker'
+    | '/api/delivery/recovery/worker'
+    | '/api/delivery/webhooks/$provider'
     | '/api/marketplace/$connectorId/cancelled'
     | '/api/marketplace/$connectorId/orders'
     | '/api/marketplace/webhooks/$platform'
@@ -840,6 +866,8 @@ export interface RootRouteChildren {
   ApiWhatsappCheckoutRoute: typeof ApiWhatsappCheckoutRoute
   ApiWhatsappWebhookRoute: typeof ApiWhatsappWebhookRoute
   ApiWhatsappWorkerRoute: typeof ApiWhatsappWorkerRoute
+  ApiDeliveryRecoveryWorkerRoute: typeof ApiDeliveryRecoveryWorkerRoute
+  ApiDeliveryWebhooksProviderRoute: typeof ApiDeliveryWebhooksProviderRoute
   ApiMarketplaceConnectorIdCancelledRoute: typeof ApiMarketplaceConnectorIdCancelledRoute
   ApiMarketplaceConnectorIdOrdersRoute: typeof ApiMarketplaceConnectorIdOrdersRoute
   ApiMarketplaceWebhooksPlatformRoute: typeof ApiMarketplaceWebhooksPlatformRoute
@@ -1231,6 +1259,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWhatsappWorkerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/delivery/recovery/worker': {
+      id: '/api/delivery/recovery/worker'
+      path: '/api/delivery/recovery/worker'
+      fullPath: '/api/delivery/recovery/worker'
+      preLoaderRoute: typeof ApiDeliveryRecoveryWorkerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/delivery/webhooks/$provider': {
+      id: '/api/delivery/webhooks/$provider'
+      path: '/api/delivery/webhooks/$provider'
+      fullPath: '/api/delivery/webhooks/$provider'
+      preLoaderRoute: typeof ApiDeliveryWebhooksProviderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/marketplace/$connectorId/cancelled': {
       id: '/api/marketplace/$connectorId/cancelled'
       path: '/api/marketplace/$connectorId/cancelled'
@@ -1371,6 +1413,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWhatsappCheckoutRoute: ApiWhatsappCheckoutRoute,
   ApiWhatsappWebhookRoute: ApiWhatsappWebhookRoute,
   ApiWhatsappWorkerRoute: ApiWhatsappWorkerRoute,
+  ApiDeliveryRecoveryWorkerRoute: ApiDeliveryRecoveryWorkerRoute,
+  ApiDeliveryWebhooksProviderRoute: ApiDeliveryWebhooksProviderRoute,
   ApiMarketplaceConnectorIdCancelledRoute:
     ApiMarketplaceConnectorIdCancelledRoute,
   ApiMarketplaceConnectorIdOrdersRoute: ApiMarketplaceConnectorIdOrdersRoute,

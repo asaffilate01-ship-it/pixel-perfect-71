@@ -43,10 +43,12 @@ export function OpsDriverDispatchPanel({
   tenantId,
   locationId,
   canEnrol,
+  canManage,
 }: {
   tenantId: string;
   locationId: string;
   canEnrol: boolean;
+  canManage: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [board, setBoard] = useState<Dispatch | null>(null);
@@ -558,6 +560,7 @@ export function OpsDriverDispatchPanel({
             </>
           )}
           <OpsCourierBookingsPanel
+            canManage={canManage}
             tenantId={tenantId}
             locationId={locationId}
             refreshKey={bookingRefresh}

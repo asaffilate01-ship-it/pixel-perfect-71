@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { RefreshCw, Truck } from "lucide-react";
 import { opsRpc } from "@/lib/mealdeck-ops-browser";
 import { requestOpsAction } from "@/lib/mealdeck-ops-action";
@@ -8,8 +8,12 @@ import {
   courierBookingResponseSchema,
   COURIER_BOOKING_STATE_LABELS,
   COURIER_PROVIDER_STATUS_LABELS,
+  COURIER_BOOKING_QUEUES,
+  COURIER_BOOKING_QUEUE_LABELS,
+  filterCourierBookingRegister,
   retainCourierBookingVersions,
   type CourierBookingBoard,
+  type CourierBookingFilters,
   type CourierBookingSummary,
 } from "@/lib/mealdeck-courier-booking";
 
@@ -24,20 +28,44 @@ const when = (time: string) =>
     minute: "2-digit",
   });
 
+const RECOVERY_STATUS_LABELS = {
+  waiting: "Provider check queued",
+  checking: "Checking the original provider booking",
+  retrying: "Provider check will retry",
+  needs_attention: "Provider check needs attention",
+  current: "Last provider check completed",
+  disabled: "Automatic provider checks disabled",
+} as const;
+const RECOVERY_PROBLEM_LABELS = {
+  provider_unavailable: "The provider could not be reached. The original booking stays reserved.",
+  identity_mismatch:
+    "The provider response did not match the original booking. Review it with the provider.",
+  original_reference_required: "Find the original Uber delivery ID to verify this booking.",
+  configuration_changed: "The original provider account needs its approved configuration restored.",
+  response_uncertain:
+    "The provider response could not confirm progress. Keep the original booking.",
+  recovery_conflict: "Another booking update took precedence. Check the latest verified progress.",
+} as const;
+
 export function CourierBookingCard({
   booking,
   busy,
   fresh,
+  canManage,
+  currentTime = Date.now(),
   onCheck,
   onResume,
 }: {
   booking: CourierBookingSummary;
   busy: boolean;
   fresh: boolean;
+  canManage: boolean;
+  currentTime?: number;
   onCheck: (providerBookingId?: string) => void;
   onResume: () => void;
 }) {
   const [providerId, setProviderId] = useState("");
+  const providerIdHelp = useId();
   const missingUberId =
     booking.provider === "uber_direct" &&
     !booking.providerBookingId &&
@@ -52,8 +80,12 @@ export function CourierBookingCard({
     "returned",
     "failed",
   ].includes(booking.state);
+  const verifiedAt = booking.lastVerifiedAt ? Date.parse(booking.lastVerifiedAt) : Number.NaN;
   const verifiedRecently =
-    !!booking.lastVerifiedAt && Date.now() - Date.parse(booking.lastVerifiedAt) <= 5 * 60_000;
+    fresh &&
+    Number.isFinite(verifiedAt) &&
+    verifiedAt <= currentTime + 5_000 &&
+    currentTime - verifiedAt <= 5 * 60_000;
   return (
     <article
       className="rounded-xl border p-4 space-y-3"
@@ -107,6 +139,46 @@ export function CourierBookingCard({
           </dd>
         </div>
       </dl>
+      {booking.recovery && (
+        <div
+          className="rounded-lg border bg-white/50 p-3 text-xs space-y-1"
+          aria-label="Automatic provider checks"
+        >
+          <p className="font-semibold md-ops-ink">
+            {RECOVERY_STATUS_LABELS[booking.recovery.status]}
+          </p>
+          {booking.recovery.lastAttemptAt && (
+            <p className="md-ops-muted">Last attempt {when(booking.recovery.lastAttemptAt)} UK</p>
+          )}
+          {booking.recovery.lastSuccessAt && (
+            <p className="md-ops-muted">
+              Last automatic verification {when(booking.recovery.lastSuccessAt)} UK
+            </p>
+          )}
+          {booking.recovery.nextCheckAt && booking.recovery.status !== "disabled" && (
+            <p className="md-ops-muted">
+              {Date.parse(booking.recovery.nextCheckAt) <= currentTime
+                ? "A provider check is due."
+                : "Next check queued for " + when(booking.recovery.nextCheckAt) + " UK"}
+            </p>
+          )}
+          {booking.recovery.problem && (
+            <p className="font-semibold text-amber-950">
+              {RECOVERY_PROBLEM_LABELS[booking.recovery.problem]}
+            </p>
+          )}
+          <p className="md-ops-muted">
+            {booking.recovery.status === "disabled"
+              ? "Staff can still check the original provider booking manually."
+              : "A queued check or incoming event does not confirm delivery progress."}
+          </p>
+        </div>
+      )}
+      {booking.recovery === null && (
+        <p className="text-xs md-ops-muted">
+          Automatic provider checks are not enabled for this booking.
+        </p>
+      )}
       {booking.state === "booked" && (
         <p className="text-sm md-ops-muted">
           {booking.providerStatus === "created"
@@ -135,12 +207,13 @@ export function CourierBookingCard({
             className="md-ops-field mt-1 w-full font-mono"
             autoComplete="off"
             value={providerId}
-            disabled={busy}
+            disabled={busy || !canManage}
+            aria-describedby={providerIdHelp}
             maxLength={104}
             onChange={(event) => setProviderId(event.target.value.trim())}
             placeholder="del_…"
           />
-          <span className="mt-1 block text-xs font-normal md-ops-muted">
+          <span id={providerIdHelp} className="mt-1 block text-xs font-normal md-ops-muted">
             Copy it from the original booking in Uber. MealDeck verifies its order reference and
             quote before attaching it.
           </span>
@@ -151,7 +224,7 @@ export function CourierBookingCard({
           <button
             type="button"
             className="md-ops-button md-ops-primary"
-            disabled={busy || !fresh}
+            disabled={busy || !fresh || !canManage}
             onClick={onResume}
           >
             Finish saved booking · up to {money(booking.amountPence)}
@@ -162,7 +235,10 @@ export function CourierBookingCard({
               type="button"
               className="md-ops-button md-ops-secondary"
               disabled={
-                busy || !fresh || (missingUberId && !/^del_[A-Za-z0-9_-]{1,100}$/.test(providerId))
+                busy ||
+                !fresh ||
+                !canManage ||
+                (missingUberId && !/^del_[A-Za-z0-9_-]{1,100}$/.test(providerId))
               }
               onClick={() => onCheck(missingUberId ? providerId : undefined)}
             >
@@ -172,6 +248,11 @@ export function CourierBookingCard({
           )
         )}
       </div>
+      {!canManage && (
+        <p className="text-xs md-ops-muted">
+          Your role can view this booking. Courier actions require kitchen access.
+        </p>
+      )}
     </article>
   );
 }
@@ -180,11 +261,13 @@ export function OpsCourierBookingsPanel({
   tenantId,
   locationId,
   refreshKey,
+  canManage,
   onBookingsChanged,
 }: {
   tenantId: string;
   locationId: string;
   refreshKey: number;
+  canManage: boolean;
   onBookingsChanged: (bookings: CourierBookingSummary[]) => void;
 }) {
   const [board, setBoard] = useState<CourierBookingBoard | null>(null);
@@ -194,6 +277,11 @@ export function OpsCourierBookingsPanel({
   const [notice, setNotice] = useState("");
   const [now, setNow] = useState(Date.now);
   const [queuedRefreshTick, setQueuedRefreshTick] = useState(0);
+  const [filters, setFilters] = useState<CourierBookingFilters>({
+    provider: "all",
+    queue: "all",
+    search: "",
+  });
   const queuedRefresh = useRef(false);
   const mutationVersions = useRef(new Map<string, CourierBookingSummary>());
   const sequence = useRef(0),
@@ -274,7 +362,7 @@ export function OpsCourierBookingsPanel({
     resume: boolean,
     providerBookingId?: string,
   ) {
-    if (pending.current) return;
+    if (pending.current || !canManage || !fresh) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusyId(booking.attemptId);
@@ -339,6 +427,9 @@ export function OpsCourierBookingsPanel({
     !error &&
     currentTime - Date.parse(board.serverTime) < 60_000 &&
     Date.parse(board.serverTime) <= currentTime + 5_000;
+  const filtered = filterCourierBookingRegister(board?.bookings ?? [], filters);
+  const filtersActive =
+    filters.provider !== "all" || filters.queue !== "all" || filters.search.trim() !== "";
   return (
     <section className="space-y-3 border-t pt-4" aria-label="External courier bookings">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -381,22 +472,97 @@ export function OpsCourierBookingsPanel({
       )}
       {board?.hasMore && (
         <p role="status" className="text-xs md-ops-muted">
-          The register has reached its display limit. Check the original provider for older
-          bookings.
+          This register shows up to 100 bookings, prioritising unresolved work. Filters and counts
+          cover only the loaded bookings. Check the original provider for older bookings.
         </p>
+      )}
+      {board && board.bookings.length > 0 && (
+        <div className="space-y-3 rounded-xl border p-3">
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <label className="block min-w-0 text-xs font-semibold md-ops-ink">
+              Courier provider
+              <select
+                className="md-ops-field mt-1 min-h-11 w-full"
+                value={filters.provider}
+                onChange={(event) =>
+                  setFilters((current) => ({
+                    ...current,
+                    provider: event.target.value as CourierBookingFilters["provider"],
+                  }))
+                }
+              >
+                <option value="all">All providers</option>
+                <option value="uber_direct">Uber Direct</option>
+                <option value="just_eat_go">Just Eat Go</option>
+              </select>
+            </label>
+            <label className="block min-w-0 text-xs font-semibold md-ops-ink">
+              Search order or booking reference
+              <input
+                type="search"
+                className="md-ops-field mt-1 min-h-11 w-full"
+                value={filters.search}
+                maxLength={128}
+                autoComplete="off"
+                placeholder="Order number or provider reference"
+                onChange={(event) =>
+                  setFilters((current) => ({ ...current, search: event.target.value }))
+                }
+              />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Booking work queues">
+            {COURIER_BOOKING_QUEUES.map((queue) => (
+              <button
+                key={queue}
+                type="button"
+                className={
+                  "md-ops-button min-h-11 " +
+                  (filters.queue === queue ? "md-ops-primary" : "md-ops-secondary")
+                }
+                aria-pressed={filters.queue === queue}
+                onClick={() => setFilters((current) => ({ ...current, queue }))}
+              >
+                {COURIER_BOOKING_QUEUE_LABELS[queue]} · {filtered.counts[queue]}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs md-ops-muted" role="status">
+              Showing {filtered.bookings.length} of {board.bookings.length} loaded bookings.
+              Provider delivery still needs staff completion in KDS.
+            </p>
+            {filtersActive && (
+              <button
+                type="button"
+                className="md-ops-button md-ops-secondary min-h-11"
+                onClick={() => setFilters({ provider: "all", queue: "all", search: "" })}
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        </div>
       )}
       {board?.bookings.length === 0 && (
         <p className="text-sm md-ops-muted">
           No external courier booking has been saved for this kitchen.
         </p>
       )}
+      {board && board.bookings.length > 0 && filtered.bookings.length === 0 && (
+        <p className="rounded-xl border p-4 text-sm md-ops-muted" role="status">
+          No loaded bookings match these filters. Try another work queue, provider or reference.
+        </p>
+      )}
       <div className="grid gap-3 lg:grid-cols-2">
-        {board?.bookings.map((booking) => (
+        {filtered.bookings.map((booking) => (
           <CourierBookingCard
             key={booking.attemptId}
             booking={booking}
             busy={busyId !== null}
             fresh={fresh}
+            canManage={canManage}
+            currentTime={currentTime}
             onCheck={(providerId) => void update(booking, false, providerId)}
             onResume={() => void update(booking, true)}
           />

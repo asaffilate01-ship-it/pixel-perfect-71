@@ -567,6 +567,7 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
           tenantId={tenantId}
           locationId={locationId}
           canEnrol={can("staff.manage")}
+          canManage={can("orders.status")}
         />
       )}
       {board?.readiness === "ready" && can("orders.status") && (
