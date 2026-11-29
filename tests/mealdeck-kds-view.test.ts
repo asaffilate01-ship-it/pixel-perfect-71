@@ -725,7 +725,10 @@ describe("Station views preserve master order integrity", () => {
     expect(selected).toEqual([mixed]);
     expect(selected[0]).toBe(mixed);
     expect(selected[0]!.items).toHaveLength(2);
-    expect(selectKdsOrders([mixed, unresolved], { ...filters, station: KDS_STATION_NEEDS_ROUTING })).toEqual([unresolved]);
+    expect(ticketMarkup(mixed)).toContain("Stations: Grill · Drinks");
+    expect(
+      selectKdsOrders([mixed, unresolved], { ...filters, station: KDS_STATION_NEEDS_ROUTING }),
+    ).toEqual([unresolved]);
     expect(selectKdsOrders([mixed], { ...filters, station: "missing" })).toEqual([]);
     expect(kdsStationWorkload([grill, drinks], [mixed, unresolved])).toEqual([
       { id: "grill", name: "Grill", active: true, orders: 1, openTickets: 1 },
