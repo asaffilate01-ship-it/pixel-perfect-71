@@ -1792,8 +1792,9 @@ export function KitchenOrderCard({
               <p role="status">Delivered · confirmed</p>
             )}
             <p className="md-kds-action-hint">
-              Verify the courier’s identity, full delivery address and every sealed bag before handover.
-              External courier progress must be verified in Delivery dispatch before handover or completion.
+              Verify the courier’s identity, full delivery address and every sealed bag before
+              handover. External courier progress must be verified in Delivery dispatch before
+              handover or completion.
             </p>
           </div>
         ) : order.pass?.status === "ready_for_handoff" ? (
