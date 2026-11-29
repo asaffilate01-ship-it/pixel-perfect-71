@@ -35,6 +35,9 @@ try {
     "operations/20261129_smart_delivery_context.sql",
   ])
     await db.exec(await operation(file));
+  // The updated offer entry guard uses real Auth-owned MFA state in production.
+  await db.exec("create table auth.mfa_factors(id uuid primary key,user_id uuid not null references auth.users(id),status text not null)");
+  await db.exec(await operation("operations/20261129_driver_dispatch_recovery.sql"));
   const canonicalDefinitions = () =>
     db.query(`
     select p.oid::text,pg_get_functiondef(p.oid) definition,p.proacl::text acl

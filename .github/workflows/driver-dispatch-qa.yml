@@ -1,0 +1,76 @@
+name: Own-driver dispatch browser QA
+on:
+  pull_request:
+    paths:
+      - 'src/components/ops/driver-dispatch-panel.tsx'
+      - 'src/lib/mealdeck-driver-dispatch.ts'
+      - 'src/components/ops/ops-theme.css'
+      - 'src/styles.css'
+      - 'tests/fixtures/driver-dispatch/**'
+      - 'scripts/audit-mealdeck-driver-dispatch.mjs'
+      - '.github/workflows/driver-dispatch-qa.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/components/ops/driver-dispatch-panel.tsx'
+      - 'src/lib/mealdeck-driver-dispatch.ts'
+      - 'src/components/ops/ops-theme.css'
+      - 'src/styles.css'
+      - 'tests/fixtures/driver-dispatch/**'
+      - 'scripts/audit-mealdeck-driver-dispatch.mjs'
+      - '.github/workflows/driver-dispatch-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: mealdeck-driver-dispatch-qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  dispatch-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install application and isolated browser dependencies
+        run: |
+          npm install --global bun@1.4.4 --no-audit --no-fund
+          bun install --frozen-lockfile
+          echo "MEALDECK_BROWSER_QA_PACKAGES=${RUNNER_TEMP}/mealdeck-driver-dispatch-browser-tools" >> "$GITHUB_ENV"
+          npm install --prefix "$RUNNER_TEMP/mealdeck-driver-dispatch-browser-tools" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.58.2 axe-core@4.11.1
+          "$RUNNER_TEMP/mealdeck-driver-dispatch-browser-tools/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Check explicit recovery and dispatch controls in Chromium and WebKit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p driver-dispatch-qa-results
+          bunx --no-install vite --config tests/fixtures/driver-dispatch/vite.config.ts > driver-dispatch-qa-results/server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl -fsS --max-time 3 http://127.0.0.1:4173/tests/fixtures/driver-dispatch/__driver-dispatch-qa.html -o /dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          if test "$ready" != 1; then
+            tail -80 driver-dispatch-qa-results/server.log
+            exit 1
+          fi
+          node scripts/audit-mealdeck-driver-dispatch.mjs
+      - name: Publish synthetic dispatch findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mealdeck-driver-dispatch-qa
+          path: driver-dispatch-qa-results/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Add dispatch QA summary
+        if: always()
+        run: |
+          if test -f driver-dispatch-qa-results/summary.md; then
+            cat driver-dispatch-qa-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi

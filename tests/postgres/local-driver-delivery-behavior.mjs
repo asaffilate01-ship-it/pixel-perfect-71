@@ -34,6 +34,12 @@ try {
   await db.exec(readFileSync(
     new URL("../../deploy/mealdeck/operations/20261129_smart_delivery_context.sql",import.meta.url),"utf8"
   ));
+  // Auth owns enrolled factors in production; this is an empty isolated fixture.
+  await db.exec("create table auth.mfa_factors(id uuid primary key,user_id uuid not null references auth.users(id),status text not null)");
+  const recoverySql = readFileSync(new URL(
+    "../../deploy/mealdeck/operations/20261129_driver_dispatch_recovery.sql", import.meta.url), "utf8");
+  await db.exec(recoverySql);
+  await db.exec(recoverySql);
   await db.exec(buildCustomerPushSql());
   await db.exec(readFileSync(
     new URL("../../deploy/mealdeck/post-install-migrations/20261111100000_mealdeck_verified_driver_push.sql",import.meta.url),"utf8"
@@ -393,6 +399,89 @@ try {
     assert.equal(context.providers.find(p=>p.provider==="just_eat_go").enabled,false);
     assert.equal(context.providers.find(p=>p.provider==="own_fleet").enabled,true);
   });
+  await check("dispatch review preserves current scope, privacy and enrolled MFA for reads and offers",async()=>{
+    const args=[f.tenantId,f.locationId];
+    const board=await f.staff("mealdeck_ops_driver_dispatch_board",args);
+    assert.equal(board.version,2);
+    assert.equal(board.tenantId,f.tenantId);
+    assert.equal(board.locationId,f.locationId);
+    assert.equal(board.ownFleetEnabled,true);
+    assert.equal(board.ordersTruncated,false);
+    assert.equal(board.drivers.find(d=>d.driverId===f.customer).activeJobs,0);
+    const row=board.orders.find(o=>o.jobId===order.orderId);
+    assert.match(row.orderNumber,/^\d{4,}$/);
+    assert.equal(row.assignmentVersion,null);
+    assert.equal(row.offeredUntil,null);
+    assert.deepEqual(row.history,[]);
+    const serialized=JSON.stringify(board);
+    for(const privateValue of [address.roadName,address.addressLine2,"+447700900123","Delivery Customer"])
+      assert.equal(serialized.includes(privateValue),false);
+    const helper="mealdeck_private.driver_dispatch_assert_scope(uuid,uuid)";
+    for(const role of ["anon","authenticated","service_role"])
+      assert.equal(await scalar("select has_function_privilege($1,$2,'EXECUTE')",[role,helper]),false);
+    await assert.rejects(()=>asActor(db,f.customer,()=>scalar(
+      "select public.mealdeck_ops_driver_dispatch_board($1,$2)",args)),/forbidden/);
+    await assert.rejects(()=>f.staff("mealdeck_ops_driver_dispatch_board",[f.tenantId,id(99123)]),/forbidden/);
+    const factor=id(99241);
+    await db.query("insert into auth.mfa_factors(id,user_id,status) values($1,$2,'verified')",[factor,f.owner]);
+    try {
+      await assert.rejects(()=>f.staff("mealdeck_ops_driver_dispatch_board",args),/mfa_required/);
+      await assert.rejects(()=>f.staff("mealdeck_ops_driver_offer",[...args,order.orderId,f.customer]),/mfa_required/);
+      await db.query("select set_config('request.jwt.claim.aal','aal2',false)");
+      assert.equal((await f.staff("mealdeck_ops_driver_dispatch_board",args)).version,2);
+    } finally {
+      await db.query("select set_config('request.jwt.claim.aal','',false)");
+      await db.query("delete from auth.mfa_factors where id=$1",[factor]);
+    }
+  });
+  await check("expired and declined offers can be explicitly reoffered with every audit event retained",async()=>{
+    await db.exec("begin");
+    try {
+      const args=[f.tenantId,f.locationId,order.orderId,f.customer];
+      const dispatch=()=>f.staff("mealdeck_ops_driver_dispatch_board",[f.tenantId,f.locationId]);
+      const first=await f.staff("mealdeck_ops_driver_offer",args);
+      assert.equal(first.version,1);
+      assert.equal((await dispatch()).drivers.find(d=>d.driverId===f.customer).activeJobs,1);
+      // Exact equality must release idle capacity, without deleting ownership.
+      await db.query("update mealdeck_private.driver_assignments set offered_until=now() where order_id=$1",[order.orderId]);
+      let board=await dispatch();
+      let row=board.orders.find(o=>o.jobId===order.orderId);
+      assert.equal(row.assignment,"offered");
+      assert.equal(Date.parse(row.offeredUntil)<=Date.parse(board.serverTime),true);
+      assert.equal(board.drivers.find(d=>d.driverId===f.customer).activeJobs,0);
+      const second=await f.staff("mealdeck_ops_driver_offer",args);
+      assert.equal(second.version,2);
+      const declined=await driverActor("mealdeck_driver_action",[order.orderId,second.version,"decline",id(99242)]);
+      assert.equal(declined.status,"declined");
+      board=await dispatch();
+      row=board.orders.find(o=>o.jobId===order.orderId);
+      assert.equal(row.assignment,"declined");
+      assert.equal(row.assignmentVersion,3);
+      assert.equal(board.drivers.find(d=>d.driverId===f.customer).activeJobs,0);
+      const third=await f.staff("mealdeck_ops_driver_offer",args);
+      assert.equal(third.version,4);
+      row=(await dispatch()).orders.find(o=>o.jobId===order.orderId);
+      assert.deepEqual(row.history.map(e=>e.action),["offered","declined","offered","offered"]);
+      assert.deepEqual(row.history.map(e=>e.version),[4,3,2,1]);
+      assert.equal(row.historyTruncated,false);
+      assert.equal(new Set(row.history.map(e=>e.eventId)).size,4);
+      // A stale old invitation cannot accept the new revision.
+      await db.exec("savepoint stale_driver_accept");
+      await db.exec("set local role authenticated");
+      await db.query("select set_config('request.jwt.claim.sub',$1,true)",[f.customer]);
+      await assert.rejects(()=>scalar("select public.mealdeck_driver_action($1,$2,$3,$4)",[
+        order.orderId,first.version,"accept",id(99243),
+      ]),/mealdeck_driver_conflict/);
+      await db.exec("rollback to savepoint stale_driver_accept");
+      await db.exec("savepoint own_assignment_still_reserved");
+      await assert.rejects(()=>scalar("select public.mealdeck_smart_delivery_context($1,$2,$3,$4)",[
+        f.owner,f.tenantId,f.locationId,order.orderId,
+      ]),/booking_exists/);
+      await db.exec("rollback to savepoint own_assignment_still_reserved");
+    } finally {
+      await db.exec("rollback");
+    }
+  });
   await check("comparison releases expired other-order offers but retains accepted jobs and original-order recovery",async()=>{
     // Keep the additional canonical paid, packed delivery isolated from the
     // original order's remaining handover, push and GPS lifecycle checks.
@@ -670,7 +759,7 @@ try {
     assert.deepEqual((await f.staff("mealdeck_ops_driver_dispatch_board",[
       f.tenantId,f.locationId
     ])).drivers.find(d=>d.driverId===f.customer),{
-      driverId:f.customer,name:"Test Driver",onShift:false,enabled:true,
+      driverId:f.customer,name:"Test Driver",onShift:false,enabled:true,activeJobs:0,
     });
     assert.equal(await scalar(
       "select count(*)::int from public.mealdeck_ops_audit_log where action='driver.enable' and entity_id=$1",

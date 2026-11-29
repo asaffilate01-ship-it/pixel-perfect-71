@@ -17,6 +17,7 @@ import {
   type MarketplaceActionResult,
 } from "@/lib/mealdeck-marketplace-actions";
 import { requestMarketplacePreparation } from "@/lib/mealdeck-marketplace-preparation";
+import { MarketplaceHistoryPanel } from "./marketplace-history-panel";
 
 type Source = "all" | keyof typeof MARKETPLACE_LABELS;
 type View = "active" | "review" | "completed" | "all";
@@ -27,6 +28,15 @@ const when = (at: string) =>
     timeZone: "Europe/London",
     day: "numeric",
     month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+const historyWhen = (at: string) =>
+  new Date(at).toLocaleString("en-GB", {
+    timeZone: "Europe/London",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -95,9 +105,11 @@ const JUST_EAT_COURIER_LABELS = {
 function MarketplaceCourierEvidence({
   order,
   fresh,
+  savedHistory = false,
 }: {
   order: MarketplaceBoardOrder;
   fresh: boolean;
+  savedHistory?: boolean;
 }) {
   const evidence = order.courier_evidence;
   const state = order.marketplace.platform_state;
@@ -116,16 +128,20 @@ function MarketplaceCourierEvidence({
     state === "unknown" ||
     !!order.hold_reason ||
     (!order.kitchen_eligible && state !== "handed_over");
-  const warning = !fresh || needsChecking || preparationConflict || restaurantReview;
+  const warning =
+    needsChecking || (!savedHistory && (!fresh || preparationConflict || restaurantReview));
+  const displayWhen = savedHistory ? historyWhen : when;
   return (
     <section
-      aria-label="Just Eat courier update"
+      aria-label={savedHistory ? "Saved Just Eat courier evidence" : "Just Eat courier update"}
       className={
         "space-y-2 rounded-xl border p-3 text-sm " +
         (warning ? "border-amber-300 bg-amber-50 text-amber-950" : "md-ops-text")
       }
     >
-      <h4 className="font-bold">Just Eat courier update</h4>
+      <h4 className="font-bold">
+        {savedHistory ? "Saved Just Eat courier evidence" : "Just Eat courier update"}
+      </h4>
       <p>
         <span className="text-xs">Last saved report</span>
         <strong className="mt-0.5 block">{JUST_EAT_COURIER_LABELS[evidence.status]}</strong>
@@ -134,13 +150,13 @@ function MarketplaceCourierEvidence({
         <div>
           <dt>Reported by Just Eat</dt>
           <dd className="font-semibold">
-            <time dateTime={evidence.reported_at}>{when(evidence.reported_at)} UK</time>
+            <time dateTime={evidence.reported_at}>{displayWhen(evidence.reported_at)} UK</time>
           </dd>
         </div>
         <div>
           <dt>Received by MealDeck</dt>
           <dd className="font-semibold">
-            <time dateTime={evidence.received_at}>{when(evidence.received_at)} UK</time>
+            <time dateTime={evidence.received_at}>{displayWhen(evidence.received_at)} UK</time>
           </dd>
         </div>
       </dl>
@@ -151,18 +167,24 @@ function MarketplaceCourierEvidence({
             : "Courier reports conflict at the same reported time. Check the original Just Eat order."}
         </p>
       )}
-      {!fresh && (
+      {!savedHistory && !fresh && (
         <p className="font-semibold">
           This feed is out of date. Refresh or check the Just Eat merchant app before relying on
           this report.
         </p>
       )}
-      <p className={preparationConflict || restaurantReview ? "font-semibold" : ""}>
-        {restaurantReview
-          ? "This order still needs restaurant review. Courier activity does not authorise preparation or handover."
-          : preparationConflict
-            ? "This courier report conflicts with preparation still shown above. Check the original Just Eat order before further kitchen work."
-            : "Confirm physical kitchen handover through the original merchant workflow."}
+      <p
+        className={
+          !savedHistory && (preparationConflict || restaurantReview) ? "font-semibold" : ""
+        }
+      >
+        {savedHistory
+          ? "This is saved provider-reported evidence. It does not establish the courier’s current position or physical kitchen handover."
+          : restaurantReview
+            ? "This order still needs restaurant review. Courier activity does not authorise preparation or handover."
+            : preparationConflict
+              ? "This courier report conflicts with preparation still shown above. Check the original Just Eat order before further kitchen work."
+              : "Confirm physical kitchen handover through the original merchant workflow."}
       </p>
       <p className="text-xs">
         Provider-reported courier progress does not accept an order or complete MealDeck’s KDS.
@@ -210,23 +232,27 @@ export function MarketplaceOrderCard({
   fresh,
   actions,
   preparationControls,
+  savedHistory = false,
 }: {
   order: MarketplaceBoardOrder;
   fresh: boolean;
   actions?: ReactNode;
   preparationControls?: MarketplacePreparationControls;
+  savedHistory?: boolean;
 }) {
   const source = MARKETPLACE_LABELS[order.marketplace.platform];
   const state = order.marketplace.platform_state;
   const needsPreparationConfirmation =
     order.marketplace.platform === "deliveroo" && order.preparation_requires_confirmation !== false;
-  const verified = preparationEligible(order, fresh);
+  const verified = !savedHistory && preparationEligible(order, fresh);
+  const displayWhen = savedHistory ? historyWhen : when;
   const preparation = order.preparation;
   const readySignal = preparation?.ready_signal;
   const readyItems = preparation?.item_states.filter((item) => item.ready_at !== null).length ?? 0;
   const allPrepared = Boolean(preparation && readyItems === order.items.length);
   const preparationBusy = Boolean(preparationControls?.busy);
   const canEdit = Boolean(
+    !savedHistory &&
     preparationControls?.canManage &&
     canEditPreparation(order, fresh) &&
     !preparationBusy &&
@@ -235,7 +261,9 @@ export function MarketplaceOrderCard({
   return (
     <article
       className="md-ops-card min-w-0 space-y-4 p-4 sm:p-5"
-      aria-label={source + " order " + order.marketplace.display_reference}
+      aria-label={
+        (savedHistory ? "Saved " : "") + source + " order " + order.marketplace.display_reference
+      }
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -246,49 +274,56 @@ export function MarketplaceOrderCard({
             {order.marketplace.display_reference}
           </h3>
           <p className="mt-1 text-xs md-ops-muted">
-            Placed {when(order.placed_at)} UK · {order.station_name}
+            Placed {displayWhen(order.placed_at)} UK · {order.station_name}
           </p>
         </div>
         <span className="rounded-lg border px-3 py-2 text-sm font-bold md-ops-ink">
+          {savedHistory ? "Saved source: " : ""}
           {MARKETPLACE_STATE_LABELS[state]}
         </span>
       </header>
       <div
         className={
           "rounded-xl border p-3 text-sm " +
-          (verified
-            ? "border-emerald-300 bg-emerald-50 text-emerald-950"
-            : "border-amber-300 bg-amber-50 text-amber-950")
+          (savedHistory
+            ? "md-ops-text"
+            : verified
+              ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+              : "border-amber-300 bg-amber-50 text-amber-950")
         }
       >
         <p className="font-bold">
-          {state === "cancelled"
-            ? "Cancelled — do not prepare or hand over"
-            : state === "handed_over"
-              ? "Handed over on the marketplace"
-              : verified
-                ? "Confirmed for kitchen preparation"
-                : "Review in " + source}
+          {savedHistory
+            ? "Saved marketplace record"
+            : state === "cancelled"
+              ? "Cancelled — do not prepare or hand over"
+              : state === "handed_over"
+                ? "Handed over on the marketplace"
+                : verified
+                  ? "Confirmed for kitchen preparation"
+                  : "Review in " + source}
         </p>
         <p className="mt-1">
-          {!fresh
-            ? "Refresh the feed before relying on this status."
-            : order.hold_reason === "stale_intake"
-              ? "This order arrived late. Check its current status in the merchant app before preparing."
-              : order.hold_reason
-                ? "This order changed or returned conflicting status. Check the original order before preparing it."
-                : needsPreparationConfirmation &&
-                    !["preparing", "ready", "handed_over", "cancelled"].includes(state)
-                  ? "Awaiting preparation confirmation in Deliveroo. Acceptance and the scheduled time alone do not release kitchen work."
-                  : order.not_before && Date.parse(order.not_before) > Date.now()
-                    ? "Scheduled preparation starts " + when(order.not_before) + " UK."
-                    : order.payment_status !== "provider_prepaid"
-                      ? "Payment needs verification in the marketplace. Do not collect a second payment or treat this as a paid MealDeck order."
-                      : state === "new"
-                        ? "Received by MealDeck. Confirm acceptance with the marketplace before preparing."
-                        : "Marketplace prepayment recorded. Its settlement stays with " +
-                          source +
-                          "."}
+          {savedHistory
+            ? "This saved record cannot release preparation, change a marketplace order or confirm physical handover."
+            : !fresh
+              ? "Refresh the feed before relying on this status."
+              : order.hold_reason === "stale_intake"
+                ? "This order arrived late. Check its current status in the merchant app before preparing."
+                : order.hold_reason
+                  ? "This order changed or returned conflicting status. Check the original order before preparing it."
+                  : needsPreparationConfirmation &&
+                      !["preparing", "ready", "handed_over", "cancelled"].includes(state)
+                    ? "Awaiting preparation confirmation in Deliveroo. Acceptance and the scheduled time alone do not release kitchen work."
+                    : order.not_before && Date.parse(order.not_before) > Date.now()
+                      ? "Scheduled preparation starts " + when(order.not_before) + " UK."
+                      : order.payment_status !== "provider_prepaid"
+                        ? "Payment needs verification in the marketplace. Do not collect a second payment or treat this as a paid MealDeck order."
+                        : state === "new"
+                          ? "Received by MealDeck. Confirm acceptance with the marketplace before preparing."
+                          : "Marketplace prepayment recorded. Its settlement stays with " +
+                            source +
+                            "."}
         </p>
       </div>
       <dl className="grid grid-cols-2 gap-3 text-sm">
@@ -307,18 +342,18 @@ export function MarketplaceOrderCard({
           <dd className="font-bold md-ops-ink">{money(order.total_pence)}</dd>
         </div>
       </dl>
-      {order.fulfilment === "platform_delivery" && (
+      {!savedHistory && order.fulfilment === "platform_delivery" && (
         <p className="text-xs font-semibold md-ops-muted">
           The marketplace arranges the driver. Do not request another courier.
         </p>
       )}
-      {order.fulfilment === "merchant_delivery" && (
+      {!savedHistory && order.fulfilment === "merchant_delivery" && (
         <p className="text-xs font-semibold md-ops-muted">
           Arrange delivery through the original merchant workflow until this store’s dispatch
           connection is verified.
         </p>
       )}
-      <MarketplaceCourierEvidence order={order} fresh={fresh} />
+      <MarketplaceCourierEvidence order={order} fresh={fresh} savedHistory={savedHistory} />
       {preparation && (
         <p className="text-xs md-ops-muted">
           Each prepared check covers every unit, modifier and instruction on that food line.
@@ -354,7 +389,7 @@ export function MarketplaceOrderCard({
               )}
               {preparation && (
                 <div className="mt-2 space-y-1">
-                  {preparationControls?.canManage && !readySignal ? (
+                  {!savedHistory && preparationControls?.canManage && !readySignal ? (
                     <button
                       type="button"
                       className="md-ops-button md-ops-secondary whitespace-normal text-left"
@@ -385,13 +420,17 @@ export function MarketplaceOrderCard({
                   ) : (
                     <p className="text-sm font-semibold md-ops-text">
                       {readyAt
-                        ? "Prepared · all " + item.quantity + "×"
-                        : "Preparation not yet checked"}
+                        ? (savedHistory ? "Saved prepared check · all " : "Prepared · all ") +
+                          item.quantity +
+                          "×"
+                        : savedHistory
+                          ? "Prepared check not recorded"
+                          : "Preparation not yet checked"}
                     </p>
                   )}
                   {readyAt && (
                     <p className="text-xs md-ops-muted">
-                      Saved <time dateTime={readyAt}>{when(readyAt)} UK</time>
+                      Saved <time dateTime={readyAt}>{displayWhen(readyAt)} UK</time>
                     </p>
                   )}
                 </div>
@@ -408,24 +447,30 @@ export function MarketplaceOrderCard({
       )}
       {preparation && (
         <section
-          aria-label="Marketplace kitchen preparation"
+          aria-label={
+            savedHistory ? "Saved marketplace preparation" : "Marketplace kitchen preparation"
+          }
           className="space-y-3 rounded-xl border p-3 text-sm md-ops-text"
         >
-          <h4 className="font-bold md-ops-ink">Kitchen preparation</h4>
+          <h4 className="font-bold md-ops-ink">
+            {savedHistory ? "Saved kitchen preparation" : "Kitchen preparation"}
+          </h4>
           <p>
             {readyItems} of {order.items.length} food lines prepared.
           </p>
           {preparation.packed_at ? (
             <p className="font-semibold">
-              All food packed ·{" "}
-              <time dateTime={preparation.packed_at}>{when(preparation.packed_at)} UK</time>
+              {savedHistory ? "Packing recorded" : "All food packed"} ·{" "}
+              <time dateTime={preparation.packed_at}>{displayWhen(preparation.packed_at)} UK</time>
             </p>
           ) : (
             <p>
-              Check every food line, then confirm all food, choices and notes are packed together.
+              {savedHistory
+                ? "Packing confirmation not recorded."
+                : "Check every food line, then confirm all food, choices and notes are packed together."}
             </p>
           )}
-          {preparationControls?.canManage && !readySignal && (
+          {!savedHistory && preparationControls?.canManage && !readySignal && (
             <button
               type="button"
               className="md-ops-button md-ops-secondary whitespace-normal"
@@ -452,20 +497,26 @@ export function MarketplaceOrderCard({
             >
               <p role="status" className="font-bold">
                 {readySignal.status === "acknowledged"
-                  ? "Ready signal acknowledged by Deliveroo"
+                  ? savedHistory
+                    ? "Saved Deliveroo ready acknowledgement"
+                    : "Ready signal acknowledged by Deliveroo"
                   : readySignal.status === "sending"
-                    ? "Sending ready signal to Deliveroo"
+                    ? savedHistory
+                      ? "Ready request saved — acknowledgement not recorded"
+                      : "Sending ready signal to Deliveroo"
                     : "Ready signal needs checking in Deliveroo"}
               </p>
               <p className="text-xs">
                 Requested{" "}
-                <time dateTime={readySignal.requested_at}>{when(readySignal.requested_at)} UK</time>
+                <time dateTime={readySignal.requested_at}>
+                  {displayWhen(readySignal.requested_at)} UK
+                </time>
                 {readySignal.acknowledged_at && (
                   <>
                     {" "}
                     · Acknowledged{" "}
                     <time dateTime={readySignal.acknowledged_at}>
-                      {when(readySignal.acknowledged_at)} UK
+                      {displayWhen(readySignal.acknowledged_at)} UK
                     </time>
                   </>
                 )}
@@ -484,7 +535,8 @@ export function MarketplaceOrderCard({
                 checklist and packing are locked.
               </p>
             </div>
-          ) : preparationControls?.canManage &&
+          ) : !savedHistory &&
+            preparationControls?.canManage &&
             preparation.can_send_ready &&
             order.marketplace.platform === "deliveroo" &&
             order.fulfilment === "platform_delivery" ? (
@@ -500,10 +552,17 @@ export function MarketplaceOrderCard({
             </button>
           ) : (
             <p className="text-xs md-ops-muted">
-              Update readiness in the {source} merchant app when a ready signal is unavailable here.
+              {savedHistory ? (
+                "No ready-signal request is saved for this order."
+              ) : (
+                <>
+                  Update readiness in the {source} merchant app when a ready signal is unavailable
+                  here.
+                </>
+              )}
             </p>
           )}
-          {!fresh ? (
+          {savedHistory ? null : !fresh ? (
             <p className="font-semibold text-amber-950">
               Refresh the feed before changing preparation.
             </p>
@@ -520,26 +579,28 @@ export function MarketplaceOrderCard({
           ) : !preparationControls?.canManage ? (
             <p className="text-xs md-ops-muted">Your role can view the saved preparation checks.</p>
           ) : null}
-          {preparationControls?.error && (
+          {!savedHistory && preparationControls?.error && (
             <p role="alert" className="font-semibold text-red-800">
               {preparationControls.error}
             </p>
           )}
-          {preparationControls?.needsRefresh && !preparationBusy && (
+          {!savedHistory && preparationControls?.needsRefresh && !preparationBusy && (
             <p className="font-semibold text-amber-950">
               Refresh to check the saved preparation before another change.
             </p>
           )}
-          {preparationControls && (readySignal || preparationControls.needsRefresh) && (
-            <button
-              type="button"
-              className="md-ops-button md-ops-secondary"
-              disabled={preparationBusy}
-              onClick={preparationControls.onRefresh}
-            >
-              <RefreshCw size={16} /> Refresh preparation
-            </button>
-          )}
+          {!savedHistory &&
+            preparationControls &&
+            (readySignal || preparationControls.needsRefresh) && (
+              <button
+                type="button"
+                className="md-ops-button md-ops-secondary"
+                disabled={preparationBusy}
+                onClick={preparationControls.onRefresh}
+              >
+                <RefreshCw size={16} /> Refresh preparation
+              </button>
+            )}
           <p className="text-xs md-ops-muted">
             These are staff preparation checks. Marketplace acceptance, payment and physical
             handover stay separate.
@@ -547,11 +608,18 @@ export function MarketplaceOrderCard({
         </section>
       )}
       <footer className="space-y-1 text-xs md-ops-muted">
-        {actions ?? <p>Accept, reject and update this order in the {source} merchant app.</p>}
+        {savedHistory ? (
+          <p>
+            Read-only saved history. Current order decisions remain in the authorised kitchen and
+            merchant workflows.
+          </p>
+        ) : (
+          (actions ?? <p>Accept, reject and update this order in the {source} merchant app.</p>)
+        )}
         <p>
-          Last source update:{" "}
+          {savedHistory ? "Saved source update: " : "Last source update: "}
           {order.marketplace.confirmed_at
-            ? when(order.marketplace.confirmed_at) + " UK"
+            ? displayWhen(order.marketplace.confirmed_at) + " UK"
             : "Not verified"}
           . Handover does not confirm customer delivery.
         </p>
@@ -841,17 +909,63 @@ function MarketplaceKitchenTicket({
   );
 }
 
-export function OpsMarketplaceKitchenPanel({
-  tenantId,
-  locationId,
-  active = true,
-  canManage = false,
-}: {
+type MarketplacePanelProps = {
   tenantId: string;
   locationId: string;
   active?: boolean;
   canManage?: boolean;
-}) {
+};
+
+export function OpsMarketplaceKitchenPanel(props: MarketplacePanelProps) {
+  return (
+    <MarketplaceKitchenViews
+      key={props.tenantId + ":" + props.locationId + ":" + (props.active !== false)}
+      {...props}
+    />
+  );
+}
+
+function MarketplaceKitchenViews(props: MarketplacePanelProps) {
+  const [view, setView] = useState<"active" | "history">("active");
+  return (
+    <div className="space-y-4">
+      <div role="group" aria-label="Marketplace workspace" className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={"md-ops-button " + (view === "active" ? "md-ops-primary" : "md-ops-secondary")}
+          aria-pressed={view === "active"}
+          disabled={props.active === false}
+          onClick={() => setView("active")}
+        >
+          Active orders
+        </button>
+        <button
+          type="button"
+          className={
+            "md-ops-button " + (view === "history" ? "md-ops-primary" : "md-ops-secondary")
+          }
+          aria-pressed={view === "history"}
+          disabled={props.active === false}
+          onClick={() => setView("history")}
+        >
+          Saved history
+        </button>
+      </div>
+      {view === "history" && props.active !== false ? (
+        <MarketplaceHistoryPanel tenantId={props.tenantId} locationId={props.locationId} />
+      ) : (
+        <MarketplaceActiveKitchenPanel {...props} />
+      )}
+    </div>
+  );
+}
+
+function MarketplaceActiveKitchenPanel({
+  tenantId,
+  locationId,
+  active = true,
+  canManage = false,
+}: MarketplacePanelProps) {
   const [savedBoard, setBoard] = useState<MarketplaceBoard | null>(null);
   const board =
     active && savedBoard?.tenant_id === tenantId && savedBoard.location_id === locationId
