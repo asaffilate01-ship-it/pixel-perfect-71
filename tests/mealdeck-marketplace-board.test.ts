@@ -3,7 +3,14 @@ import {
   marketplaceBoardSchema,
   marketplaceCourierEvidenceSchema,
   reconcileMarketplaceBoardSnapshot,
+  retainMarketplaceActionFloor,
+  retainMarketplaceBoardHistoryFloors,
 } from "../src/lib/mealdeck-marketplace-board";
+import {
+  marketplacePreparationSchema,
+  type MarketplacePreparationResult,
+} from "../src/lib/mealdeck-marketplace-preparation";
+import type { MarketplaceActionResult } from "../src/lib/mealdeck-marketplace-actions";
 
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString().padStart(12, "0")}`;
 const now = "2026-11-29T12:00:00Z";
@@ -227,6 +234,67 @@ describe("Marketplace polling rejects stale snapshots without preserving withdra
     const differentScope = later({ tenant_id: id(99), location_id: id(98) });
     expect(reconcileMarketplaceBoardSnapshot(null, differentScope)).toBe(differentScope);
   });
+
+  test("saved native acceptance cannot disappear, change identity or lose confirmed history", () => {
+    const acceptance = {
+      command_id: id(80),
+      status: "sending",
+      requested_at: now,
+      confirmed_at: null,
+      last_checked_at: now,
+      problem: "awaiting_source_confirmation",
+    };
+    const commandBoard = marketplaceBoardSchema.parse({
+      ...board,
+      orders: [
+        {
+          ...order,
+          kitchen_eligible: false,
+          marketplace: { ...order.marketplace, platform_state: "new" },
+          native_actions: {
+            can_accept: false,
+            can_refresh: true,
+            refresh_mode: "signed_events",
+            acceptance,
+          },
+        },
+      ],
+    });
+    const changed = (native_actions: unknown, patch = {}) =>
+      marketplaceBoardSchema.parse({
+        ...commandBoard,
+        server_time: "2026-11-29T12:00:01Z",
+        orders: [{ ...commandBoard.orders[0], native_actions, ...patch }],
+      });
+    const native = commandBoard.orders[0]!.native_actions!;
+    for (const next of [
+      changed(undefined),
+      changed({ ...native, can_accept: true, acceptance: null }),
+      changed({ ...native, acceptance: { ...acceptance, command_id: id(81) } }),
+      changed({ ...native, acceptance: { ...acceptance, requested_at: "2026-11-29T11:59:59Z" } }),
+      changed({ ...native, acceptance: { ...acceptance, last_checked_at: null } }),
+      changed({
+        ...native,
+        acceptance: { ...acceptance, last_checked_at: "2026-11-29T11:59:59Z" },
+      }),
+    ])
+      expect(() => reconcileMarketplaceBoardSnapshot(commandBoard, next)).toThrow();
+    const confirmed = changed(
+      {
+        ...native,
+        acceptance: { ...acceptance, status: "confirmed", confirmed_at: now, problem: null },
+      },
+      { marketplace: { ...order.marketplace, platform_state: "accepted" }, revision: 2 },
+    );
+    expect(reconcileMarketplaceBoardSnapshot(commandBoard, confirmed)).toBe(confirmed);
+    const regressed = changed(native, { revision: 2 });
+    expect(() => reconcileMarketplaceBoardSnapshot(confirmed, regressed)).toThrow();
+    const disabled = structuredClone(confirmed);
+    disabled.server_time = "2026-11-29T12:00:02Z";
+    disabled.orders[0]!.native_actions!.can_refresh = false;
+    disabled.orders[0]!.native_actions!.refresh_mode = "unsupported";
+    expect(reconcileMarketplaceBoardSnapshot(confirmed, disabled)).toBe(disabled);
+  });
 });
 
 describe("Just Eat courier evidence stays separate from kitchen authority", () => {
@@ -343,5 +411,326 @@ describe("Just Eat courier evidence stays separate from kitchen authority", () =
     expect(accepted.kitchen_eligible).toBe(true);
     expect(accepted.revision).toBe(order.revision);
     expect(accepted.marketplace.capabilities).toEqual(order.marketplace.capabilities);
+  });
+});
+
+describe("Marketplace preparation history and action-response floors", () => {
+  const empty = marketplacePreparationSchema.parse({
+    revision: 0,
+    item_states: [{ external_line_id: "original-1", ready_at: null }],
+    packed_at: null,
+    can_update: true,
+    can_send_ready: false,
+    ready_signal: null,
+  });
+  const prepared = marketplacePreparationSchema.parse({
+    ...empty,
+    revision: 1,
+    item_states: [{ external_line_id: "original-1", ready_at: now }],
+  });
+  const packed = marketplacePreparationSchema.parse({
+    ...prepared,
+    revision: 2,
+    packed_at: now,
+    can_send_ready: true,
+  });
+  const sending = marketplacePreparationSchema.parse({
+    ...packed,
+    revision: 3,
+    can_update: false,
+    can_send_ready: false,
+    ready_signal: {
+      command_id: id(80),
+      status: "sending",
+      requested_at: now,
+      acknowledged_at: null,
+      problem: "awaiting_acknowledgement",
+    },
+  });
+  const acknowledged = marketplacePreparationSchema.parse({
+    ...sending,
+    revision: 4,
+    ready_signal: {
+      ...sending.ready_signal,
+      status: "acknowledged",
+      acknowledged_at: now,
+      problem: null,
+    },
+  });
+  const snapshot = (preparation: unknown, patch = {}, outer = {}) =>
+    marketplaceBoardSchema.parse({
+      ...board,
+      ...outer,
+      orders: [{ ...order, preparation_requires_confirmation: false, preparation, ...patch }],
+    });
+  const second = "2026-11-29T12:00:01Z";
+  const result = (preparation = sending): MarketplacePreparationResult => ({
+    version: 1,
+    tenantId: id(1),
+    locationId: id(2),
+    orderId: id(3),
+    checkedAt: now,
+    revision: 2,
+    platformState: "accepted",
+    preparation,
+  });
+  const accepted: MarketplaceActionResult = {
+    version: 1,
+    tenantId: id(1),
+    locationId: id(2),
+    orderId: id(3),
+    checkedAt: now,
+    revision: 2,
+    platformState: "accepted",
+    nativeActions: {
+      can_accept: false,
+      can_refresh: true,
+      refresh_mode: "signed_events",
+      acceptance: {
+        command_id: id(81),
+        status: "confirmed",
+        requested_at: now,
+        confirmed_at: now,
+        last_checked_at: now,
+        problem: null,
+      },
+    },
+  };
+
+  test("preparation binds every original food line and never supplies source eligibility", () => {
+    expect(snapshot(undefined).orders[0]!.preparation).toBeUndefined();
+    expect(snapshot(null).orders[0]!.preparation).toBeNull();
+    expect(snapshot(empty).orders[0]!.preparation?.revision).toBe(0);
+    for (const preparation of [
+      { ...empty, item_states: [] },
+      { ...empty, item_states: [{ external_line_id: "wrong-line", ready_at: null }] },
+      {
+        ...empty,
+        item_states: [...empty.item_states, { external_line_id: "extra-line", ready_at: null }],
+      },
+    ])
+      expect(() => snapshot(preparation)).toThrow();
+    const twoItems = [...order.items, { ...order.items[0]!, externalLineId: "original-2" }];
+    expect(() =>
+      snapshot(
+        {
+          ...empty,
+          item_states: [{ external_line_id: "original-2", ready_at: null }, ...empty.item_states],
+        },
+        { items: twoItems },
+      ),
+    ).toThrow();
+    for (const patch of [
+      { kitchen_eligible: false },
+      { kitchen_eligible: false, hold_reason: "snapshot_changed" },
+      { kitchen_eligible: false, marketplace: { ...order.marketplace, platform_state: "new" } },
+    ])
+      expect(() => snapshot(empty, patch)).toThrow();
+    const held = snapshot(
+      { ...prepared, can_update: false },
+      {
+        kitchen_eligible: false,
+        hold_reason: "snapshot_changed",
+      },
+    ).orders[0]!;
+    expect(held.preparation?.item_states[0]!.ready_at).toBe(now);
+    expect(held.kitchen_eligible).toBe(false);
+    expect(held.items).toEqual(order.items);
+    expect(held.notes).toBe(order.notes);
+  });
+
+  test("only eligible Deliveroo platform delivery can offer a signal, with historical cancellation retained", () => {
+    expect(snapshot(packed).orders[0]!.preparation?.can_send_ready).toBe(true);
+    for (const patch of [
+      { marketplace: { ...order.marketplace, platform: "uber_eats" } },
+      { marketplace: { ...order.marketplace, platform: "just_eat" } },
+      { marketplace: { ...order.marketplace, platform_state: "ready" } },
+      { fulfilment: "collection" },
+      { fulfilment: "merchant_delivery" },
+    ])
+      expect(() => snapshot(packed, patch)).toThrow();
+    for (const platform of ["uber_eats", "just_eat"])
+      expect(() =>
+        snapshot(sending, { marketplace: { ...order.marketplace, platform } }),
+      ).toThrow();
+    const cancelled = snapshot(acknowledged, {
+      kitchen_eligible: false,
+      revision: 2,
+      marketplace: { ...order.marketplace, platform_state: "cancelled" },
+    }).orders[0]!;
+    expect(cancelled.marketplace.platform_state).toBe("cancelled");
+    expect(cancelled.preparation?.ready_signal?.status).toBe("acknowledged");
+    expect(cancelled.preparation?.can_update).toBe(false);
+  });
+
+  test("preparation and acknowledgement advance independently of the unchanged source order", () => {
+    let previous = snapshot(empty);
+    for (const preparation of [prepared, packed, sending, acknowledged]) {
+      const next = snapshot(preparation);
+      expect(next.orders[0]!.revision).toBe(previous.orders[0]!.revision);
+      expect(reconcileMarketplaceBoardSnapshot(previous, next)).toBe(next);
+      previous = next;
+    }
+    const unready = snapshot({ ...empty, revision: 3 });
+    expect(reconcileMarketplaceBoardSnapshot(snapshot(packed), unready)).toBe(unready);
+    const withdrawn = snapshot(
+      { ...packed, can_update: false, can_send_ready: false },
+      {},
+      { server_time: second },
+    );
+    expect(reconcileMarketplaceBoardSnapshot(snapshot(packed), withdrawn)).toBe(withdrawn);
+    expect(withdrawn.orders[0]!.items).toEqual(order.items);
+  });
+
+  test("saved preparation cannot regress and a claimed signal freezes its complete checklist", () => {
+    const current = snapshot(sending);
+    for (const preparation of [
+      null,
+      undefined,
+      empty,
+      prepared,
+      packed,
+      { ...packed, revision: 4 },
+      { ...sending, revision: 4, ready_signal: { ...sending.ready_signal, command_id: id(82) } },
+      { ...sending, revision: 4, ready_signal: { ...sending.ready_signal, requested_at: second } },
+      {
+        ...sending,
+        revision: 4,
+        packed_at: "2026-11-29T11:59:59Z",
+        item_states: [{ external_line_id: "original-1", ready_at: "2026-11-29T11:59:58Z" }],
+      },
+      { ...acknowledged, revision: sending.revision },
+    ])
+      expect(() =>
+        reconcileMarketplaceBoardSnapshot(
+          current,
+          snapshot(preparation, {}, { server_time: second }),
+        ),
+      ).toThrow();
+    const differentCheck = snapshot(
+      {
+        ...prepared,
+        item_states: [{ external_line_id: "original-1", ready_at: "2026-11-29T11:59:59Z" }],
+      },
+      {},
+      { server_time: second },
+    );
+    expect(() => reconcileMarketplaceBoardSnapshot(snapshot(prepared), differentCheck)).toThrow();
+    const rejected = snapshot(
+      {
+        ...sending,
+        revision: 5,
+        ready_signal: {
+          ...sending.ready_signal,
+          status: "needs_checking",
+          problem: "provider_rejected",
+        },
+      },
+      {},
+      { server_time: second },
+    );
+    expect(() => reconcileMarketplaceBoardSnapshot(snapshot(acknowledged), rejected)).toThrow();
+    expect(() =>
+      reconcileMarketplaceBoardSnapshot(
+        rejected,
+        snapshot({ ...acknowledged, revision: 6 }, {}, { server_time: second }),
+      ),
+    ).toThrow();
+  });
+
+  test("action replies establish independent floors before a full board refresh without inventing board data", () => {
+    const before = snapshot(empty);
+    const original = structuredClone(before);
+    const acceptanceFloor = retainMarketplaceActionFloor(undefined, accepted);
+    const floor = retainMarketplaceActionFloor(acceptanceFloor, result());
+    expect(before).toEqual(original);
+    expect(floor.preparation?.revision).toBe(3);
+    expect(floor.nativeActions?.acceptance?.command_id).toBe(id(81));
+    const latest = snapshot(sending, { revision: 2, native_actions: accepted.nativeActions });
+    expect(reconcileMarketplaceBoardSnapshot(before, latest, [floor])).toBe(latest);
+    expect(reconcileMarketplaceBoardSnapshot(null, latest, [floor])).toBe(latest);
+    for (const next of [
+      before,
+      snapshot(sending, { revision: 2 }),
+      snapshot(packed, { revision: 2, native_actions: accepted.nativeActions }),
+      snapshot(
+        sending,
+        { revision: 2, native_actions: accepted.nativeActions },
+        { server_time: "2026-11-29T11:59:59Z" },
+      ),
+    ])
+      expect(() => reconcileMarketplaceBoardSnapshot(null, next, [floor])).toThrow();
+    const removed = { ...latest, orders: [], has_more: true };
+    expect(reconcileMarketplaceBoardSnapshot(before, removed, [floor]).orders).toEqual([]);
+    expect(() =>
+      reconcileMarketplaceBoardSnapshot(null, { ...latest, location_id: id(99) }, [floor]),
+    ).toThrow();
+  });
+
+  test("late action responses retain the strongest history and cannot cross identities", () => {
+    const newest = retainMarketplaceActionFloor(undefined, {
+      ...result(acknowledged),
+      checkedAt: second,
+      revision: 3,
+    });
+    const combined = retainMarketplaceActionFloor(newest, accepted);
+    const retained = retainMarketplaceActionFloor(combined, result(packed));
+    expect(retained.revision).toBe(3);
+    expect(retained.checkedAt).toBe(second);
+    expect(retained.preparation?.ready_signal?.status).toBe("acknowledged");
+    expect(retained.nativeActions?.acceptance?.command_id).toBe(id(81));
+    for (const patch of [
+      { tenantId: id(99) },
+      { locationId: id(99) },
+      { orderId: id(99) },
+      { revision: 3, platformState: "preparing" as const },
+    ])
+      expect(() =>
+        retainMarketplaceActionFloor(retained, { ...result(acknowledged), ...patch }),
+      ).toThrow();
+    expect(() =>
+      retainMarketplaceActionFloor(retained, {
+        ...accepted,
+        nativeActions: {
+          ...accepted.nativeActions,
+          acceptance: { ...accepted.nativeActions.acceptance!, command_id: id(99) },
+        },
+      }),
+    ).toThrow();
+    expect(
+      retainMarketplaceActionFloor(retained, {
+        ...accepted,
+        nativeActions: { ...accepted.nativeActions, can_accept: true, acceptance: null },
+      }).nativeActions?.acceptance?.command_id,
+    ).toBe(id(81));
+  });
+
+  test("observed history survives temporary omission without restoring a capped or completed ticket", () => {
+    const seen = snapshot(sending, { revision: 2, native_actions: accepted.nativeActions });
+    const floors = retainMarketplaceBoardHistoryFloors({}, seen);
+    expect(Object.keys(floors)).toEqual([id(3)]);
+    const omitted = { ...seen, server_time: second, orders: [], has_more: true };
+    expect(reconcileMarketplaceBoardSnapshot(seen, omitted, Object.values(floors)).orders).toEqual(
+      [],
+    );
+    const retained = retainMarketplaceBoardHistoryFloors(floors, omitted);
+    expect(retained[id(3)]?.preparation?.ready_signal?.command_id).toBe(id(80));
+    expect(retained[id(3)]?.nativeActions?.acceptance?.command_id).toBe(id(81));
+    expect(retained[id(3)]).not.toHaveProperty("items");
+    const staleReturn = snapshot(packed, { revision: 2 }, { server_time: "2026-11-29T12:00:02Z" });
+    expect(() =>
+      reconcileMarketplaceBoardSnapshot(omitted, staleReturn, Object.values(retained)),
+    ).toThrow();
+    const currentReturn = snapshot(
+      acknowledged,
+      { revision: 2, native_actions: accepted.nativeActions },
+      {
+        server_time: "2026-11-29T12:00:02Z",
+      },
+    );
+    expect(reconcileMarketplaceBoardSnapshot(omitted, currentReturn, Object.values(retained))).toBe(
+      currentReturn,
+    );
+    expect(retainMarketplaceBoardHistoryFloors({}, snapshot(empty))).toEqual({});
   });
 });

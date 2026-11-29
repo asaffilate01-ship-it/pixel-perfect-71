@@ -4,6 +4,8 @@ This phase adds explicit staff acceptance for **commissioned Deliveroo tabletles
 
 Nothing is activated by installing the SQL or merging the source. No live provider call is part of the automated tests. Existing MealDeck payment, direct-order acceptance, KDS and receipt RPCs are unchanged.
 
+The later [marketplace kitchen preparation extension](mealdeck-marketplace-kitchen-preparation.md) adds saved food/packing checks and a separately commissioned Deliveroo ready signal. It also hardens current commissioning and settings-withdrawal locking for acceptance. Install its prerequisite chain after this operation; acceptance and readiness retain separate commands and approvals.
+
 ## Supported workflow
 
 | Source                          | Acceptance request                                                                                                                         | Confirmation and recovery                                                                                                                                                                             | Remaining merchant-app workflow                                                                                                     |

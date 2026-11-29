@@ -212,6 +212,9 @@ jobs:
       - name: Marketplace acceptance, source readback and scheduled-order safety
         run: bun test tests/mealdeck-marketplace-actions.test.ts
 
+      - name: Marketplace food preparation, packing and explicit Deliveroo ready signal
+        run: bun test tests/mealdeck-marketplace-preparation.test.ts tests/mealdeck-marketplace-preparation-server.test.ts tests/mealdeck-marketplace-ready-api.test.ts
+
       - name: Smart courier filtering and authenticated quote comparison
         run: bun test tests/mealdeck-smart-delivery.test.ts tests/mealdeck-smart-delivery-server.test.ts tests/mealdeck-courier-quotes.test.ts tests/mealdeck-courier-orchestration.test.ts
 
@@ -224,12 +227,13 @@ jobs:
           src/components/ops/marketplace-kitchen-panel.tsx src/components/ops/kitchen-source-workspace.tsx
           src/components/ops/smart-delivery-review.tsx src/components/ops/driver-dispatch-panel.tsx
           src/components/ops/courier-bookings-panel.tsx
-          src/routes/api.marketplace.*.ts src/routes/api.ops.delivery.*.ts src/routes/api.delivery.*.ts src/routes/api.ops.marketplace.actions.ts
+          src/routes/api.marketplace.*.ts src/routes/api.ops.delivery.*.ts src/routes/api.delivery.*.ts src/routes/api.ops.marketplace.*.ts
           tests/mealdeck-marketplace*.test.ts tests/mealdeck-marketplace-kitchen.test.tsx
           tests/mealdeck-smart-delivery*.test.ts tests/mealdeck-courier-quotes.test.ts
           tests/mealdeck-courier-booking*.test.ts tests/mealdeck-courier-booking-ui.test.tsx
           tests/mealdeck-courier-events.test.ts tests/mealdeck-courier-recovery-server.test.ts
           tests/postgres/just-eat-courier-evidence-behavior.mjs
+          tests/postgres/marketplace-kitchen-preparation-behavior.mjs
           --rule 'prettier/prettier: off'
 
       - name: Durable external booking, provider recovery and staff register regressions
@@ -423,6 +427,9 @@ jobs:
 
       - name: Just Eat courier evidence, pending order identity and scoped presentation
         run: node tests/postgres/just-eat-courier-evidence-behavior.mjs
+
+      - name: Saved marketplace preparation, one-shot readiness and current commissioning
+        run: node tests/postgres/marketplace-kitchen-preparation-behavior.mjs
 
       - name: External courier ownership, immutable intent and verified staff handover
         run: node tests/postgres/external-courier-bookings-behavior.mjs
@@ -913,6 +920,7 @@ jobs:
             marketplace-observe-board,
             marketplace-native-actions,
             just-eat-courier-evidence,
+            marketplace-kitchen-preparation,
             external-courier-bookings,
             courier-status-recovery,
             local-driver-delivery,
