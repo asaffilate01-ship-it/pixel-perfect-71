@@ -2030,3 +2030,46 @@ h2.lm-basket-title-brand {
 @media (pointer: coarse) and (min-width: 768px) {
   .lm-order-method { min-height: 164px; }
 }
+
+/* All ordering steps intentionally keep a light paper surface, even when
+   the global application theme is dark. Pair foregrounds and backgrounds. */
+.lm-main .lm-order-gate {
+  color-scheme: light;
+  color: #211f1b;
+  background: #ffffff;
+  border-color: #c0b7aa;
+}
+.lm-order-gate :is(h1, h2, p, label) { color: #211f1b; }
+.lm-order-gate h2 { font-family: var(--md-display); font-size: clamp(20px, 2.5vw, 28px); font-weight: 800; }
+.lm-order-gate .lm-order-method { color: #211f1b; background: #fffdfa; border-color: #9c9082; }
+.lm-order-gate .lm-order-method strong { color: #211f1b; }
+.lm-order-gate .lm-order-method small { color: #514b44; }
+.lm-order-gate .lm-order-method:not(:disabled):hover,
+.lm-order-gate .lm-order-method[aria-pressed="true"]:not(:disabled) {
+  color: #211f1b; background: #fff3e6; border-color: #951018;
+}
+.lm-order-gate .lm-order-method[aria-pressed="true"]:not(:disabled) { box-shadow: inset 0 0 0 1px #951018; }
+.lm-order-gate .lm-order-method:disabled {
+  opacity: 1; background: #f1eee9; border-color: #b3aa9e; cursor: not-allowed;
+}
+.lm-order-gate .lm-order-method:disabled :is(strong, small) { color: #625b53; }
+.lm-order-gate .lm-order-method:disabled .lm-order-method-icon { background: #e4dfd7; color: #625b53; }
+.lm-order-gate .lm-order-timing { min-height: 84px; display: flex; justify-content: center; }
+.lm-order-gate .lm-order-edit {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+  padding: 8px 16px; border: 1px solid #951018; border-radius: 10px;
+  background: #ffffff; color: #951018; font-size: 14px; font-weight: 700;
+}
+.lm-order-gate .lm-order-edit:hover { background: #fff3e6; }
+.lm-order-gate .lm-order-input {
+  flex: 1 1 160px; min-width: 0; min-height: 48px; padding: 12px;
+  border: 1px solid #827669; border-radius: 12px; background: #ffffff; color: #211f1b;
+}
+.lm-order-gate .lm-order-input::placeholder { color: #625b53; opacity: 1; }
+.lm-order-gate .lm-order-submit {
+  min-height: 48px; padding: 12px 18px; border-radius: 12px; background: #951018;
+  color: #ffffff; font-weight: 800;
+}
+.lm-order-gate .lm-order-submit:disabled { opacity: 1; background: #e4dfd7; color: #625b53; }
+.lm-order-gate .lm-order-error { color: #951018; font-weight: 600; }
+.lm-order-gate :is(button, input):focus-visible { outline: 3px solid #075c93; outline-offset: 3px; }
