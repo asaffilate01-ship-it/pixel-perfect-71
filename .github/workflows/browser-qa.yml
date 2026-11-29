@@ -59,7 +59,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    # Keep the runner compatible with the pinned Playwright 1.58.2 browsers.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       MEALDECK_ONLINE_CHECKOUT_ENABLED: 'false'
