@@ -4,6 +4,7 @@ import {
   AlertCircle,
   ArrowLeft,
   BarChart3,
+  Banknote,
   BookOpen,
   Boxes,
   ChefHat,
@@ -39,7 +40,8 @@ import { MealDeckLogo } from "@/components/mealdeck-logo";
 import "./ops-theme.css";
 import {
   effectiveOpsPermissions,
-  OPS_SECTIONS,
+  accessibleOpsSections,
+  primaryOpsSections,
   type OpsPermission,
   type OpsSection,
 } from "@/lib/mealdeck-ops-access";
@@ -104,6 +106,7 @@ const btn = "md-ops-button md-ops-primary";
 const columns = "md-ops-card p-5";
 const sectionIcons: Record<OpsSection, LucideIcon> = {
   overview: House,
+  cashier: Banknote,
   kitchen: ChefHat,
   menu: UtensilsCrossed,
   orders: ClipboardList,
@@ -116,9 +119,9 @@ const sectionIcons: Record<OpsSection, LucideIcon> = {
   invoices: ReceiptText,
   team: Users,
 };
-const mobilePrimarySections: readonly OpsSection[] = ["overview", "kitchen", "orders", "menu"];
 const mobileLabels: Partial<Record<OpsSection, string>> = {
   overview: "Home",
+  cashier: "POS",
   kitchen: "Kitchen",
   orders: "Orders",
   menu: "Menu",
@@ -393,7 +396,8 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
     () => effectiveOpsPermissions(accesses, tenant, null),
     [accesses, tenant],
   );
-  const accessibleSections = OPS_SECTIONS.filter((x) => permissions.has(x.permission));
+  const accessibleSections = accessibleOpsSections(permissions);
+  const mobilePrimarySections = primaryOpsSections(permissions);
   const selectedSection: OpsSection = kitchenMode
     ? "kitchen"
     : accessibleSections.some((x) => x.id === section)
@@ -411,6 +415,10 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
       const next: WorkspaceData = blank();
       const row = <T,>(raw: unknown): T[] => opsRows<T>(raw);
       switch (selectedSection) {
+        case "cashier":
+          // The cash panel owns its scoped quote/recovery requests. Do not load
+          // order history or unrelated financial data for a cashier-only grant.
+          break;
         case "menu": {
           const [products, categories] = await Promise.all([
             opsRpc<unknown>("mealdeck_ops_menu_list", base),
@@ -1132,7 +1140,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                   </>
                 )}
               </div>
-            ) : loading && !kitchenSelected ? (
+            ) : loading && !kitchenSelected && selectedSection !== "cashier" ? (
               <div role="status" className={columns}>
                 Loading authorised records for this kitchen…
               </div>
@@ -1199,6 +1207,50 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                 {selectedSection === "menu" && (
                   <OpsMenuPanel {...common} menu={data.menu} taxonomy={data.taxonomy} />
                 )}
+                {selectedSection === "cashier" && can("payments.collect") && (
+                  <div className="space-y-5">
+                    <section className={columns} aria-label="Cashier workspace">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h2 className="text-xl font-black md-ops-ink">Counter orders</h2>
+                          <p className="mt-1 text-sm md-ops-muted">
+                            {activeLocation?.location_name ?? "Selected kitchen"} · Cash collection
+                          </p>
+                        </div>
+                        {can("orders.read") && (
+                          <button
+                            type="button"
+                            className="md-ops-button md-ops-secondary"
+                            onClick={() => selectArea("orders", true)}
+                          >
+                            Order history
+                          </button>
+                        )}
+                      </div>
+                      <p className="mt-3 text-sm md-ops-muted">
+                        Review the server-priced basket, collect cash, then confirm the original
+                        attempt. Card collection uses the separately commissioned staff terminal.
+                        Do not record a card payment as cash.
+                      </p>
+                    </section>
+                    {!!location && can("payments.collect") && (
+                      <CashOrderPanel
+                        key={tenant + ":" + location + ":" + user.id}
+                        tenantId={tenant}
+                        locationId={location}
+                        staffUserId={user.id}
+                        initiallyExpanded
+                        onRecorded={(order) =>
+                          setNotice(
+                            order.verifiedPaid && order.paymentStatus === "paid"
+                              ? `Cash order ${order.orderNumber} recorded. ${order.acceptedAt ? "Check its progress on KDS." : "Awaiting kitchen acceptance."}`
+                              : `Saved cash order ${order.orderNumber} found. Its payment status has changed; review order history before taking further payment.`,
+                          )
+                        }
+                      />
+                    )}
+                  </div>
+                )}
                 {selectedSection === "orders" && (
                   <div className="space-y-5">
                     {!!location && can("orders.read") && (
@@ -1208,21 +1260,6 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                         locationId={location}
                         staffUserId={user.id}
                         canControl={can("orders.status")}
-                      />
-                    )}
-                    {!!location && can("payments.collect") && (
-                      <CashOrderPanel
-                        key={tenant + ":" + location + ":" + user.id}
-                        tenantId={tenant}
-                        locationId={location}
-                        staffUserId={user.id}
-                        onRecorded={(order) =>
-                          setNotice(
-                            order.verifiedPaid && order.paymentStatus === "paid"
-                              ? `Cash order ${order.orderNumber} recorded. ${order.acceptedAt ? "Check its progress on KDS." : "Awaiting kitchen acceptance."}`
-                              : `Saved cash order ${order.orderNumber} found. Its payment status has changed; review order history before taking further payment.`,
-                          )
-                        }
                       />
                     )}
                     <OpsOrdersPanel orders={data.orders} tenantId={tenant} locationId={location} />

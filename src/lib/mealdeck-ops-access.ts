@@ -73,6 +73,7 @@ export function effectiveOpsPermissions(
 }
 export const OPS_SECTIONS = [
   { id: "overview", label: "Overview", permission: "analytics.read" },
+  { id: "cashier", label: "Cashier / POS", permission: "payments.collect" },
   { id: "kitchen", label: "Kitchen display", permission: "orders.read" },
   { id: "menu", label: "Menus", permission: "menu.read" },
   { id: "orders", label: "Order history", permission: "orders.read" },
@@ -86,3 +87,16 @@ export const OPS_SECTIONS = [
   { id: "team", label: "Staff access", permission: "staff.read" },
 ] as const;
 export type OpsSection = (typeof OPS_SECTIONS)[number]["id"];
+
+/** Navigation only; every collection RPC independently checks staff and kitchen scope. */
+export function accessibleOpsSections(permissions: ReadonlySet<OpsPermission>) {
+  return OPS_SECTIONS.filter((entry) => permissions.has(entry.permission));
+}
+
+export function primaryOpsSections(permissions: ReadonlySet<OpsPermission>): OpsSection[] {
+  const allowed = accessibleOpsSections(permissions);
+  const candidates: OpsSection[] = permissions.has("payments.collect")
+    ? ["overview", "cashier", "kitchen", "orders", "menu"]
+    : ["overview", "kitchen", "orders", "menu"];
+  return candidates.filter((id) => allowed.some((entry) => entry.id === id)).slice(0, 4);
+}

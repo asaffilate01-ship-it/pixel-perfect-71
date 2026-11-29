@@ -62,6 +62,7 @@ import {
   clearCashAttempt,
   readCashAttempt,
   saveCashAttempt,
+  reviewCashTender,
   type CashAttempt,
 } from "@/lib/mealdeck-cash-recovery";
 import "@/styles.launch-prices.css";
@@ -130,17 +131,19 @@ export function CashOrderPanel({
   locationId,
   staffUserId,
   onRecorded,
+  initiallyExpanded = false,
 }: {
   tenantId: string;
   locationId: string;
   staffUserId: string;
   onRecorded: (order: CashOrder) => void;
+  initiallyExpanded?: boolean;
 }) {
   const scope = useMemo(() => ({ tenantId, locationId }), [tenantId, locationId]);
   const storageKey = useMemo(() => cashAttemptKey(scope, staffUserId), [scope, staffUserId]);
   const id = useId();
   const menu = usePublicMenu();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyExpanded);
   const [booted, setBooted] = useState(false);
   const [storageIssue, setStorageIssue] = useState("");
   const [picks, setPicks] = useState<LaunchMenuPick[]>([]);
@@ -154,6 +157,9 @@ export function CashOrderPanel({
   const [cutlery, setCutlery] = useState(false);
   const [quote, setQuote] = useState<CashQuote | null>(null);
   const [cashReceived, setCashReceived] = useState(false);
+  const [tendered, setTendered] = useState("");
+  const tenderReview = reviewCashTender(quote?.totalPence ?? null, tendered);
+  const tenderBlocked = tenderReview.state === "invalid" || tenderReview.state === "short";
   const [pending, setPending] = useState<CashAttempt | null>(null);
   const [result, setResult] = useState<CashOrder | null>(null);
   const [issue, setIssue] = useState("");
@@ -369,6 +375,7 @@ export function CashOrderPanel({
       )
         throw new Error("The customer details could not be confirmed. Review them and try again.");
       setQuote(response.quote);
+      setTendered("");
       setCashReceived(false);
     } catch (error) {
       if (current(request.sequence))
@@ -381,7 +388,8 @@ export function CashOrderPanel({
   }
 
   async function confirm(saved?: CashAttempt) {
-    if (!saved && (!quote || !cashReceived || pending || storageIssue || !booted)) return;
+    if (!saved && (!quote || !cashReceived || tenderBlocked || pending || storageIssue || !booted))
+      return;
     if (!saved && quote && Date.parse(quote.expiresAt) <= Date.now()) {
       setQuote(null);
       setCashReceived(false);
@@ -640,11 +648,37 @@ export function CashOrderPanel({
                 Review and collect cash
               </h3>
               <CashQuoteReview quote={quote} />
+              <div className="space-y-2 rounded-xl border md-ops-border p-4">
+                <label className="block text-sm font-semibold">
+                  Cash handed over (£, optional)
+                  <input
+                    className="md-ops-field mt-2 w-full"
+                    inputMode="decimal"
+                    value={tendered}
+                    maxLength={13}
+                    disabled={busy}
+                    placeholder="e.g. 20.00"
+                    onChange={(event) => {
+                      setTendered(event.target.value);
+                      setCashReceived(false);
+                    }}
+                  />
+                </label>
+                <p role="status" className="text-sm font-semibold">
+                  {tenderReview.state === "sufficient"
+                    ? "Change to give: " + money(tenderReview.differencePence)
+                    : tenderReview.state === "short"
+                      ? "Still due: " + money(tenderReview.differencePence)
+                      : tenderReview.state === "invalid"
+                        ? "Enter a valid amount in pounds and pence."
+                        : "Optional change calculator; the server quote remains the amount recorded."}
+                </p>
+              </div>
               <label className="md-cash-check">
                 <input
                   type="checkbox"
                   checked={cashReceived}
-                  disabled={busy}
+                  disabled={busy || tenderBlocked}
                   onChange={(event) => setCashReceived(event.target.checked)}
                 />
                 <span>
@@ -667,7 +701,7 @@ export function CashOrderPanel({
                 <button
                   type="button"
                   className="md-ops-button md-ops-primary"
-                  disabled={busy || !cashReceived || !!storageIssue}
+                  disabled={busy || !cashReceived || tenderBlocked || !!storageIssue}
                   onClick={() => void confirm()}
                 >
                   <Banknote size={19} />

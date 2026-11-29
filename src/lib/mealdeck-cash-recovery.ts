@@ -77,3 +77,28 @@ export function clearCashAttempt(storage: AttemptStorage, key: string, attempt: 
       "The cash order is recorded, but this browser could not clear its recovery record. Refresh to check the same order.",
     );
 }
+
+export type CashTenderReview =
+  | { state: "not_entered" | "invalid"; differencePence: null }
+  | { state: "short" | "sufficient"; differencePence: number };
+
+/** Optional change calculator only. Never send tendered cash or change as payment authority. */
+export function reviewCashTender(
+  totalPence: number | null,
+  entered: string,
+): CashTenderReview {
+  if (!entered.trim()) return { state: "not_entered", differencePence: null };
+  if (
+    totalPence === null ||
+    !Number.isSafeInteger(totalPence) ||
+    totalPence < 0 ||
+    !/^\d{1,9}(?:\.\d{1,2})?$/.test(entered.trim())
+  )
+    return { state: "invalid", differencePence: null };
+  const [whole, fraction = ""] = entered.trim().split(".");
+  const tendered = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  if (!Number.isSafeInteger(tendered)) return { state: "invalid", differencePence: null };
+  return tendered < totalPence
+    ? { state: "short", differencePence: totalPence - tendered }
+    : { state: "sufficient", differencePence: tendered - totalPence };
+}
