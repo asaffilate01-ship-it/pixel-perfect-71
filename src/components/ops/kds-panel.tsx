@@ -28,7 +28,7 @@ import { StaffMobileNav, StaffMobileSheet } from "./staff-mobile-navigation";
 import type { OpsPermission } from "@/lib/mealdeck-ops-access";
 import { OpsRequestError, opsRpc } from "@/lib/mealdeck-ops-browser";
 import { parseKdsMutation, type KdsOrder } from "@/lib/mealdeck-kds";
-import { scheduledKdsHeadline } from "@/lib/mealdeck-scheduled-orders";
+import { scheduledKdsHeadline, scheduledPrepCue } from "@/lib/mealdeck-scheduled-orders";
 import {
   parseKdsWorkflowBoard,
   type KdsWorkflowBoard as KdsBoard,
@@ -1346,6 +1346,10 @@ export function KitchenOrderCard({
     order.fulfilment === "dine_in"
       ? null
       : scheduledKdsHeadline(order.fulfilment, order.scheduledFor, order.prepStartAt);
+  const prepCue = order.fulfilment === "dine_in" ? null : scheduledPrepCue(
+    order.fulfilment, order.scheduledFor, order.prepStartAt, now,
+    stage === "ready" || stage === "sealed" || stage === "done",
+  );
   return (
     <article
       ref={cardRef}
@@ -1365,7 +1369,7 @@ export function KitchenOrderCard({
             className="mb-3 flex items-center gap-2 rounded-lg border-2 border-amber-500 bg-amber-100 p-3 text-sm font-black uppercase tracking-wide text-amber-950"
           >
             <Clock3 className="size-5 shrink-0" aria-hidden="true" />
-            <strong>{scheduledHeadline}</strong>
+            <span><strong className="block">{scheduledHeadline}</strong>{prepCue && <span className="mt-1 block text-xs normal-case tracking-normal">{prepCue} · advisory</span>}</span>
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
