@@ -160,3 +160,70 @@ export function scheduledKdsHeadline(
   return "SCHEDULED " + kind + " " + scheduledTimeLabel(fulfilmentAt) +
     " · PREP FROM " + scheduledTimeLabel(prepStartAt) + " (" + duration + " MIN)";
 }
+
+/** Capacity planning only. Use a complete, authorised snapshot for one kitchen.
+ * The actual booking transaction must lock and recheck capacity atomically.
+ * Each unit represents a configured kitchen workload unit, not money.
+ */
+export type ScheduledCommitment = {
+  id: string;
+  prepStartAt: string;
+  fulfilmentAt: string;
+  units: number;
+};
+export function planScheduledCapacity(
+  at: Date | string | number,
+  fulfilment: ScheduledFulfilment,
+  capacity: number,
+  requestedUnits: number,
+  commitments: readonly ScheduledCommitment[],
+): MealDeckScheduledSlot[] {
+  if (!Number.isSafeInteger(capacity) || capacity <= 0 ||
+      !Number.isSafeInteger(requestedUnits) || requestedUnits <= 0 ||
+      requestedUnits > capacity || !Array.isArray(commitments)) return [];
+  const ids = new Set<string>();
+  const intervals: {start: number; end: number; units: number}[] = [];
+  for (const row of commitments) {
+    if (!row || typeof row.id !== "string" || !row.id.trim() || ids.has(row.id) ||
+        !Number.isSafeInteger(row.units) || row.units <= 0) return [];
+    const start = asInstant(row.prepStartAt);
+    const end = asInstant(row.fulfilmentAt);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return [];
+    ids.add(row.id);
+    intervals.push({start, end, units: row.units});
+  }
+  return mealDeckScheduledSlots(at, fulfilment).filter(slot => {
+    const start = Date.parse(slot.prepStartAt);
+    const end = Date.parse(slot.fulfilmentAt);
+    // Check peak simultaneous work, not the sum of every intersecting order.
+    const overlapping = intervals.filter(row => row.start < end && row.end > start);
+    const checkpoints = [start, ...overlapping.map(row => Math.max(start, row.start))];
+    return checkpoints.every(point => {
+      let used = requestedUnits;
+      for (const row of overlapping) {
+        if (row.start <= point && point < row.end) {
+          used += row.units;
+          if (!Number.isSafeInteger(used) || used > capacity) return false;
+        }
+      }
+      return used <= capacity;
+    });
+  });
+}
+
+/** Advisory display only. Never changes KDS state or permits early preparation. */
+export function scheduledPrepCue(
+  fulfilment: ScheduledFulfilment,
+  fulfilmentAt: string | null | undefined,
+  prepStartAt: string | null | undefined,
+  now: number,
+  prepared: boolean,
+): string | null {
+  if (!Number.isFinite(now) || !scheduledKdsHeadline(fulfilment, fulfilmentAt, prepStartAt)) return null;
+  if (prepared) return null;
+  const start = Date.parse(prepStartAt!);
+  const end = Date.parse(fulfilmentAt!);
+  if (now >= end) return "Scheduled handover time reached";
+  if (now >= start) return "Scheduled preparation window";
+  return "Preparation due in " + Math.ceil((start - now) / 60_000) + " min";
+}
