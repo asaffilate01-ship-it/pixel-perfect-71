@@ -1,4 +1,5 @@
 import "@/styles.mealdeck-staff-vouchers.css";
+import { ORDER_CONTEXT_KEY } from "@/lib/mealdeck-order-session";
 import { usePublicMenu } from "@/components/menus/use-public-menu";
 import { MilkcakeOfferTerms } from "@/components/menus/milkcake-offer-terms";
 import {
@@ -1294,7 +1295,14 @@ function LaunchCheckoutView({
           sessionStorage.removeItem(CHECKOUT_BASKET_HANDOFF_KEY);
         sessionStorage.removeItem(ATTEMPT_KEY);
         sessionStorage.removeItem(FULFILMENT_KEY);
-        if (clearTransfer) clearLaunchCheckoutTransfer();
+        if (clearTransfer) {
+          if (!saved.preserveSavedBasket) {
+            sessionStorage.removeItem(ORDER_CONTEXT_KEY);
+            sessionStorage.removeItem("mealdeck-order-asap-v1");
+            sessionStorage.removeItem("mealdeck-checkout-postcode-draft-v1");
+          }
+          clearLaunchCheckoutTransfer();
+        }
       }
     } catch {
       /* Never lose the confirmed receipt because local storage is unavailable. */
