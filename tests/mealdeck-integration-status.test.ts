@@ -79,6 +79,7 @@ function fixture() {
     accountException: null as Error | null,
     locationResponse: null as Response | null,
     mfa: false,
+    marketplaceError: null as { code: string; message: string } | null,
   };
   const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(
@@ -129,6 +130,21 @@ function fixture() {
           serverNow: "2026-11-06T16:00:00Z",
         },
       });
+    if (path === "/rest/v1/rpc/mealdeck_ops_marketplace_board") {
+      expect(headers.get("Authorization")).toBe("Bearer " + token);
+      expect(JSON.parse(String(init?.body))).toEqual({ p_tenant: uid(1), p_location: uid(2) });
+      return state.marketplaceError
+        ? Response.json(state.marketplaceError, { status: 403 })
+        : Response.json({
+            version: 1,
+            tenant_id: uid(1),
+            location_id: uid(2),
+            server_time: new Date().toISOString(),
+            connections_limited: false,
+            connections: [],
+            orders: [{ private_note: "This customer note must not leave the board response" }],
+          });
+    }
     if (url.hostname === "api.stripe.com") {
       expect(init?.method).toBe("GET");
       if (path === "/v1/account") {
@@ -392,6 +408,9 @@ describe("private payment and email setup checks", () => {
       const response = await handleIntegrationStatusRequest(req, env, f.fetcher);
       expect(response.status).toBe(status);
       expect(f.calls.some((call) => call.host === "api.stripe.com")).toBe(false);
+      expect(f.calls.some((call) => call.path.endsWith("mealdeck_ops_marketplace_board"))).toBe(
+        false,
+      );
       expect(response.headers.get("Cache-Control")).toContain("no-store");
       expect(await response.text()).not.toContain("MEALDECK_STRIPE_SECRET_KEY");
     }
@@ -413,6 +432,9 @@ describe("private payment and email setup checks", () => {
       const response = await handleIntegrationStatusRequest(request(), env, f.fetcher);
       expect(response.status).toBe("verified" in change || "anonymous" in change ? 401 : 403);
       expect(f.calls.some((call) => call.host === "api.stripe.com")).toBe(false);
+      expect(f.calls.some((call) => call.path.endsWith("mealdeck_ops_marketplace_board"))).toBe(
+        false,
+      );
       expect(await response.text()).not.toMatch(
         /MEALDECK_STRIPE_SECRET_KEY|Stripe rejected|private_provider_body/,
       );
@@ -445,6 +467,7 @@ describe("private payment and email setup checks", () => {
             "/rest/v1/rpc/mealdeck_ops_my_access",
             "/rest/v1/rpc/mealdeck_ops_checkout_settings",
             "/rest/v1/rpc/mealdeck_online_checkout_status",
+            "/rest/v1/rpc/mealdeck_ops_marketplace_board",
           ].includes(call.path),
         ),
     ).toBe(true);
@@ -670,6 +693,53 @@ describe("private payment and email setup checks", () => {
     expect(check("email").state).toBe("configured");
     expect(check("email").detail).toContain("No email was sent");
     expect(f.calls.some((call) => call.host.includes("resend"))).toBe(false);
+  });
+  test("marketplace checks use only the current staff token and preserve older report compatibility", async () => {
+    const f = fixture();
+    const { report } = await inspect(f, {
+      ...env,
+      MEALDECK_MARKETPLACE_PROVIDERS_ENABLED: "true",
+      MEALDECK_MARKETPLACE_PROVIDERS_APPROVAL: "signed-off",
+      MEALDECK_MARKETPLACE_CONNECTIONS: JSON.stringify([
+        {
+          connectorId: uid(20),
+          platform: "deliveroo",
+          externalStoreId: "private-restaurant",
+          credentialPrefix: "MEALDECK_MARKETPLACE_FIXTURE",
+          enabled: true,
+          approval: "signed-off",
+          environment: "production",
+        },
+      ]),
+      MEALDECK_MARKETPLACE_FIXTURE_WEBHOOK_SECRET: "private-webhook-secret-" + "x".repeat(32),
+    });
+    expect(report.marketplaces?.[0]?.intake).toEqual({ state: "configured", configuredStores: 1 });
+    expect(report.marketplaces?.every((row) => row.evidence.state === "not_configured")).toBe(true);
+    expect(
+      f.calls.filter((call) => call.path.endsWith("mealdeck_ops_marketplace_board")),
+    ).toHaveLength(1);
+    expect(
+      f.calls.every((call) =>
+        ["integrationfixture.supabase.co", "api.stripe.com"].includes(call.host),
+      ),
+    ).toBe(true);
+    expect(JSON.stringify(report)).not.toContain("private-");
+    expect(JSON.stringify(report)).not.toContain("This customer note");
+    const { marketplaces: _marketplaces, ...legacy } = report;
+    expect(integrationStatusSchema.safeParse(legacy).success).toBe(true);
+  });
+  test("marketplace permission and installation failures do not break other owner diagnostics", async () => {
+    for (const [code, expected] of [
+      ["42501", "not_permitted"],
+      ["PGRST202", "setup_required"],
+    ]) {
+      const f = fixture();
+      f.state.marketplaceError = { code: code!, message: "private-order-permission-details" };
+      const { report, check } = await inspect(f);
+      expect(check("stripe").state).toBe("checked");
+      expect(report.marketplaces?.every((row) => row.evidence.state === expected)).toBe(true);
+      expect(JSON.stringify(report)).not.toContain("private-");
+    }
   });
   test("missing independent backend and conflicting project configuration cannot expose settings", async () => {
     for (const settings of [

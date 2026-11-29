@@ -9,9 +9,9 @@ import {
 export const Route = createFileRoute("/luton")({
   head: () => ({
     ...seo({
-      title: "MealDeck Luton | Free Local Delivery, Pickup & Uber Eats",
+      title: "MealDeck Luton | Delivery, Collection & Kerbside",
       description:
-        "Find MealDeck at 314–318 Selbourne Road, LU4 8NU. Free direct delivery within 4 km on £15+ after discounts when available, plus collection, kerbside and Uber Eats.",
+        "Find MealDeck at 314–318 Selbourne Road, LU4 8NU. Order direct for local delivery, collection or kerbside, or find us on Uber Eats, Deliveroo and Just Eat.",
       path: "/luton",
     }),
     scripts: [ldScript({ "@context": "https://schema.org", ...lutonBusiness })],

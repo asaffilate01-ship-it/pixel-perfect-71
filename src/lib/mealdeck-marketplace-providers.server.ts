@@ -714,26 +714,9 @@ function justEat(
   return event;
 }
 
-/**
- * Server-only parsing boundary. The caller MUST persist eventId + bodySha256 and
- * the observation atomically under its provisioned connector/store before ACK.
- * Different payloads for one event must hold for review; a retry must not reinsert.
- * No order, payment, acceptance, outbound command or delivery is created here.
- */
-export async function verifyMarketplaceProviderEvent(input: {
-  request: Request;
-  config: MarketplaceProviderConfig;
-  now?: number;
-  fetcher?: typeof fetch;
-}): Promise<VerifiedMarketplaceProviderEvent> {
-  const { request, config, fetcher = fetch } = input;
-  const now = input.now ?? Date.now();
-  if (
-    config.enabled !== true ||
-    config.approval !== "signed-off" ||
-    !Number.isSafeInteger(now) ||
-    now < 0
-  )
+/** Shared local validation only; provider acceptance and live traffic are separate evidence. */
+export function assertMarketplaceProviderConfig(config: MarketplaceProviderConfig): void {
+  if (config.enabled !== true || config.approval !== "signed-off")
     throw new MarketplaceProviderError("provider_unconfigured", 503);
   identity(config.externalStoreId);
   const secretValid = (secret: unknown, min = 16): secret is string =>
@@ -755,6 +738,25 @@ export async function verifyMarketplaceProviderEvent(input: {
         !["order", "cancelled"].includes(config.eventKind)))
   )
     throw new MarketplaceProviderError("provider_unconfigured", 503);
+}
+
+/**
+ * Server-only parsing boundary. The caller MUST persist eventId + bodySha256 and
+ * the observation atomically under its provisioned connector/store before ACK.
+ * Different payloads for one event must hold for review; a retry must not reinsert.
+ * No order, payment, acceptance, outbound command or delivery is created here.
+ */
+export async function verifyMarketplaceProviderEvent(input: {
+  request: Request;
+  config: MarketplaceProviderConfig;
+  now?: number;
+  fetcher?: typeof fetch;
+}): Promise<VerifiedMarketplaceProviderEvent> {
+  const { request, config, fetcher = fetch } = input;
+  const now = input.now ?? Date.now();
+  if (!Number.isSafeInteger(now) || now < 0)
+    throw new MarketplaceProviderError("provider_unconfigured", 503);
+  assertMarketplaceProviderConfig(config);
   if (request.method !== "POST") throw new MarketplaceProviderError("method_not_allowed", 405);
   if (
     request.headers.has("Origin") ||

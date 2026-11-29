@@ -28,6 +28,7 @@ import { LocalMenuDiscovery } from "@/components/marketing/local-menu-discovery"
 import { RotatingBrandDeck } from "@/components/marketing/rotating-brand-deck";
 import { OfferDiscovery } from "@/components/marketing/offer-discovery";
 import { MunchboxCinemaBanner } from "@/components/marketing/munchbox-cinema-banner";
+import { MarketplacePresence } from "@/components/marketing/marketplace-presence";
 import { MealDeckLogo } from "@/components/mealdeck-logo";
 import { useOwnDriverAvailability } from "@/components/own-driver-offer-banner";
 import { useCustomerEntryPolicy } from "@/components/use-customer-entry-policy";
@@ -163,16 +164,8 @@ function LandingPage() {
                 <Link to="/menus" className="md-btn md-btn-yellow">
                   Order from our menus <ArrowRight />
                 </Link>
-                <a
-                  href="https://www.ubereats.com/gb/store/meal-deck-luton/IWmoPuRPWUW1kbGPDpKswg?diningMode=DELIVERY"
-                  className="md-btn md-btn-outline-light"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Order MealDeck Luton on Uber Eats (opens in a new tab)"
-                >
-                  Also on Uber Eats
-                </a>
               </div>
+              <MarketplacePresence />
               <p className="md-hero-soon">
                 Free direct delivery within 4 km of LU4 8NU on £15+ after discounts, subject to postcode and live availability checks.
               </p>

@@ -4,6 +4,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { BrandLogoGrid } from "@/components/marketing/brand-logo-grid";
 import { LocalMenuDiscovery } from "@/components/marketing/local-menu-discovery";
+import { MarketplacePresence } from "@/components/marketing/marketplace-presence";
 import { marketingBrands, cafe1Brand } from "@/lib/marketing-brands";
 import { getLaunchMenuBrand } from "@/lib/launch-menu-catalogue";
 import cafe1Logo from "@/assets/cafe1-logo.png";
@@ -66,22 +67,13 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
                 {isLuton ? "Browse Luton’s menus" : "Browse current Luton menus"}{" "}
                 <ArrowRight />
               </Link>
-              {isLuton ? (
-                <a
-                  href="https://www.ubereats.com/gb/store/meal-deck-luton/IWmoPuRPWUW1kbGPDpKswg?diningMode=DELIVERY"
-                  className="md-btn md-btn-outline-light"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Order MealDeck Luton on Uber Eats (opens in a new tab)"
-                >
-                  Also on Uber Eats
-                </a>
-              ) : (
+              {!isLuton ? (
                 <Link to="/" hash="brands" className="md-btn md-btn-outline-light">
                   See the full brand deck
                 </Link>
-              )}
+              ) : null}
             </div>
+            {isLuton ? <MarketplacePresence /> : null}
           </div>
           <div className="md-location-hero-card">
             <span className="md-location-card-corner md-location-card-corner-tl">

@@ -6,7 +6,130 @@ import {
   INTEGRATION_STATE_LABELS,
   integrationStatusSchema,
   type MealDeckIntegrationStatus,
+  type MealDeckMarketplaceReadiness,
 } from "@/lib/mealdeck-integration-status";
+
+const marketplaceNames = { deliveroo: "Deliveroo", uber_eats: "Uber Eats", just_eat: "Just Eat" };
+const intakeLabels = {
+  paused: "Intake paused",
+  needs_setup: "Intake needs setup",
+  partial: "Some intake settings need attention",
+  configured: "Intake settings present",
+};
+const evidenceLabels = {
+  not_permitted: "Order-read permission required",
+  setup_required: "Marketplace database setup required",
+  unverified: "Kitchen evidence could not be checked",
+  not_configured: "No kitchen connections registered",
+  paused: "Kitchen observation paused",
+  waiting: "Waiting for recorded connection activity",
+  activity_recorded: "Connection activity recorded",
+  needs_attention: "Kitchen connections need attention",
+  partial: "Kitchen connection report is partial",
+};
+
+export function MarketplaceReadinessCards({
+  reports,
+}: {
+  reports: MealDeckMarketplaceReadiness[] | undefined;
+}) {
+  return (
+    <section
+      className="border-t border-current/10 pt-4"
+      aria-labelledby="marketplace-readiness-title"
+    >
+      <h3 id="marketplace-readiness-title" className="font-semibold md-ops-text">
+        Marketplace order feeds
+      </h3>
+      <p className="mt-1 text-sm leading-6 md-ops-muted">
+        Trading on a delivery app and connecting its orders to this kitchen are separate steps.
+        These checks show server settings and recorded connection activity; they do not certify a
+        live feed.
+      </p>
+      {!reports ? (
+        <p className="mt-3 text-sm md-ops-muted" role="status">
+          This server has not supplied marketplace setup checks. Refresh after the updated server is
+          available.
+        </p>
+      ) : (
+        <div className="mt-3 grid gap-3 lg:grid-cols-3">
+          {reports.map(({ platform, intake, evidence }) => (
+            <article key={platform} className="min-w-0 rounded-xl border border-current/15 p-4">
+              <h4 className="font-semibold md-ops-text">{marketplaceNames[platform]}</h4>
+              <dl className="mt-3 space-y-3 text-sm">
+                <div>
+                  <dt className="font-medium md-ops-text">Server intake</dt>
+                  <dd className="mt-1 leading-6 md-ops-muted">
+                    {intakeLabels[intake.state]}
+                    {intake.configuredStores > 0 && (
+                      <>
+                        {" "}
+                        · {intake.configuredStores} locally checked{" "}
+                        {intake.configuredStores === 1
+                          ? "store configuration"
+                          : "store configurations"}
+                      </>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium md-ops-text">Kitchen records</dt>
+                  <dd className="mt-1 leading-6 md-ops-muted">
+                    {evidenceLabels[evidence.state]}
+                    {evidence.registeredStores !== null && (
+                      <span className="block text-xs">
+                        {evidence.registeredStores} registered · {evidence.commissionedStores}{" "}
+                        commissioned · {evidence.observingStores} observing ·{" "}
+                        {evidence.storesWithActivity} with activity
+                      </span>
+                    )}
+                    {evidence.limited && (
+                      <span className="block text-xs">
+                        Counts cover only the first 100 kitchen connections; the full inventory has
+                        not been checked.
+                      </span>
+                    )}
+                    {evidence.lastActivityAt && (
+                      <span className="block text-xs">
+                        Last recorded connection activity:{" "}
+                        <time dateTime={evidence.lastActivityAt}>
+                          {new Date(evidence.lastActivityAt).toLocaleString("en-GB", {
+                            timeZone: "Europe/London",
+                          })}
+                        </time>{" "}
+                        London time. Activity may include a heartbeat and does not prove an order
+                        was received or that new orders are arriving now.
+                      </span>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium md-ops-text">Acceptance and progress</dt>
+                  <dd className="mt-1 leading-6 md-ops-muted">
+                    {platform === "just_eat"
+                      ? "Use the Just Eat merchant app for acceptance and progress. Receiving an order into review does not confirm acceptance."
+                      : "Acceptance is available only on eligible tickets after separate provider commissioning. Use the merchant app for preparation, ready and handover updates."}
+                  </dd>
+                </div>
+              </dl>
+            </article>
+          ))}
+        </div>
+      )}
+      <details className="mt-3 text-xs md-ops-muted">
+        <summary className="flex min-h-11 cursor-pointer items-center">
+          Marketplace setup steps
+        </summary>
+        <p className="leading-6">
+          Register the actual store and brand against this Luton kitchen, commission its
+          authenticated intake, and verify an original order and its cancellation in the Marketplace
+          orders workspace. Provider acceptance needs its own supported registration. Uber Direct
+          and Just Eat Go courier bookings are separate from these marketplace order feeds.
+        </p>
+      </details>
+    </section>
+  );
+}
 
 export function IntegrationStatusPanel({
   tenantId,
@@ -84,10 +207,13 @@ export function IntegrationStatusPanel({
     if (!report) return;
     const expire = () => {
       if (!operationalEvidenceFresh(report.checkedAt, Date.now())) {
-        setReport(current => current === report ? null : current);
+        setReport((current) => (current === report ? null : current));
       }
     };
-    const timer = window.setTimeout(expire, Math.max(0, Date.parse(report.checkedAt) + OPS_EVIDENCE_MAX_AGE_MS - Date.now()) + 1);
+    const timer = window.setTimeout(
+      expire,
+      Math.max(0, Date.parse(report.checkedAt) + OPS_EVIDENCE_MAX_AGE_MS - Date.now()) + 1,
+    );
     document.addEventListener("visibilitychange", expire);
     return () => {
       window.clearTimeout(timer);
@@ -110,10 +236,11 @@ export function IntegrationStatusPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="integration-status-title" className="text-lg font-semibold md-ops-text">
-            Payment &amp; email connections
+            Payments, email &amp; marketplace connections
           </h2>
           <p className="mt-1 text-sm md-ops-muted">
-            Check the Luton setup without taking a payment or sending an email.
+            Check the Luton setup and recorded marketplace activity without taking a payment or
+            sending an email.
           </p>
         </div>
         <button
@@ -141,7 +268,9 @@ export function IntegrationStatusPanel({
         </p>
       )}
       {!currentReport && !busy && !error && (
-        <p className="text-sm md-ops-muted" role="status">No current connection report. Check connections to refresh the evidence.</p>
+        <p className="text-sm md-ops-muted" role="status">
+          No current connection report. Check connections to refresh the evidence.
+        </p>
       )}
       {currentReport && (
         <>
@@ -207,6 +336,7 @@ export function IntegrationStatusPanel({
               </li>
             ))}
           </ul>
+          <MarketplaceReadinessCards reports={currentReport.marketplaces} />
           {copyFeedback && (
             <p className="text-sm md-ops-muted" role="status">
               {copyFeedback}
