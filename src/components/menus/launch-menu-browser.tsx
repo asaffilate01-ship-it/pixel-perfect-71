@@ -674,6 +674,7 @@ export function LaunchMenuBrowser({
         </section>
         {!editingMethod && orderMethod === "delivery" && <section className="lm-order-gate lm-order-step" aria-label="Check delivery postcode">
           <h2 className="text-xl font-bold">2. Where are we delivering?</h2>
+          {!deliveryLive && <p role="status" className="mt-2 text-sm">Delivery is not currently confirmed available. Choose pickup or kerbside, or wait for availability to update.</p>}
           {methodReady && !editingPostcode ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{verifiedPostcode} · Delivery area confirmed</p><button type="button" className="lm-order-edit" onClick={() => setEditingPostcode(true)}>Edit postcode</button></div> : <>
           <label className="mt-3 block text-sm font-medium" htmlFor="order-delivery-postcode">Postcode</label>
           <div className="mt-2 flex flex-wrap gap-2">
