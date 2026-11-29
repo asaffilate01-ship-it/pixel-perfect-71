@@ -4,6 +4,8 @@ import {
   verifiedScheduledSlot,
   scheduledKdsHeadline,
   scheduledTimeLabel,
+  planScheduledCapacity,
+  scheduledPrepCue,
 } from "../src/lib/mealdeck-scheduled-orders";
 
 describe("MealDeck scheduled order release policy", () => {
@@ -67,5 +69,38 @@ describe("MealDeck scheduled order release policy", () => {
       .toBe("SCHEDULED DELIVERY 18:15 · PREP FROM 17:15 (60 MIN)");
     expect(scheduledKdsHeadline("delivery", collection.fulfilmentAt, collection.prepStartAt)).toBeNull();
     expect(scheduledKdsHeadline("curbside", null, null)).toBeNull();
+  });
+});
+
+describe("Scheduled capacity planning (no reservations or payment authority)", () => {
+  const now = "2026-11-09T13:00:00Z";
+  test("shared kitchen workload rejects overlapping commitments across fulfilments", () => {
+    const slot = mealDeckScheduledSlots(now, "pickup")[0]!;
+    const existing = {id:"order-a", prepStartAt:slot.prepStartAt, fulfilmentAt:slot.fulfilmentAt, units:3};
+    expect(planScheduledCapacity(now, "pickup", 4, 2, [existing]).some(s => s.fulfilmentAt === slot.fulfilmentAt)).toBe(false);
+    expect(planScheduledCapacity(now, "pickup", 5, 2, [existing]).some(s => s.fulfilmentAt === slot.fulfilmentAt)).toBe(true);
+    expect(planScheduledCapacity(now, "delivery", 4, 2, [existing])[0]!.fulfilmentAt).not.toBe(mealDeckScheduledSlots(now, "delivery")[0]!.fulfilmentAt);
+  });
+  test("counts concurrent peak rather than unrelated sequential work", () => {
+    const slot = mealDeckScheduledSlots(now, "pickup")[0]!;
+    const split = "2026-11-09T17:30:00Z";
+    const rows = [
+      {id:"a", prepStartAt:slot.prepStartAt, fulfilmentAt:split, units:2},
+      {id:"b", prepStartAt:split, fulfilmentAt:slot.fulfilmentAt, units:2},
+    ];
+    expect(planScheduledCapacity(now,"pickup",3,1,rows)[0]).toEqual(slot);
+    expect(planScheduledCapacity(now,"pickup",3,2,rows).some(s => s.fulfilmentAt === slot.fulfilmentAt)).toBe(false);
+    expect(planScheduledCapacity(now,"pickup",3,1,[rows[0]!,rows[0]!])).toEqual([]);
+    expect(planScheduledCapacity(now,"pickup",3,1,[{...rows[0]!,units:0}])).toEqual([]);
+    expect(planScheduledCapacity(now,"pickup",0,1,[])).toEqual([]);
+  });
+  test("KDS cues distinguish future, preparation and handover without marking orders ready", () => {
+    const s = mealDeckScheduledSlots(now,"pickup")[0]!;
+    const cue = (at: string, prepared = false) => scheduledPrepCue("pickup", s.fulfilmentAt, s.prepStartAt, Date.parse(at), prepared);
+    expect(cue("2026-11-09T17:00:00Z")).toBe("Preparation due in 15 min");
+    expect(cue("2026-11-09T17:15:00Z")).toBe("Scheduled preparation window");
+    expect(cue("2026-11-09T17:45:00Z")).toBe("Scheduled handover time reached");
+    expect(cue("2026-11-09T17:45:00Z",true)).toBeNull();
+    expect(scheduledPrepCue("pickup",null,null,Date.parse(now),false)).toBeNull();
   });
 });

@@ -11,7 +11,7 @@ import {
   parseOpsCheckoutExpirations,
 } from "@/lib/mealdeck-expired-checkout";
 import {OPS_PERMISSIONS,type OpsPermission} from "@/lib/mealdeck-ops-access";
-import {penceToPounds,poundsToPence,packCostPerBaseUnit,estimatedRecipeMargin,cleanDailySeries} from "@/lib/mealdeck-ops-math";
+import {penceToPounds,poundsToPence,packCostPerBaseUnit,estimatedRecipeMargin,cleanDailySeries,recordedAverageOrderPence,financeEvidenceFlags} from "@/lib/mealdeck-ops-math";
 import type {
   OpsMenuItem,OpsIngredient,OpsOrder,OpsOrderLine,
   OpsRecipe,OpsStock,OpsCost,OpsRecipeCost,OpsExpense,
@@ -496,12 +496,13 @@ export function OpsFinancePanel(props:Common&{
   const metrics=[
     {label:"Recorded paid orders",value:String(finance?.recordedPaidOrders??"—")},
     {label:"Recorded gross paid",value:finance?penceToPounds(finance.recordedPaidGrossPence):"—"},
+    {label:"Recorded average order",value:finance?penceToPounds(recordedAverageOrderPence(finance.recordedPaidGrossPence,finance.recordedPaidOrders)):"—"},
     {label:"Pending order value",value:finance?penceToPounds(finance.pendingOrderValuePence):"—"},
     {label:"Settled Hive refunds",value:finance?penceToPounds(finance.settledHiveRefundsPence):"—"},
     {label:"Manually recorded expenses",value:finance?penceToPounds(finance.recordedManualExpensesPence):"—"},
   ];
   return <div className="space-y-5">
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {metrics.map(x=><div key={x.label} className={card}>
         <p className="text-xs font-semibold uppercase tracking-wide md-ops-muted">{x.label}</p>
         <p className="mt-3 text-2xl font-black">{x.value}</p>
@@ -511,6 +512,15 @@ export function OpsFinancePanel(props:Common&{
       <ShieldCheck className="mt-0.5 size-5 shrink-0"/>
       <p><b>Not an audited profit-and-loss statement.</b> Paid totals are recorded in MealDeck and have not been independently bank-reconciled. Refund figures use recorded settled allocations; manual expenses may be incomplete. VAT, actual stock consumption, provider fees, payroll accruals and merchant settlement verification are not yet calculated.</p>
     </div>
+    <section className={card} aria-label="Financial evidence status">
+      <h2 className="text-lg font-black">Financial evidence status</h2>
+      <p className="mt-1 text-sm md-ops-muted">Based on the current authorised reporting response. These indicators do not certify an audited profit figure.</p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {financeEvidenceFlags(finance).map(flag=><div key={flag.label} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border md-ops-border p-3">
+          <span className="font-semibold">{flag.label}</span><Status label={!flag.known?"No data":flag.verified?"Reported complete":"Not verified"}/>
+        </div>)}
+      </div>
+    </section>
     <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
       <section className={card}>
         <h2 className="text-lg font-black">Recorded operating expenses</h2>
@@ -566,6 +576,8 @@ export function OpsAnalyticsPanel({analytics,brandSales}:{analytics:OpsAnalytics
         <p className="mt-2 text-3xl font-black">{analytics?.paidOrders??"—"}</p></div>
       <div className={card}><p className="text-sm md-ops-muted">Recorded paid gross</p>
         <p className="mt-2 text-3xl font-black">{analytics?penceToPounds(analytics.recordedPaidGrossPence):"—"}</p></div>
+      <div className={card}><p className="text-sm md-ops-muted">Recorded average order</p>
+        <p className="mt-2 text-3xl font-black">{analytics?penceToPounds(recordedAverageOrderPence(analytics.recordedPaidGrossPence,analytics.paidOrders)):"—"}</p></div>
       <div className={card}><p className="text-sm md-ops-muted">Reporting basis</p>
         <p className="mt-2 text-sm font-bold">Recorded payments, by kitchen</p>
         <p className="mt-1 text-xs md-ops-muted">Not independently settled or VAT-adjusted.</p></div>

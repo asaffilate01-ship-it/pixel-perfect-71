@@ -5,7 +5,7 @@ import {
 } from "../src/lib/mealdeck-ops-access";
 import {
   poundsToPence,penceToPounds,packCostPerBaseUnit,
-  estimatedRecipeMargin,cleanDailySeries,
+  estimatedRecipeMargin,cleanDailySeries,recordedAverageOrderPence,financeEvidenceFlags,
 } from "../src/lib/mealdeck-ops-math";
 import type {OpsAccess} from "../src/lib/mealdeck-ops-browser";
 
@@ -147,5 +147,21 @@ describe("Database source contracts — staging replay still required",()=>{
     expect(finance).not.toContain("release_order_to_kds(");
     expect(finance).not.toContain("confirm_order_payment(");
     expect(finance).not.toContain("update public.orders");
+  });
+});
+
+describe("Recorded finance metrics",()=>{
+  it("calculates a rounded recorded average without inventing sales",()=>{
+    expect(recordedAverageOrderPence(10001,3)).toBe(3334);
+    expect(recordedAverageOrderPence(0,0)).toBeNull();
+    expect(recordedAverageOrderPence(-100,2)).toBeNull();
+    expect(recordedAverageOrderPence(10,1.2)).toBeNull();
+  });
+  it("requires positive evidence for reconciliation and treats missing data distinctly",()=>{
+    expect(financeEvidenceFlags(null).every(x=>!x.known&&!x.verified)).toBe(true);
+    const flags=financeEvidenceFlags({unreconciled:false,vatCalculated:true,actualCogsCalculated:false,bankSettlementVerified:false});
+    expect(flags.find(x=>x.label==="Reconciliation")?.verified).toBe(false);
+    expect(flags.find(x=>x.label==="VAT calculation")?.verified).toBe(true);
+    expect(flags.find(x=>x.label==="Actual food costs")?.verified).toBe(false);
   });
 });
