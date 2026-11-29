@@ -5,7 +5,8 @@ import { MenuFavouriteButton, MenuFavourites } from "./menu-favourites";
 import { useMenuFavourites } from "./use-menu-favourites";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
-import { ArrowRight, ChevronRight, Layers3, Plus, Search, ShoppingBag, X } from "lucide-react";
+import { ArrowRight, Bike, CarFront, ChevronRight, Layers3, Plus, Search, ShoppingBag, X } from "lucide-react";
+import { ORDER_CONTEXT_KEY, encodeOrderContext, readOrderContext, type OrderMethod } from "@/lib/mealdeck-order-session";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
@@ -169,27 +170,34 @@ export function LaunchMenuBrowser({
   const [postcodeIssue, setPostcodeIssue] = useState("");
   const [checkingPostcode, setCheckingPostcode] = useState(false);
   const postcodeGeneration = useRef(0);
-  const [orderMethod, setOrderMethod] = useState<"pickup" | "curbside" | "delivery" | null>(null);
+  const [orderMethod, setOrderMethod] = useState<OrderMethod | null>(null);
   useEffect(() => {
     try {
-      const saved = sessionStorage.getItem("mealdeck-checkout-fulfilment-v1");
-      if (saved === "pickup" || saved === "curbside" || saved === "delivery") {
-        setOrderMethod(saved);
-        if (saved !== "delivery" && sessionStorage.getItem("mealdeck-order-asap-v1") === saved) setTimingConfirmed(true);
+      const saved = readOrderContext(sessionStorage.getItem(ORDER_CONTEXT_KEY));
+      if (saved) {
+        setOrderMethod(saved.method);
+        setTimingConfirmed(saved.asap);
+      } else {
+        sessionStorage.removeItem(ORDER_CONTEXT_KEY);
       }
     } catch { /* Session storage is optional. */ }
   }, []);
   const [timingConfirmed, setTimingConfirmed] = useState(false);
   const methodReady = orderMethod !== null && (orderMethod !== "delivery" || (deliveryLive && verifiedPostcode !== null && verifiedPostcode === normaliseUkPostcode(deliveryPostcode)));
   const menuReady = methodReady && timingConfirmed && !editingMethod && !editingTiming && !editingPostcode;
+  function rememberOrderContext(method: OrderMethod, asap: boolean) {
+    try { sessionStorage.setItem(ORDER_CONTEXT_KEY, encodeOrderContext(method, asap)); }
+    catch { /* Navigation remains usable without browser storage. */ }
+  }
   function confirmTiming() {
     if (!methodReady || !orderMethod) return;
     setTimingConfirmed(true);
     setEditingTiming(false);
-    try { sessionStorage.setItem("mealdeck-order-asap-v1", orderMethod); } catch { /* Current selection still works. */ }
+    rememberOrderContext(orderMethod, true);
   }
   async function validateDeliveryPostcode() {
     setTimingConfirmed(false);
+    rememberOrderContext("delivery", false);
     setCheckingPostcode(false);
     const generation = ++postcodeGeneration.current;
     const postcode = normaliseUkPostcode(deliveryPostcode);
@@ -205,7 +213,8 @@ export function LaunchMenuBrowser({
     } catch { if (generation === postcodeGeneration.current) setPostcodeIssue("Unable to check your postcode. Please try again."); }
     finally { if (generation === postcodeGeneration.current) setCheckingPostcode(false); }
   }
-  function chooseOrderMethod(method: "pickup" | "curbside" | "delivery") {
+  function chooseOrderMethod(method: OrderMethod) {
+    if (method === "delivery" && !deliveryLive) return;
     postcodeGeneration.current += 1;
     setCheckingPostcode(false);
     if (method !== orderMethod) {
@@ -218,6 +227,7 @@ export function LaunchMenuBrowser({
     }
     setEditingMethod(false);
     setOrderMethod(method);
+    rememberOrderContext(method, method === orderMethod && timingConfirmed);
     try { sessionStorage.setItem("mealdeck-checkout-fulfilment-v1", method); } catch { /* Keep current selection. */ }
   }
   function restartOrderPreferences() {
@@ -234,6 +244,7 @@ export function LaunchMenuBrowser({
     setDraft(null);
     setPicksOpen(false);
     try {
+      sessionStorage.removeItem(ORDER_CONTEXT_KEY);
       sessionStorage.removeItem("mealdeck-checkout-fulfilment-v1");
       sessionStorage.removeItem("mealdeck-order-asap-v1");
       sessionStorage.removeItem("mealdeck-checkout-postcode-draft-v1");
@@ -321,6 +332,7 @@ export function LaunchMenuBrowser({
 
   function updatePicks(next: LaunchMenuPick[]) {
     acceptBasket(updateTimedLaunchBasket(basketRef.current, next));
+    if (next.length && menuReady && orderMethod) rememberOrderContext(orderMethod, true);
     setClearedPicks(null);
   }
 
@@ -643,17 +655,18 @@ export function LaunchMenuBrowser({
             />
           </span>
         </div>
-        <section className="rounded-2xl border border-border bg-card p-4 sm:p-6 my-4" aria-label="Choose how to receive your order" data-order-flow="progressive-v1">
+        <section className="lm-order-gate" aria-label="Choose how to receive your order" data-order-flow="progressive-v1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-xl font-bold">1. How would you like your order?</h1>
             {orderMethod && <button type="button" className="min-h-11 rounded-lg border px-4 text-sm font-semibold" onClick={restartOrderPreferences}>Choose again</button>}
           </div>
           {orderMethod && !editingMethod ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{orderMethod === "delivery" ? "Delivery" : orderMethod === "pickup" ? "Pickup · Luton kitchen" : "Kerbside · Luton kitchen"}</p><button type="button" className="min-h-11 rounded-lg border px-4 text-sm font-semibold" onClick={() => setEditingMethod(true)}>Edit order type</button></div> : <>
-          <p className="mt-1 text-sm">Choose your order type to explore the Luton menus.</p>
-          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="Order type">
+          <p className="mt-1 text-sm">Five brands, one basket. Choose how to receive your food to get started.</p>
+          <div className="lm-order-method-grid" role="group" aria-label="Order type">
             {([{id: "delivery", label: "Delivery", detail: "Within 4 km · £15 minimum"}, {id: "pickup", label: "Pickup", detail: "Collect at the counter"}, {id: "curbside", label: "Kerbside", detail: "Collect by your car"}] as const).map(method => (
-              <button key={method.id} type="button" disabled={method.id === "delivery" && !deliveryLive} aria-pressed={orderMethod === method.id} onClick={() => chooseOrderMethod(method.id)} className={`min-h-16 rounded-xl border p-3 text-left disabled:opacity-50 ${orderMethod === method.id ? "border-primary bg-primary/10" : "border-border"}`}>
-                <strong className="block">{method.label}</strong><small>{method.id === "delivery" && !deliveryLive ? "Currently unavailable" : method.detail}</small>
+              <button key={method.id} type="button" disabled={method.id === "delivery" && !deliveryLive} aria-pressed={orderMethod === method.id} onClick={() => chooseOrderMethod(method.id)} className="lm-order-method">
+                <span className="lm-order-method-icon" aria-hidden="true">{method.id === "delivery" ? <Bike /> : method.id === "pickup" ? <ShoppingBag /> : <CarFront />}</span>
+                <strong>{method.label}</strong><small>{method.id === "delivery" && !deliveryLive ? "Currently unavailable" : method.detail}</small>
               </button>
             ))}
           </div>
@@ -979,7 +992,7 @@ export function LaunchMenuBrowser({
               </div>
 
               <aside className="lm-sidebar" aria-label="Your basket and meal upgrades">
-                <section className="lm-picks-panel">
+                <section className="lm-picks-panel" hidden={quantity === 0}>
                   <div className="lm-picks-title">
                     <h2
                       className="lm-basket-title-brand"

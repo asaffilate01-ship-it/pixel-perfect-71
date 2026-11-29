@@ -1180,6 +1180,18 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                           />
                         </div>
                       )}
+                    <section className={columns} aria-label="Quick actions">
+                      <h2 className="text-xl font-black md-ops-ink">Run your kitchen</h2>
+                      <p className="mt-1 text-sm md-ops-muted">Open the tools available to your role at this location.</p>
+                      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        {accessibleSections.filter((entry) => entry.id !== "overview").map((entry) => {
+                          const Icon = sectionIcons[entry.id];
+                          return <button key={entry.id} type="button" onClick={() => selectArea(entry.id)} className="md-ops-button flex min-h-14 items-center gap-3 text-left">
+                            <Icon className="size-5 shrink-0" aria-hidden="true" /><span className="flex-1">{entry.label}</span><ChevronRight className="size-4" aria-hidden="true" />
+                          </button>;
+                        })}
+                      </div>
+                    </section>
                     <PaidOrdersGoalPanel locations={data.paidGoalLocations} />
                     <OpsAnalyticsPanel analytics={data.analytics} brandSales={data.brandSales} />
                   </div>
