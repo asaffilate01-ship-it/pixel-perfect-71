@@ -3,6 +3,7 @@ import {
   cashAttemptKey,
   clearCashAttempt,
   readCashAttempt,
+  reviewCashTender,
   saveCashAttempt,
   type CashAttempt,
 } from "../src/lib/mealdeck-cash-recovery";
@@ -116,5 +117,22 @@ describe("cash confirmation recovery", () => {
       "could not clear",
     );
     expect(readCashAttempt(storage, key)).toEqual(attempt);
+  });
+});
+
+describe("optional cashier change calculator", () => {
+  test("uses exact pennies and reports change or shortfall", () => {
+    expect(reviewCashTender(1575, "20")).toEqual({ state: "sufficient", differencePence: 425 });
+    expect(reviewCashTender(1575, "15.75")).toEqual({ state: "sufficient", differencePence: 0 });
+    expect(reviewCashTender(1575, "10.5")).toEqual({ state: "short", differencePence: 525 });
+    expect(reviewCashTender(1575, "")).toEqual({ state: "not_entered", differencePence: null });
+  });
+
+  test("rejects malformed, negative and unverified amounts", () => {
+    for (const value of ["-1", "1.234", "1e4", "£20", "1000000000"]) {
+      expect(reviewCashTender(1000, value).state).toBe("invalid");
+    }
+    expect(reviewCashTender(null, "20").state).toBe("invalid");
+    expect(reviewCashTender(NaN, "20").state).toBe("invalid");
   });
 });
