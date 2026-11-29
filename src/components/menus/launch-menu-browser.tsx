@@ -645,7 +645,7 @@ export function LaunchMenuBrowser({
         </div>
         <section className="rounded-2xl border border-border bg-card p-4 sm:p-6 my-4" aria-label="Choose how to receive your order" data-order-flow="progressive-v1">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xl font-bold">1. How would you like your order?</h2>
+            <h1 className="text-xl font-bold">1. How would you like your order?</h1>
             {orderMethod && <button type="button" className="min-h-11 rounded-lg border px-4 text-sm font-semibold" onClick={restartOrderPreferences}>Choose again</button>}
           </div>
           {orderMethod && !editingMethod ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{orderMethod === "delivery" ? "Delivery" : orderMethod === "pickup" ? "Pickup · Luton kitchen" : "Kerbside · Luton kitchen"}</p><button type="button" className="min-h-11 rounded-lg border px-4 text-sm font-semibold" onClick={() => setEditingMethod(true)}>Edit order type</button></div> : <>
@@ -739,7 +739,7 @@ export function LaunchMenuBrowser({
             <header className="lm-brand-heading">
               <div>
                 <span className="lm-eyebrow">{brand.name} by MealDeck / Luton menu</span>
-                <h1>{menuPage?.heading ?? brand.name}</h1>
+                <h2 className="lm-brand-title">{menuPage?.heading ?? brand.name}</h2>
                 <p>{menuPage?.intro ?? brand.description}</p>
               </div>
               <div className="lm-heading-note">

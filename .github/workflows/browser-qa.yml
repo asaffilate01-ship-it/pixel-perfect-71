@@ -4,6 +4,11 @@ on:
   pull_request:
     paths:
       - 'src/components/site-header.tsx'
+      - 'src/components/menus/launch-menu-browser.tsx'
+      - 'src/components/menus/launch-item-customiser.tsx'
+      - 'src/components/launch-checkout.tsx'
+      - 'src/routes/order.tsx'
+      - 'src/routes/menus.tsx'
       - 'src/components/site-footer.tsx'
       - 'src/components/mobile-tab-bar.tsx'
       - 'src/components/mealdeck-cookie-choices.tsx'
@@ -21,6 +26,11 @@ on:
     branches: [main]
     paths:
       - 'src/components/site-header.tsx'
+      - 'src/components/menus/launch-menu-browser.tsx'
+      - 'src/components/menus/launch-item-customiser.tsx'
+      - 'src/components/launch-checkout.tsx'
+      - 'src/routes/order.tsx'
+      - 'src/routes/menus.tsx'
       - 'src/components/site-footer.tsx'
       - 'src/components/mobile-tab-bar.tsx'
       - 'src/components/mealdeck-cookie-choices.tsx'
