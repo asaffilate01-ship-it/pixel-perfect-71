@@ -7,6 +7,7 @@ import {
 } from "../src/components/ops/marketplace-kitchen-panel";
 import {
   marketplaceBoardOrderSchema,
+  marketplaceCourierEvidenceSchema,
   type MarketplaceBoardOrder,
 } from "../src/lib/mealdeck-marketplace-board";
 
@@ -244,5 +245,154 @@ describe("Marketplace kitchen presentation with synthetic source evidence", () =
       expect(html).toContain(name);
     expect(html).not.toContain("00Ab-19");
     expect(html).not.toContain("Confirmed for kitchen preparation");
+  });
+});
+
+describe("Read-only Just Eat courier evidence in marketplace tickets", () => {
+  const courier = marketplaceCourierEvidenceSchema.parse({
+    source: "just_eat_driver_status",
+    status: "driverAtRestaurant",
+    reported_at: "2026-11-29T12:05:00Z",
+    received_at: "2026-11-29T12:06:00Z",
+    revision: 2,
+    verification: "reported",
+    problem: null,
+  });
+  const justEat: Partial<MarketplaceBoardOrder> = {
+    marketplace: { ...order.marketplace, platform: "just_eat" },
+    courier_evidence: courier,
+  };
+
+  test("reports courier evidence and both times without hiding purchased food or adding actions", () => {
+    const html = render(justEat);
+    for (const text of [
+      "Just Eat courier update",
+      "Last saved report",
+      "Courier at the restaurant",
+      "Reported by Just Eat",
+      "Received by MealDeck",
+      "29 Nov, 12:05",
+      "29 Nov, 12:06",
+      "00Ab-19",
+      "Fixture burger",
+      "3× Extra cheese",
+      "No onion",
+      "Keep sauce separate",
+      "Separate cold drinks",
+      "The marketplace arranges the driver. Do not request another courier.",
+      "Provider-reported courier progress does not accept an order or complete MealDeck’s KDS.",
+    ])
+      expect(html).toContain(text);
+    expect(html).toMatch(/<time\b[^>]*datetime="2026-11-29T12:05:00Z"/i);
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("Live courier");
+    expect(html).not.toContain("Collection code");
+  });
+
+  test("new and held orders still require restaurant review even when courier delivery is reported", () => {
+    for (const patch of [
+      {
+        marketplace: {
+          ...order.marketplace,
+          platform: "just_eat" as const,
+          platform_state: "new" as const,
+        },
+      },
+      { hold_reason: "snapshot_changed" as const },
+      { payment_status: "unverified" as const },
+    ]) {
+      const html = render({
+        ...justEat,
+        ...patch,
+        kitchen_eligible: false,
+        courier_evidence: { ...courier, status: "delivered" },
+      });
+      expect(html).toContain("Just Eat reports delivery");
+      expect(html).toContain("Review in Just Eat");
+      expect(html).toContain("Courier activity does not authorise preparation or handover");
+      expect(html).not.toContain("Confirmed for kitchen preparation");
+      expect(html).not.toContain("Handed over on the marketplace");
+    }
+  });
+
+  test("contradictory reports preserve the restaurant banner while explicitly requiring review", () => {
+    for (const courier_evidence of [
+      { ...courier, status: "delivered" as const },
+      { ...courier, verification: "needs_checking" as const, problem: "status_regressed" as const },
+      {
+        ...courier,
+        verification: "needs_checking" as const,
+        problem: "same_time_conflict" as const,
+      },
+    ]) {
+      const html = render({ ...justEat, courier_evidence });
+      expect(html).toContain("Confirmed for kitchen preparation");
+      expect(html).toContain("This courier report conflicts with preparation still shown above");
+      expect(html).toContain("Check the original Just Eat order before further kitchen work");
+      expect(html).not.toContain("Handed over on the marketplace");
+    }
+    expect(
+      render({
+        ...justEat,
+        courier_evidence: {
+          ...courier,
+          verification: "needs_checking",
+          problem: "status_regressed",
+        },
+      }),
+    ).toContain("A later courier report moved progress backwards");
+    expect(
+      render({
+        ...justEat,
+        courier_evidence: {
+          ...courier,
+          verification: "needs_checking",
+          problem: "same_time_conflict",
+        },
+      }),
+    ).toContain("Courier reports conflict at the same reported time");
+  });
+
+  test("stale views keep source reports historical and delivery stays separate from physical handover", () => {
+    const stale = render(justEat, false);
+    expect(stale).toContain("This feed is out of date. Refresh or check the Just Eat merchant app");
+    expect(stale).not.toContain("Confirmed for kitchen preparation");
+    const handedOver = render({
+      ...justEat,
+      marketplace: { ...order.marketplace, platform: "just_eat", platform_state: "handed_over" },
+      kitchen_eligible: false,
+      courier_evidence: { ...courier, status: "delivered" },
+    });
+    expect(handedOver).toContain("Handed over on the marketplace");
+    expect(handedOver).toContain("Just Eat reports delivery");
+    expect(handedOver).toContain("does not accept an order or complete MealDeck’s KDS");
+  });
+
+  test("absent, cancelled, foreign-source and merchant-delivery evidence never gains a courier display", () => {
+    for (const patch of [
+      {},
+      { ...justEat, courier_evidence: null },
+      {
+        ...justEat,
+        marketplace: {
+          ...order.marketplace,
+          platform: "just_eat" as const,
+          platform_state: "cancelled" as const,
+        },
+        kitchen_eligible: false,
+      },
+      { ...justEat, marketplace: { ...order.marketplace, platform: "deliveroo" as const } },
+      { ...justEat, marketplace: { ...order.marketplace, platform: "uber_eats" as const } },
+      { ...justEat, fulfilment: "merchant_delivery" as const },
+      { ...justEat, fulfilment: "collection" as const },
+    ])
+      expect(render(patch)).not.toContain("Just Eat courier update");
+    expect(
+      render({
+        ...justEat,
+        marketplace: { ...order.marketplace, platform: "just_eat", platform_state: "cancelled" },
+        kitchen_eligible: false,
+      }),
+    ).toContain("Cancelled — do not prepare or hand over");
   });
 });

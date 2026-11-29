@@ -216,15 +216,27 @@ async function auditPage(page, route, profile, engine) {
     await page.addScriptTag({ path: axePath });
     const a11y = await page.evaluate(async () => {
       const report = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } });
-      return report.violations.map(v => ({ id: v.id, impact: v.impact, nodeCount: v.nodes.length, help: v.help }));
+      return report.violations.map(v => ({
+        id: v.id, impact: v.impact, nodeCount: v.nodes.length, help: v.help,
+        // Synthetic public-page diagnostics only: selectors and rule explanations,
+        // never element HTML, form values, browser storage or network credentials.
+        nodes: v.nodes.slice(0, 12).map(node => ({
+          targets: node.target,
+          failureSummary: node.failureSummary,
+        })),
+      }));
     });
     entry.accessibility = a11y;
+    if (route.name === "home") {
+      assert.deepEqual(a11y, [], "Homepage must retain its verified zero-violation accessibility baseline");
+    }
     entry.metrics = await page.evaluate(() => {
       const n = performance.getEntriesByType("navigation")[0];
       return n ? { domContentLoadedMs: Math.round(n.domContentLoadedEventEnd), loadMs: Math.round(n.loadEventEnd), responseMs: Math.round(n.responseEnd - n.requestStart) } : null;
     });
     await page.screenshot({ path: join(output, id + ".png"), animations: "disabled", fullPage: false });
     if (route.name === "home") {
+      await page.locator(".md-hero").screenshot({ path: join(output, id + "-hero.png"), animations: "disabled" });
       await page.getByRole("region", { name: "Start your order" }).getByRole("link", { name: /^Pickup/ }).click();
       await page.waitForURL(url => url.pathname === "/menus");
       const gate = page.locator('[data-order-flow="progressive-v1"]');

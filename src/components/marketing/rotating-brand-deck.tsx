@@ -121,6 +121,7 @@ export function RotatingBrandDeck() {
     <div
       ref={stageRef}
       className={`md-deck-stage ${gathering ? "is-gathering" : animate && introComplete ? "is-cycling" : "is-static"}${simplifiedMotion ? " is-simple" : ""}`}
+      role="group"
       aria-label="MealDeck restaurant brand showcase"
     >
       <CardBack side="left" />

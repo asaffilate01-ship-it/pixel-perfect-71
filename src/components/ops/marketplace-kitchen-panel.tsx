@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { RefreshCw, Search, Store, AlertCircle } from "lucide-react";
 import {
   fetchMarketplaceBoard,
+  reconcileMarketplaceBoardSnapshot,
   type MarketplaceBoard,
   type MarketplaceBoardOrder,
 } from "@/lib/mealdeck-marketplace-board";
@@ -23,6 +24,91 @@ const when = (at: string) =>
   });
 const completed = (order: MarketplaceBoardOrder) =>
   ["handed_over", "cancelled"].includes(order.marketplace.platform_state);
+const JUST_EAT_COURIER_LABELS = {
+  driverArrivingAtRestaurant: "Courier approaching the restaurant",
+  driverAtRestaurant: "Courier at the restaurant",
+  onItsWay: "Order on its way",
+  delivered: "Just Eat reports delivery",
+} as const;
+
+function MarketplaceCourierEvidence({
+  order,
+  fresh,
+}: {
+  order: MarketplaceBoardOrder;
+  fresh: boolean;
+}) {
+  const evidence = order.courier_evidence;
+  const state = order.marketplace.platform_state;
+  if (
+    !evidence ||
+    order.marketplace.platform !== "just_eat" ||
+    order.fulfilment !== "platform_delivery" ||
+    state === "cancelled"
+  )
+    return null;
+  const needsChecking = evidence.verification === "needs_checking";
+  const preparationConflict =
+    order.kitchen_eligible && (evidence.status === "delivered" || needsChecking);
+  const restaurantReview =
+    state === "new" ||
+    state === "unknown" ||
+    !!order.hold_reason ||
+    (!order.kitchen_eligible && state !== "handed_over");
+  const warning = !fresh || needsChecking || preparationConflict || restaurantReview;
+  return (
+    <section
+      aria-label="Just Eat courier update"
+      className={
+        "space-y-2 rounded-xl border p-3 text-sm " +
+        (warning ? "border-amber-300 bg-amber-50 text-amber-950" : "md-ops-text")
+      }
+    >
+      <h4 className="font-bold">Just Eat courier update</h4>
+      <p>
+        <span className="text-xs">Last saved report</span>
+        <strong className="mt-0.5 block">{JUST_EAT_COURIER_LABELS[evidence.status]}</strong>
+      </p>
+      <dl className="grid gap-2 text-xs sm:grid-cols-2">
+        <div>
+          <dt>Reported by Just Eat</dt>
+          <dd className="font-semibold">
+            <time dateTime={evidence.reported_at}>{when(evidence.reported_at)} UK</time>
+          </dd>
+        </div>
+        <div>
+          <dt>Received by MealDeck</dt>
+          <dd className="font-semibold">
+            <time dateTime={evidence.received_at}>{when(evidence.received_at)} UK</time>
+          </dd>
+        </div>
+      </dl>
+      {needsChecking && (
+        <p className="font-semibold">
+          {evidence.problem === "status_regressed"
+            ? "A later courier report moved progress backwards. Check the original Just Eat order."
+            : "Courier reports conflict at the same reported time. Check the original Just Eat order."}
+        </p>
+      )}
+      {!fresh && (
+        <p className="font-semibold">
+          This feed is out of date. Refresh or check the Just Eat merchant app before relying on
+          this report.
+        </p>
+      )}
+      <p className={preparationConflict || restaurantReview ? "font-semibold" : ""}>
+        {restaurantReview
+          ? "This order still needs restaurant review. Courier activity does not authorise preparation or handover."
+          : preparationConflict
+            ? "This courier report conflicts with preparation still shown above. Check the original Just Eat order before further kitchen work."
+            : "Confirm physical kitchen handover through the original merchant workflow."}
+      </p>
+      <p className="text-xs">
+        Provider-reported courier progress does not accept an order or complete MealDeck’s KDS.
+      </p>
+    </section>
+  );
+}
 
 export function MarketplaceOrderCard({
   order,
@@ -131,6 +217,7 @@ export function MarketplaceOrderCard({
           connection is verified.
         </p>
       )}
+      <MarketplaceCourierEvidence order={order} fresh={fresh} />
       <ul className="space-y-3 border-y py-3">
         {order.items.map((item) => (
           <li key={item.externalLineId} className="min-w-0">
@@ -346,7 +433,11 @@ export function OpsMarketplaceKitchenPanel({
   active?: boolean;
   canManage?: boolean;
 }) {
-  const [board, setBoard] = useState<MarketplaceBoard | null>(null);
+  const [savedBoard, setBoard] = useState<MarketplaceBoard | null>(null);
+  const board =
+    active && savedBoard?.tenant_id === tenantId && savedBoard.location_id === locationId
+      ? savedBoard
+      : null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [source, setSource] = useState<Source>("all");
@@ -355,20 +446,27 @@ export function OpsMarketplaceKitchenPanel({
   const [now, setNow] = useState(Date.now);
   const sequence = useRef(0);
   const fetching = useRef(false);
+  const acceptedSnapshot = useRef<MarketplaceBoard | null>(null);
+  const scope = useMemo(
+    () => ({ tenantId, locationId, active, live: false }),
+    [tenantId, locationId, active],
+  );
   const refresh = useCallback(
     async (afterAction = false) => {
-      if (fetching.current && !afterAction) return;
+      if (!scope.live || (fetching.current && !afterAction)) return;
       // Invalidate an older poll after a mutation. Its snapshot cannot restore
       // preparation or acceptance controls while the current result is loading.
-      if (afterAction) setBoard(null);
+      if (afterAction || acceptedSnapshot.current === null) setBoard(null);
       fetching.current = true;
       const current = ++sequence.current;
       setLoading(true);
       setError("");
       try {
-        const result = await fetchMarketplaceBoard(tenantId, locationId);
+        const result = await fetchMarketplaceBoard(scope.tenantId, scope.locationId);
         if (current !== sequence.current) return;
-        setBoard(result);
+        const accepted = reconcileMarketplaceBoardSnapshot(acceptedSnapshot.current, result);
+        acceptedSnapshot.current = accepted;
+        setBoard(accepted);
         setNow(Date.now());
       } catch (reason) {
         if (current !== sequence.current) return;
@@ -387,26 +485,33 @@ export function OpsMarketplaceKitchenPanel({
         }
       }
     },
-    [tenantId, locationId],
+    [scope],
   );
   useEffect(() => {
-    if (!active) return;
-    void refresh();
-    const timer = window.setInterval(() => {
-      setNow(Date.now());
-      if (document.visibilityState === "visible") void refresh();
-    }, 20_000);
+    const requests = sequence,
+      pending = fetching,
+      baseline = acceptedSnapshot;
+    scope.live = scope.active;
+    if (!scope.active) {
+      setBoard(null);
+      setLoading(false);
+    } else void refresh();
+    const timer = scope.active
+      ? window.setInterval(() => {
+          setNow(Date.now());
+          if (document.visibilityState === "visible") void refresh();
+        }, 20_000)
+      : null;
     return () => {
-      window.clearInterval(timer);
+      if (timer !== null) window.clearInterval(timer);
+      // An action's retained callback must not restart a previous scope after
+      // its effect has been cleaned up, even if no request was pending then.
+      scope.live = false;
+      requests.current++;
+      pending.current = false;
+      baseline.current = null;
     };
-  }, [active, refresh]);
-  useEffect(
-    () => () => {
-      sequence.current++;
-      fetching.current = false;
-    },
-    [],
-  );
+  }, [scope, refresh]);
   const renderTime = Math.max(now, Date.now());
   const fresh =
     !!board &&
@@ -456,7 +561,7 @@ export function OpsMarketplaceKitchenPanel({
           <button
             type="button"
             className="md-ops-button md-ops-secondary"
-            disabled={loading}
+            disabled={loading || !active}
             onClick={() => void refresh()}
           >
             <RefreshCw size={17} />

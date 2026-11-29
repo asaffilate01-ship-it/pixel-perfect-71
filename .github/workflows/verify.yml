@@ -206,6 +206,9 @@ jobs:
       - name: Native marketplace signatures, source identity and durable intake
         run: bun test tests/mealdeck-marketplace-providers.test.ts tests/mealdeck-marketplace-ingest.test.ts
 
+      - name: Just Eat courier notifications and durable receipt admission
+        run: bun test tests/mealdeck-marketplace-driver-status.test.ts
+
       - name: Marketplace acceptance, source readback and scheduled-order safety
         run: bun test tests/mealdeck-marketplace-actions.test.ts
 
@@ -226,6 +229,7 @@ jobs:
           tests/mealdeck-smart-delivery*.test.ts tests/mealdeck-courier-quotes.test.ts
           tests/mealdeck-courier-booking*.test.ts tests/mealdeck-courier-booking-ui.test.tsx
           tests/mealdeck-courier-events.test.ts tests/mealdeck-courier-recovery-server.test.ts
+          tests/postgres/just-eat-courier-evidence-behavior.mjs
           --rule 'prettier/prettier: off'
 
       - name: Durable external booking, provider recovery and staff register regressions
@@ -416,6 +420,9 @@ jobs:
 
       - name: Marketplace native acceptance ledger and confirmed source transitions
         run: node tests/postgres/marketplace-native-actions-behavior.mjs
+
+      - name: Just Eat courier evidence, pending order identity and scoped presentation
+        run: node tests/postgres/just-eat-courier-evidence-behavior.mjs
 
       - name: External courier ownership, immutable intent and verified staff handover
         run: node tests/postgres/external-courier-bookings-behavior.mjs
@@ -905,6 +912,7 @@ jobs:
             marketplace-ledger-foundation,
             marketplace-observe-board,
             marketplace-native-actions,
+            just-eat-courier-evidence,
             external-courier-bookings,
             courier-status-recovery,
             local-driver-delivery,
