@@ -312,6 +312,7 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
     () => kdsStationWorkload(board?.stations ?? [], board?.orders ?? []),
     [board],
   );
+  const selectedStation = stationWorkload.find((entry) => entry.id === station);
   const visibleOrders = useMemo(
     () => selectKdsOrders(board?.orders ?? [], { query, fulfilment, sort, stage: filter, station }),
     [board, filter, query, fulfilment, sort, station],
@@ -541,7 +542,7 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
                 ))}
                 {station !== KDS_STATION_ALL &&
                   station !== KDS_STATION_NEEDS_ROUTING &&
-                  !stationWorkload.some((entry) => entry.id === station) && (
+                  !selectedStation && (
                     <option value={station}>Station no longer listed</option>
                   )}
               </select>
@@ -558,8 +559,8 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
           </div>
           <p className="text-xs md-ops-muted">
             Filters whole orders, not individual dishes. Stage totals are for the full loaded board.
-            {stationWorkload.find((entry) => entry.id === station) &&
-              ` Selected station: ${stationWorkload.find((entry) => entry.id === station)!.openTickets} open tickets in the loaded board.`}
+            {selectedStation &&
+              ` Selected station: ${selectedStation.openTickets} open tickets in the loaded board.`}
           </p>
         </section>
       )}
@@ -1389,6 +1390,7 @@ export function KitchenOrderCard({
     if (confirmingSeal) confirmButton.current?.focus();
   }, [confirmingSeal]);
   const groups = groupKdsItems(order);
+  const routedStations = [...new Set(order.tickets.map((ticket) => ticket.station_name))];
   const progress = kdsTicketProgress(order);
   const orderNumber = orderDisplayNumber(order.order_number, order.display_code);
   const hasOrderNumber = isOrderNumber(order.order_number);
@@ -1491,6 +1493,11 @@ export function KitchenOrderCard({
             </span>
           )}
         </div>
+        {routedStations.length > 0 && (
+          <p className="mt-2 text-xs font-semibold md-ops-muted">
+            Stations: {routedStations.join(" · ")}
+          </p>
+        )}
       </header>
       <div className="md-kds-ticket-body">
         <KdsPickupDetails
