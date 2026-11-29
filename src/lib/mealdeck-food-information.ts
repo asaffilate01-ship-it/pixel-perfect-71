@@ -1,23 +1,15 @@
 import { z } from "zod";
+import {
+  FOOD_ALLERGENS,
+  type FoodAllergen,
+  type PublicFoodInformation,
+} from "./mealdeck-food-information-types";
 
-/** FSA allergen groups, not an automatic ingredient or suitability assessment. */
-export const FOOD_ALLERGENS = [
-  { id: "celery", label: "Celery" },
-  { id: "gluten_cereals", label: "Cereals containing gluten" },
-  { id: "crustaceans", label: "Crustaceans" },
-  { id: "eggs", label: "Eggs" },
-  { id: "fish", label: "Fish" },
-  { id: "lupin", label: "Lupin" },
-  { id: "milk", label: "Milk" },
-  { id: "molluscs", label: "Molluscs" },
-  { id: "mustard", label: "Mustard" },
-  { id: "peanuts", label: "Peanuts" },
-  { id: "sesame", label: "Sesame" },
-  { id: "soya", label: "Soya" },
-  { id: "sulphites", label: "Sulphur dioxide and sulphites" },
-  { id: "tree_nuts", label: "Tree nuts" },
-] as const;
-export type FoodAllergen = (typeof FOOD_ALLERGENS)[number]["id"];
+export {
+  FOOD_ALLERGENS,
+  type FoodAllergen,
+  type PublicFoodInformation,
+} from "./mealdeck-food-information-types";
 const allergenIds = FOOD_ALLERGENS.map((entry) => entry.id) as [FoodAllergen, ...FoodAllergen[]];
 const unsafeText = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 // Permit ordinary multiline text while rejecting hidden control/directional text.
@@ -97,8 +89,7 @@ export const publicFoodInformationSchema = z.discriminatedUnion("status", [
       reviewedAt: date,
     })
     .refine((value) => !value.contains.some((entry) => value.mayContain.includes(entry))),
-]);
-export type PublicFoodInformation = z.infer<typeof publicFoodInformationSchema>;
+]) satisfies z.ZodType<PublicFoodInformation>;
 
 export function parsePublicFoodInformation(value: unknown): PublicFoodInformation {
   const parsed = publicFoodInformationSchema.safeParse(value);

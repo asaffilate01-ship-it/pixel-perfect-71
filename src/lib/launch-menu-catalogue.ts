@@ -5,7 +5,7 @@
  */
 
 import type { MealDeckMilkcakePromotion } from "./mealdeck-milkcake-promotion";
-import type { PublicFoodInformation } from "./mealdeck-food-information";
+import type { PublicFoodInformation } from "./mealdeck-food-information-types";
 
 export type LaunchMenuBrandId = "tavo-chicken" | "moktl" | "loadd" | "skorch-burgers" | "souvano";
 

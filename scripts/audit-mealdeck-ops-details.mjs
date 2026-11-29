@@ -202,6 +202,24 @@ for (const [engineName, engine] of [
           "The latest saved revision is loaded for review",
         );
         assert.equal(await ingredients.inputValue(), revised);
+        assert.equal(
+          await attestation.isChecked(),
+          false,
+          "Reloading the current revision clears attestation",
+        );
+        await attestation.check();
+        await publish.click();
+        await waitFor(
+          async () =>
+            (await customer.innerText()).includes(
+              "Reviewed information for the standard base dish",
+            ),
+          "A fresh review publishes the retained draft against the current source and revision",
+        );
+        assert.ok(
+          (await customer.innerText()).includes(revised),
+          "The reviewed customer information includes the retained ingredient draft",
+        );
         await editor
           .getByRole("button", { name: "Save as draft / withdraw review", exact: true })
           .click();
@@ -315,6 +333,18 @@ for (const [engineName, engine] of [
         assert.match(await finance.innerText(), /Checkout deadline passed/);
         assert.match(await finance.innerText(), /awaiting reconciliation/);
         await inspect(page, "recovered-financials");
+        const expenseRows = finance.getByRole("region", {
+          name: "Recorded expense rows",
+          exact: true,
+        });
+        if (await expenseRows.evaluate((element) => element.scrollWidth > element.clientWidth)) {
+          await expenseRows.focus();
+          await page.keyboard.press("ArrowRight");
+          await waitFor(
+            async () => await expenseRows.evaluate((element) => element.scrollLeft > 0),
+            "Overflowing expense rows can be scrolled with the keyboard",
+          );
+        }
         assert.deepEqual(errors, [], "No browser runtime errors");
         assert.deepEqual(
           external,

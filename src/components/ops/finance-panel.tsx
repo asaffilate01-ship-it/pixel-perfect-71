@@ -182,7 +182,12 @@ export function OpsFinancePanel(props: Props) {
               ))}
             </dl>
           )}
-          <div className="mt-4 overflow-x-auto">
+          <div
+            className="mt-4 overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+            role="region"
+            aria-label="Recorded expense rows"
+            tabIndex={0}
+          >
             <table className="min-w-full text-sm">
               <caption className="sr-only">
                 Recorded expenses for the selected reporting period

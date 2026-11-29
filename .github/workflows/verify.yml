@@ -226,7 +226,7 @@ jobs:
 
       - name: Operations details implementation checks
         run: >-
-          bunx eslint src/lib/mealdeck-food-information.ts src/lib/mealdeck-ops-food-information.ts
+          bunx eslint src/lib/mealdeck-food-information.ts src/lib/mealdeck-food-information-types.ts src/lib/mealdeck-ops-food-information.ts
           src/lib/mealdeck-finance-report.ts src/lib/mealdeck-expense-recovery.ts src/lib/mealdeck-menu-master-update.ts
           src/components/ops/food-information-panel.tsx src/components/ops/finance-panel.tsx
           src/components/menus/food-information.tsx
