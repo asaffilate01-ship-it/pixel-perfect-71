@@ -95,6 +95,39 @@ async function navigation(page, profile) {
     assert.ok(box && box.width >= 44 && box.height >= 44, "Order button must have an adequate touch target");
   }
 }
+// Assert actual computed colours rather than relying on CSS class names.
+async function assertOrderContrast(section) {
+  const findings = await section.evaluate(root => {
+    const parse = value => {
+      const numbers = value.match(/^rgba?\(([^)]+)\)$/)?.[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+      return numbers && numbers.length >= 3 && numbers.every(Number.isFinite) ? numbers : null;
+    };
+    const luminance = rgb => rgb.slice(0,3).map(channel => {
+      const v = channel/255;
+      return v <= 0.04045 ? v/12.92 : ((v+0.055)/1.055)**2.4;
+    }).reduce((sum, value, i) => sum + value*[0.2126,0.7152,0.0722][i],0);
+    const selectors = "h1,h2,p,label,button,strong,small,input";
+    const issues = [];
+    for (const node of root.querySelectorAll(selectors)) {
+      if (!node.getClientRects().length) continue;
+      const fg = parse(getComputedStyle(node).color);
+      let bg = null;
+      for (let el = node; el && root.contains(el); el = el.parentElement) {
+        const style = getComputedStyle(el);
+        if (Number(style.opacity) < 1) issues.push("Opacity reduces ordering control contrast");
+        const colour = parse(style.backgroundColor);
+        if (!bg && colour && (colour[3] === undefined || colour[3] === 1)) bg = colour;
+      }
+      if (!fg || !bg) { issues.push("Unresolved foreground or background"); continue; }
+      const values = [luminance(fg),luminance(bg)].sort((a,b)=>b-a);
+      const ratio = (values[0]+0.05)/(values[1]+0.05);
+      if (ratio < 4.5) issues.push(node.tagName + " contrast " + ratio.toFixed(2));
+    }
+    return issues;
+  });
+  assert.deepEqual(findings, [], "Ordering text and buttons must retain readable contrast");
+}
+
 async function progressiveOrdering(page) {
   const gate = page.locator('[data-order-flow="progressive-v1"]');
   const menu = page.locator('[data-order-menu="progressive-v1"]');
@@ -105,13 +138,22 @@ async function progressiveOrdering(page) {
   await menu.waitFor({ state: "hidden" });
   assert.notEqual(await menu.getAttribute("inert"), null);
   assert.equal(await timing.isVisible(), false);
+  await assertOrderContrast(gate);
+  // Force the global dark theme as well, including explicit dark classes.
+  const hadDark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  try {
+    await assertOrderContrast(gate);
   for (const method of ["Pickup", "Kerbside"]) {
     const choice = gate.getByRole("button", { name: new RegExp("^" + method) });
     await choice.click();
     await timing.waitFor({ state: "visible" });
+    await assertOrderContrast(gate);
+    await assertOrderContrast(timing);
     assert.equal(await menu.isVisible(), false);
     await timing.getByRole("button", { name: /^As soon as possible/ }).click();
     await menu.waitFor({ state: "visible" });
+    await assertOrderContrast(timing);
     assert.equal(await menu.getAttribute("inert"), null);
     await gate.getByRole("button", { name: "Choose again", exact: true }).click();
     await menu.waitFor({ state: "hidden" });
@@ -119,6 +161,9 @@ async function progressiveOrdering(page) {
   }
   // Delivery is intentionally disabled by the isolated workflow environment.
   assert.equal(await gate.getByRole("button", { name: /^Delivery/ }).isDisabled(), true);
+  } finally {
+    await page.evaluate(previous => document.documentElement.classList.toggle("dark", previous), hadDark);
+  }
 }
 
 async function auditPage(page, route, profile, engine) {
