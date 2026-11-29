@@ -77,10 +77,12 @@ describe("MealDeck low-friction ordering UX regressions", () => {
     expect(css).toContain("max-height: min(55dvh, 300px);");
   });
 
-  test("central mobile Order Now control keeps its logo without decorative burgers", () => {
+  test("central mobile Order Now control has a clear label without decorative burgers", () => {
     const tabs = source("src/components/mobile-tab-bar.tsx");
-    expect(tabs).toContain('<MealDeckLogo decorative className="h-8 w-8" />');
-    expect(tabs).toContain('aria-label="Order Now — browse MealDeck menus"');
+    expect(tabs).toContain('aria-label="Click Here to Order — browse MealDeck menus"');
+    expect(tabs).toContain("<span>Click</span>");
+    expect(tabs).toContain("<span>Here to</span>");
+    expect(tabs).toContain('to="/menus"');
     expect(tabs).not.toContain("suitArtwork.burger");
   });
 
@@ -95,7 +97,10 @@ describe("MealDeck low-friction ordering UX regressions", () => {
     expect(browser).toContain("onCheckout={proceedToCheckout}");
     expect(browser).toContain("prepareLaunchCheckout(live.picks, live)");
     expect(browser).toContain("!existing && canQuickAddLaunchItem(entry.item)");
-    expect(browser).toContain("if (!publicMenu.ready || entry.item.available === false) return;");
+    expect(browser).toContain("if (!menuReady || !publicMenu.ready || entry.item.available === false) return;");
+    expect(browser).toContain("hidden={!menuReady} inert={!menuReady}");
+    expect(nav).toContain('{count > 0 && <button');
+    expect(browser).toContain('className="lm-picks-panel" hidden={quantity === 0}');
     expect(css).toContain('grid-template-columns: repeat(5, minmax(0, 1fr));');
   });
 });
