@@ -983,3 +983,25 @@ article:hover .md-feature-icon { transform: translateY(-4px) rotate(-3deg); box-
 .md-cookie-choices__actions > button { flex: 1 1 130px; }
 .md-cookie-choices :is(button,a,input):focus-visible { outline: 2px solid #f6d98c; outline-offset: 3px; }
 @media (min-width: 640px) { .md-cookie-choices { max-height: calc(100vh - 2.5rem); max-height: calc(100dvh - 2.5rem); } }
+
+/* First-step ordering shortcuts: explicit colour pairs in both app themes. */
+.md-home-order-entry { margin-top: 20px; padding: 16px; background: #fffdf7; color: #211f1b; border-radius: 16px; border: 1px solid #e4d8c7; }
+.md-home-order-entry h2 { margin: 0; color: #211f1b; font: 800 20px/1.2 var(--md-display); }
+.md-home-order-entry p { margin: 6px 0 12px; color: #514b44; font-size: 13px; }
+.md-home-order-methods { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+.md-home-order-method { display: grid; min-width: 0; min-height: 110px; grid-template-columns: 1fr auto; gap: 5px; align-content: center; align-items: center; padding: 10px; border: 1px solid #a79a8b; border-radius: 12px; background: #ffffff; color: #211f1b; text-decoration: none; }
+.md-home-order-method > svg { width: 24px; height: 24px; color: #951018; grid-column: 1 / -1; }
+.md-home-order-method strong { color: #211f1b; font-size: 15px; line-height: 1.2; }
+.md-home-order-method small { color: #514b44; font-size: 12px; line-height: 1.3; grid-column: 1 / -1; overflow-wrap: anywhere; }
+.md-home-order-method .md-home-order-arrow { grid-column: 2; grid-row: 2; width: 15px; height: 15px; }
+.md-home-order-method:hover { border-color: #951018; background: #fff3e6; }
+.md-home-order-method:focus-visible { outline: 3px solid #075c93; outline-offset: 3px; }
+@media (max-width: 480px) {
+  .md-home-order-entry { padding: 12px; }
+  .md-home-order-methods { grid-template-columns: 1fr; }
+  .md-home-order-method { min-height: 62px; grid-template-columns: 28px minmax(0,1fr) 18px; column-gap: 9px; row-gap: 3px; }
+  .md-home-order-method > svg { grid-column: 1; grid-row: 1 / span 2; }
+  .md-home-order-method strong { grid-column: 2; }
+  .md-home-order-method small { grid-column: 2; }
+  .md-home-order-method .md-home-order-arrow { grid-column: 3; grid-row: 1 / span 2; }
+}
