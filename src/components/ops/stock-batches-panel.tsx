@@ -157,9 +157,13 @@ export function OpsStockBatchesPanel({
           <input className={field} value={note} maxLength={300}
             onChange={e=>setNote(e.target.value)}/></label>
       </div>
-      {selectedBatch.expiry_state==="expired"&&reason==="production"&&
+      {selectedBatch.expiry_kind==="use_by"&&selectedBatch.expiry_state==="expired"&&reason==="production"&&
         <p role="alert" className="mt-3 flex items-start gap-2 text-sm font-semibold text-rose-800">
           <AlertTriangle className="size-4 shrink-0"/> Expired use-by batches cannot be issued for production.
+        </p>}
+      {selectedBatch.expiry_kind==="best_before"&&selectedBatch.expiry_state==="expired"&&reason==="production"&&
+        <p role="alert" className="mt-3 flex items-start gap-2 text-sm font-semibold text-amber-800">
+          <AlertTriangle className="size-4 shrink-0"/> Best-before date passed. Review suitability and food safety before recording production use.
         </p>}
       <button type="button" className={"mt-4 "+primary}
         disabled={busy||!qty.trim()||!reference.trim()||
