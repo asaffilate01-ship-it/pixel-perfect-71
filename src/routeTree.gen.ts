@@ -66,6 +66,7 @@ import { Route as ApiWhatsappWorkerRouteImport } from './routes/api.whatsapp.wor
 import { Route as ApiDeliveryRecoveryWorkerRouteImport } from './routes/api.delivery.recovery.worker'
 import { Route as ApiDeliveryWebhooksProviderRouteImport } from './routes/api.delivery.webhooks.$provider'
 import { Route as ApiMarketplaceConnectorIdCancelledRouteImport } from './routes/api.marketplace.$connectorId.cancelled'
+import { Route as ApiMarketplaceConnectorIdDriverStatusRouteImport } from './routes/api.marketplace.$connectorId.driver-status'
 import { Route as ApiMarketplaceConnectorIdOrdersRouteImport } from './routes/api.marketplace.$connectorId.orders'
 import { Route as ApiMarketplaceWebhooksPlatformRouteImport } from './routes/api.marketplace.webhooks.$platform'
 import { Route as ApiOpsDeliveryBookRouteImport } from './routes/api.ops.delivery.book'
@@ -363,6 +364,12 @@ const ApiMarketplaceConnectorIdCancelledRoute =
     path: '/api/marketplace/$connectorId/cancelled',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiMarketplaceConnectorIdDriverStatusRoute =
+  ApiMarketplaceConnectorIdDriverStatusRouteImport.update({
+    id: '/api/marketplace/$connectorId/driver-status',
+    path: '/api/marketplace/$connectorId/driver-status',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiMarketplaceConnectorIdOrdersRoute =
   ApiMarketplaceConnectorIdOrdersRouteImport.update({
     id: '/api/marketplace/$connectorId/orders',
@@ -465,6 +472,7 @@ export interface FileRoutesByFullPath {
   '/api/delivery/recovery/worker': typeof ApiDeliveryRecoveryWorkerRoute
   '/api/delivery/webhooks/$provider': typeof ApiDeliveryWebhooksProviderRoute
   '/api/marketplace/$connectorId/cancelled': typeof ApiMarketplaceConnectorIdCancelledRoute
+  '/api/marketplace/$connectorId/driver-status': typeof ApiMarketplaceConnectorIdDriverStatusRoute
   '/api/marketplace/$connectorId/orders': typeof ApiMarketplaceConnectorIdOrdersRoute
   '/api/marketplace/webhooks/$platform': typeof ApiMarketplaceWebhooksPlatformRoute
   '/api/ops/delivery/book': typeof ApiOpsDeliveryBookRoute
@@ -532,6 +540,7 @@ export interface FileRoutesByTo {
   '/api/delivery/recovery/worker': typeof ApiDeliveryRecoveryWorkerRoute
   '/api/delivery/webhooks/$provider': typeof ApiDeliveryWebhooksProviderRoute
   '/api/marketplace/$connectorId/cancelled': typeof ApiMarketplaceConnectorIdCancelledRoute
+  '/api/marketplace/$connectorId/driver-status': typeof ApiMarketplaceConnectorIdDriverStatusRoute
   '/api/marketplace/$connectorId/orders': typeof ApiMarketplaceConnectorIdOrdersRoute
   '/api/marketplace/webhooks/$platform': typeof ApiMarketplaceWebhooksPlatformRoute
   '/api/ops/delivery/book': typeof ApiOpsDeliveryBookRoute
@@ -600,6 +609,7 @@ export interface FileRoutesById {
   '/api/delivery/recovery/worker': typeof ApiDeliveryRecoveryWorkerRoute
   '/api/delivery/webhooks/$provider': typeof ApiDeliveryWebhooksProviderRoute
   '/api/marketplace/$connectorId/cancelled': typeof ApiMarketplaceConnectorIdCancelledRoute
+  '/api/marketplace/$connectorId/driver-status': typeof ApiMarketplaceConnectorIdDriverStatusRoute
   '/api/marketplace/$connectorId/orders': typeof ApiMarketplaceConnectorIdOrdersRoute
   '/api/marketplace/webhooks/$platform': typeof ApiMarketplaceWebhooksPlatformRoute
   '/api/ops/delivery/book': typeof ApiOpsDeliveryBookRoute
@@ -669,6 +679,7 @@ export interface FileRouteTypes {
     | '/api/delivery/recovery/worker'
     | '/api/delivery/webhooks/$provider'
     | '/api/marketplace/$connectorId/cancelled'
+    | '/api/marketplace/$connectorId/driver-status'
     | '/api/marketplace/$connectorId/orders'
     | '/api/marketplace/webhooks/$platform'
     | '/api/ops/delivery/book'
@@ -736,6 +747,7 @@ export interface FileRouteTypes {
     | '/api/delivery/recovery/worker'
     | '/api/delivery/webhooks/$provider'
     | '/api/marketplace/$connectorId/cancelled'
+    | '/api/marketplace/$connectorId/driver-status'
     | '/api/marketplace/$connectorId/orders'
     | '/api/marketplace/webhooks/$platform'
     | '/api/ops/delivery/book'
@@ -803,6 +815,7 @@ export interface FileRouteTypes {
     | '/api/delivery/recovery/worker'
     | '/api/delivery/webhooks/$provider'
     | '/api/marketplace/$connectorId/cancelled'
+    | '/api/marketplace/$connectorId/driver-status'
     | '/api/marketplace/$connectorId/orders'
     | '/api/marketplace/webhooks/$platform'
     | '/api/ops/delivery/book'
@@ -869,6 +882,7 @@ export interface RootRouteChildren {
   ApiDeliveryRecoveryWorkerRoute: typeof ApiDeliveryRecoveryWorkerRoute
   ApiDeliveryWebhooksProviderRoute: typeof ApiDeliveryWebhooksProviderRoute
   ApiMarketplaceConnectorIdCancelledRoute: typeof ApiMarketplaceConnectorIdCancelledRoute
+  ApiMarketplaceConnectorIdDriverStatusRoute: typeof ApiMarketplaceConnectorIdDriverStatusRoute
   ApiMarketplaceConnectorIdOrdersRoute: typeof ApiMarketplaceConnectorIdOrdersRoute
   ApiMarketplaceWebhooksPlatformRoute: typeof ApiMarketplaceWebhooksPlatformRoute
   ApiOpsDeliveryBookRoute: typeof ApiOpsDeliveryBookRoute
@@ -1280,6 +1294,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMarketplaceConnectorIdCancelledRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/marketplace/$connectorId/driver-status': {
+      id: '/api/marketplace/$connectorId/driver-status'
+      path: '/api/marketplace/$connectorId/driver-status'
+      fullPath: '/api/marketplace/$connectorId/driver-status'
+      preLoaderRoute: typeof ApiMarketplaceConnectorIdDriverStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/marketplace/$connectorId/orders': {
       id: '/api/marketplace/$connectorId/orders'
       path: '/api/marketplace/$connectorId/orders'
@@ -1417,6 +1438,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDeliveryWebhooksProviderRoute: ApiDeliveryWebhooksProviderRoute,
   ApiMarketplaceConnectorIdCancelledRoute:
     ApiMarketplaceConnectorIdCancelledRoute,
+  ApiMarketplaceConnectorIdDriverStatusRoute:
+    ApiMarketplaceConnectorIdDriverStatusRoute,
   ApiMarketplaceConnectorIdOrdersRoute: ApiMarketplaceConnectorIdOrdersRoute,
   ApiMarketplaceWebhooksPlatformRoute: ApiMarketplaceWebhooksPlatformRoute,
   ApiOpsDeliveryBookRoute: ApiOpsDeliveryBookRoute,

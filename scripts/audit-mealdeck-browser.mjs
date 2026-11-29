@@ -227,6 +227,9 @@ async function auditPage(page, route, profile, engine) {
       }));
     });
     entry.accessibility = a11y;
+    if (route.name === "home") {
+      assert.deepEqual(a11y, [], "Homepage must retain its verified zero-violation accessibility baseline");
+    }
     entry.metrics = await page.evaluate(() => {
       const n = performance.getEntriesByType("navigation")[0];
       return n ? { domContentLoadedMs: Math.round(n.domContentLoadedEventEnd), loadMs: Math.round(n.loadEventEnd), responseMs: Math.round(n.responseEnd - n.requestStart) } : null;

@@ -28,6 +28,50 @@ Return `200 {"OrderId":"<durable local id>"}` only after complete persisted inje
 
 Source: [Official JET Connect OpenAPI](https://uk.api.just-eat.io/docs/jetconnect/openapi.yaml), [POS integration flow](https://developers.just-eat.com/docs/pos-integration-flow).
 
+### Just Eat marketplace driver notifications
+
+The separate `POST /api/marketplace/<connectorId>/driver-status` receiver follows
+JET Connect's **Driver Status Notification** contract. Its payload contains only
+`orderID`, `driverStatus.code` and the UTC RFC3339 `happenedAt`. Supported codes
+are `driverArrivingAtRestaurant`, `driverAtRestaurant`, `onItsWay` and `delivered`.
+These are marketplace courier observations, not JET Go booking events or
+restaurant acceptance/progress instructions.
+
+The official callback example's `orderID` is the Receive Order example's `id`,
+whereas that order's `third_party_order_reference` is a different customer-facing
+number. The schema's prose does not independently specify an identifier mapping.
+Consequently each connector requires separate documented commissioning of
+`dispatch_id_exact` correlation. Runtime and database switches start disabled.
+The receiver never searches by the customer reference, changes an order identity,
+or translates a generic Just Eat API / JET Go identifier into a dispatch ID.
+
+This callback references the configured `Authorization` key. It does not reference
+the order HMAC header, so the receiver authenticates the exact configured key before
+reading JSON without imposing an undocumented callback signature. It also requires
+the existing approved native Just Eat intake mapping and the separate
+`MEALDECK_JUST_EAT_DRIVER_STATUS_ENABLED=true` /
+`MEALDECK_JUST_EAT_DRIVER_STATUS_APPROVAL=signed-off` settings. Browser sessions
+are refused. The accepted body is capped at 16 KiB, with a five-second read limit;
+unknown/customer fields, unsupported codes and events outside the 30-day past /
+five-minute future window are rejected.
+
+Persist only the configured store, original provider order ID, status, original
+timestamp precision and body SHA256. No event ID is supplied by this contract:
+the database deduplicates the semantic order/time/status tuple, and retains the
+raw-byte digest only as audit evidence. Different JSON whitespace therefore does
+not turn an equivalent notification into conflicting delivery evidence. A valid
+callback can be retained before its original order arrives, but only the separately
+commissioned exact native platform-delivery match can expose its observation.
+
+Return HTTP 200 with the same documented payload only after a strict, fresh
+database receipt. The public echo does not disclose local IDs, matching outcomes
+or duplicate status. Storage failures return a fixed HTTP 500; JET documents up
+to five retries for this callback. Keep source cancellation and kitchen holds
+authoritative. These records grant no payment, acceptance, preparation, packing,
+handover, replacement-dispatch or customer-completion authority.
+
+Contract source: [JET Connect OpenAPI, Driver Status Notification](https://uk.api.just-eat.io/docs/jetconnect/openapi.yaml).
+
 ## Shared persistence boundary
 
 Uber has one primary callback URL per application and Deliveroo configures Order Events at integrator level. The shared platform webhook route therefore supports multiple brand stores. It reads a bounded store hint solely to select an existing server configuration, then verifies the unchanged raw bytes and exact store binding before any database call. An unknown/ambiguous store is rejected. JET order intake can use the same selection by `posLocationId`; cancellation remains on its exact provisioned connector endpoint because that callback lacks a store field. Sources: [Uber webhook setup](https://developer.uber.com/docs/eats/guides/webhooks), [Deliveroo webhook configuration](https://api-docs.deliveroo.com/reference/put-order-events-webhook-config).

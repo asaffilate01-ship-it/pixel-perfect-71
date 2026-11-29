@@ -484,7 +484,7 @@
 .md-feature-panel-red { background: var(--md-red); color: white; }
 .md-feature-panel-cream { background: var(--md-paper); color: var(--md-black); }
 .md-feature-panel > p:not(.md-kicker) { margin: 24px 0 0; font-size: 18px; line-height: 1.6; max-width: 650px; color: var(--md-muted); }
-.md-feature-panel-red > p:not(.md-kicker) { color: rgba(255,255,255,.78); }
+.md-feature-panel-red > p:not(.md-kicker) { color: white; }
 .md-feature-icon {
   width: 64px; height: 64px; display: grid; place-items: center; margin-bottom: 28px;
   border-radius: 18px; color: var(--md-black);
@@ -516,7 +516,7 @@ article:hover .md-feature-icon { transform: translateY(-4px) rotate(-3deg); box-
 .md-fulfilment-grid p { margin: 0; color: rgba(255,255,255,.62); }
 .md-collection-band { margin-top: 26px !important; padding: 30px 34px; display: flex; align-items: center; justify-content: space-between; gap: 24px; background: var(--md-red); }
 .md-collection-band h3 { margin: 3px 0 3px; font-family: var(--md-display); font-size: clamp(25px,2.8vw,40px); }
-.md-collection-band p:last-child { margin: 0; color: rgba(255,255,255,.78); }
+.md-collection-band p:last-child { margin: 0; color: white; }
 .md-channels { margin-top: 34px; padding: 34px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.03); }
 .md-channels > .md-kicker { margin: 0; }
 .md-channels h3 { margin: 8px 0 26px; font-family: var(--md-display); font-size: clamp(25px,2.8vw,40px); }
