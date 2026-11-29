@@ -18,7 +18,7 @@ try {
   const after = await definitions();
   assert.deepEqual(after.filter(row => before.some(old => old.oid === row.oid)), before,
     "direct order/payment/KDS/receipt functions and ACLs are unchanged");
-  const directCounts = await db.query("select (select count(*) from public.orders) orders,(select count(*) from public.kds_tickets) tickets");
+  const directCounts = (await db.query("select (select count(*)::integer from public.orders) orders,(select count(*)::integer from public.kds_tickets) tickets")).rows;
   const caps = { accept: false, preparing: false, ready: false, handover: false };
   const evidence = { profileId: "official-fixture", profileVersion: "1" };
   const createConnector = async (platform, mode = "bridge") => scalar(
@@ -61,7 +61,7 @@ try {
   const replay = await bridge(deliveroo,"observe",observation());
   assert.equal(replay.orderId,first.orderId);
   assert.equal(replay.replayed,true);
-  assert.equal(await scalar("select count(*) from mealdeck_private.marketplace_order_items where order_id=$1",[first.orderId]),1);
+  assert.equal(await scalar("select count(*)::integer from mealdeck_private.marketplace_order_items where order_id=$1",[first.orderId]),1);
   let card = (await board()).orders.find(order=>order.order_id===first.orderId);
   assert.equal(card.marketplace.platform,"deliveroo");
   assert.equal(card.marketplace.display_reference,"00Ab-19");
@@ -180,7 +180,7 @@ try {
   assert.equal(JSON.stringify(visible).includes("a".repeat(64)),false);
   assert.equal(JSON.stringify(visible).includes("token_hash"),false);
   assert.equal(visible.has_more,false);
-  assert.deepEqual(await db.query("select (select count(*) from public.orders) orders,(select count(*) from public.kds_tickets) tickets"),directCounts);
+  assert.deepEqual((await db.query("select (select count(*)::integer from public.orders) orders,(select count(*)::integer from public.kds_tickets) tickets")).rows,directCounts);
   await db.query("insert into mealdeck_private.marketplace_orders(connector_id,tenant_id,location_id,external_order_id,display_reference,snapshot,fulfilment,currency,total_pence,placed_at,platform_state,observed_at) select $1,$2,$3,'bounded-'||n,'bounded-'||n,$4::jsonb,'collection','GBP',1599,now(),'new',now() from generate_series(1,201) n",[deliveroo,f.tenantId,f.locationId,JSON.stringify(observation())]);
   assert.equal((await board()).orders.length,200);
   assert.equal((await board()).has_more,true);
