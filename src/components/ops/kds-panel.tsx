@@ -542,9 +542,7 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
                 ))}
                 {station !== KDS_STATION_ALL &&
                   station !== KDS_STATION_NEEDS_ROUTING &&
-                  !selectedStation && (
-                    <option value={station}>Station no longer listed</option>
-                  )}
+                  !selectedStation && <option value={station}>Station no longer listed</option>}
               </select>
             </label>
             {station !== KDS_STATION_ALL && (
