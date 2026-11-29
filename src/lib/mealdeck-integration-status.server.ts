@@ -28,6 +28,7 @@ import {
   integrationStatusSchema,
   type MealDeckIntegrationCheck,
 } from "./mealdeck-integration-status";
+import { readMarketplaceReadiness } from "./mealdeck-marketplace-readiness.server";
 
 const inputSchema = z.strictObject({
   action: z.literal("status"),
@@ -367,6 +368,17 @@ export async function handleIntegrationStatusRequest(
         ? "The current website admission checks allow new collection and kerbside orders. Each basket is repriced and checked again before payment."
         : "New website orders are unavailable now. Check the kitchen state, pickup estimate, opening hours, published menu and payment setup. Existing payments can still reconcile.",
     );
+    const marketplaces = await readMarketplaceReadiness(env, config, async () => {
+      // The actual staff token and existing orders.read SQL guard remain authoritative.
+      // A finance administrator without order-read access receives an explicit gap.
+      const { data, error } = await client
+        .rpc("mealdeck_ops_marketplace_board", {
+          p_tenant: config.tenantId,
+          p_location: config.locationId,
+        })
+        .abortSignal(AbortSignal.timeout(5_000));
+      return { data, error };
+    });
     return Response.json(
       integrationStatusSchema.parse({
         checkedAt: new Date().toISOString(),
@@ -374,6 +386,7 @@ export async function handleIntegrationStatusRequest(
         locationId: config.locationId,
         mode: stripe ? (stripe.livemode ? "live" : "test") : "unconfigured",
         acceptingOnlineOrders: online.available && providerAccountChecked,
+        marketplaces,
         checks,
       }),
       { headers: PAYMENT_NO_STORE },

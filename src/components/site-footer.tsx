@@ -8,6 +8,13 @@ import { MEALDECK_LUTON_WEEKLY_HOURS } from "@/lib/mealdeck-launch-schedule";
 import deliverooLogo from "@/assets/deliveroo-app.png.asset.json";
 import uberEatsLogo from "@/assets/ubereats-app.png.asset.json";
 import justEatLogo from "@/assets/justeat-app.png.asset.json";
+import { MEALDECK_LUTON_MARKETPLACE_LISTINGS } from "@/lib/mealdeck-marketplace-listings";
+
+const marketplaceLogos = {
+  deliveroo: deliverooLogo.url,
+  uber_eats: uberEatsLogo.url,
+  just_eat: justEatLogo.url,
+};
 
 export function SiteFooter() {
   return (
@@ -96,24 +103,24 @@ export function SiteFooter() {
             </a>
           </div>
           <span className="md-footer-apps-divider" aria-hidden="true" />
-          <div className="md-footer-apps-logos">
-            <div className="md-app-logo" aria-label="Deliveroo platform website — coming soon">
-              <img src={deliverooLogo.url} alt="Deliveroo" />
-            </div>
-            {/* Direct HTTPS lets iOS/Android hand supported restaurant links to
-                Uber Eats, while the official store page remains the fallback.
-                Avoid new-tab/window.open and unverified ubereats:// schemes. */}
-            <a
-              className="md-app-logo"
-              href="https://www.ubereats.com/gb/store/meal-deck-luton/IWmoPuRPWUW1kbGPDpKswg?diningMode=DELIVERY"
-              rel="noopener noreferrer"
-              aria-label="Order MealDeck Luton on Uber Eats"
-            >
-              <img src={uberEatsLogo.url} alt="Uber Eats" />
-            </a>
-            <div className="md-app-logo" aria-label="Just Eat platform website — coming soon">
-              <img src={justEatLogo.url} alt="Just Eat" />
-            </div>
+          <div className="md-footer-apps-logos" role="group" aria-label="MealDeck Luton is also available on Uber Eats, Deliveroo and Just Eat">
+            {MEALDECK_LUTON_MARKETPLACE_LISTINGS.map(({ id, name, orderUrl }) =>
+              orderUrl ? (
+                <a
+                  key={id}
+                  className="md-app-logo"
+                  href={orderUrl}
+                  rel="noopener noreferrer"
+                  aria-label={`Order MealDeck Luton on ${name}`}
+                >
+                  <img src={marketplaceLogos[id]} alt={name} />
+                </a>
+              ) : (
+                <span key={id} className="md-app-logo">
+                  <img src={marketplaceLogos[id]} alt={`MealDeck Luton is available on ${name}`} />
+                </span>
+              ),
+            )}
           </div>
         </div>
       </div>

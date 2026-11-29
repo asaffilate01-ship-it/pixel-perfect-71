@@ -161,6 +161,7 @@ jobs:
           src/lib/mealdeck-customer-order-timing.ts
           src/lib/mealdeck-own-driver-delivery.ts tests/mealdeck-own-driver-delivery.test.ts
           src/components/own-driver-offer-banner.tsx src/components/site-header.tsx src/components/location-page.tsx src/routes/index.tsx
+          src/components/marketing/marketplace-presence.tsx
           src/lib/mealdeck-guest.ts src/lib/mealdeck-guest-session.server.ts src/lib/mealdeck-launch-schedule.ts
           src/lib/mealdeck-checkout-browser.ts src/lib/mealdeck-group-launch.ts
           src/lib/mealdeck-kitchen-availability.ts
@@ -249,8 +250,8 @@ jobs:
         run: >-
           bun test tests/mealdeck-ops.test.ts tests/mealdeck-menu-manager.test.ts
           tests/mealdeck-menu-choice-editor.test.ts tests/mealdeck-menu-structure.test.ts
-      - name: Private payment and email connection diagnostics
-        run: bun test tests/mealdeck-integration-status.test.ts tests/mealdeck-checkout-domain.test.ts
+      - name: Private payment, email and marketplace connection diagnostics
+        run: bun test tests/mealdeck-integration-status.test.ts tests/mealdeck-checkout-domain.test.ts tests/mealdeck-marketplace-readiness.test.ts
       - name: Staff cash order authority and interrupted-attempt recovery
         run: bun test tests/mealdeck-cash-orders.test.ts tests/mealdeck-cash-recovery.test.ts
       - name: Staff cash ordering and canonical meal projection implementation checks

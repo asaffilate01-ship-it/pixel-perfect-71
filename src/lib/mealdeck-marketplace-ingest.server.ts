@@ -43,15 +43,11 @@ const receiptSchema = z.strictObject({
   receivedAt: z.iso.datetime({ offset: true }),
 });
 
-export function marketplaceProviderConfigForConnector(
-  env: MealDeckRuntimeEnv,
-  connectorId: string,
-  eventKind: "order" | "cancelled",
-): MarketplaceProviderConfig {
+/** Server-only configured registrations; never return these identities to diagnostics. */
+export function readMarketplaceProviderConnections(env: MealDeckRuntimeEnv) {
   if (
     env["MEALDECK_MARKETPLACE_PROVIDERS_ENABLED"] !== "true" ||
-    env["MEALDECK_MARKETPLACE_PROVIDERS_APPROVAL"] !== "signed-off" ||
-    !z.uuid().safeParse(connectorId).success
+    env["MEALDECK_MARKETPLACE_PROVIDERS_APPROVAL"] !== "signed-off"
   )
     throw new MarketplaceProviderError("marketplace_unconfigured", 503);
   let value: unknown;
@@ -62,7 +58,19 @@ export function marketplaceProviderConfigForConnector(
   }
   const rows = connectionsSchema.safeParse(value);
   if (!rows.success) throw new MarketplaceProviderError("marketplace_unconfigured", 503);
-  const connection = rows.data.find((row) => row.connectorId === connectorId);
+  return rows.data;
+}
+
+export function marketplaceProviderConfigForConnector(
+  env: MealDeckRuntimeEnv,
+  connectorId: string,
+  eventKind: "order" | "cancelled",
+): MarketplaceProviderConfig {
+  if (!z.uuid().safeParse(connectorId).success)
+    throw new MarketplaceProviderError("marketplace_unconfigured", 503);
+  const connection = readMarketplaceProviderConnections(env).find(
+    (row) => row.connectorId === connectorId,
+  );
   if (!connection) throw new MarketplaceProviderError("marketplace_not_found", 404);
   if (eventKind === "cancelled" && connection.platform !== "just_eat")
     throw new MarketplaceProviderError("marketplace_not_found", 404);
