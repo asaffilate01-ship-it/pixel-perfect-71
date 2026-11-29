@@ -10,6 +10,7 @@ import {
   type DriverDispatchOrder,
 } from "../../../src/lib/mealdeck-driver-dispatch";
 import "../../../src/styles.css";
+import "../../../src/styles.mealdeck-rebuild.css";
 import "../../../src/components/ops/ops-theme.css";
 
 const id = (value: number) => "11000000-0000-4000-8000-" + value.toString().padStart(12, "0");

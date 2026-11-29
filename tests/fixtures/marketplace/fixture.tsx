@@ -13,6 +13,7 @@ import type {
   MarketplaceHistorySummary,
 } from "../../../src/lib/mealdeck-marketplace-history";
 import "../../../src/styles.css";
+import "../../../src/styles.mealdeck-rebuild.css";
 import "../../../src/components/ops/ops-theme.css";
 
 const uid = (n: number) => "10000000-0000-4000-8000-" + String(n).padStart(12, "0");
