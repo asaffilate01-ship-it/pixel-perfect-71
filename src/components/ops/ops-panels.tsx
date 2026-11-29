@@ -1,10 +1,9 @@
 import {useEffect,useState,type ReactNode} from "react";
 import {
-  AlertCircle,BookOpen,ClipboardList,
-  Plus,ShieldCheck,Trash2,
+  AlertCircle,ClipboardList,ShieldCheck,
 } from "lucide-react";
 import {opsRpc} from "@/lib/mealdeck-ops-browser";
-import {reviewOrderExceptions,reviewStockLevels,type StockReviewState} from "@/lib/mealdeck-ops-alerts";
+import {reviewOrderExceptions} from "@/lib/mealdeck-ops-alerts";
 import {orderDisplayNumber} from "@/lib/mealdeck-order-number";
 import {
   opsCheckoutDisplayStatus,
@@ -14,7 +13,7 @@ import {OPS_PERMISSIONS,type OpsPermission} from "@/lib/mealdeck-ops-access";
 import {penceToPounds,poundsToPence,packCostPerBaseUnit,estimatedRecipeMargin,cleanDailySeries,recordedAverageOrderPence} from "@/lib/mealdeck-ops-math";
 import type {
   OpsMenuItem,OpsIngredient,OpsOrder,OpsOrderLine,
-  OpsRecipe,OpsStock,OpsCost,OpsRecipeCost,
+  OpsCost,OpsRecipeCost,
   OpsAnalytics,OpsStaff,OpsLocation,OpsBrandSales,OpsAudit,
 } from "@/lib/mealdeck-ops-types";
 
@@ -202,224 +201,8 @@ export function OpsOrdersPanel({
   </section>;
 }
 
-export function OpsRecipePanel(props:Common&{
-  recipes:OpsRecipe[];ingredients:OpsIngredient[];menu:OpsMenuItem[];
-}){
-  const{recipes,ingredients,menu,tenantId,canGlobal,reload,notice}=props;
-  const{busy,error,commit}=useCommit({reload,notice});
-  const[item,setItem]=useState("");
-  const[yieldUnits,setYieldUnits]=useState("1");
-  const[prep,setPrep]=useState("10");
-  const[instructions,setInstructions]=useState("");
-  const[lines,setLines]=useState<Array<{ingredientId:string;quantity:string;wastePercent:string}>>([]);
-  const recipe=recipes.find(x=>x.menu_item_id===item);
-  useEffect(()=>{
-    if(!item)return;
-    const selected=recipes.find(x=>x.menu_item_id===item);
-    setYieldUnits(String(selected?.yield_units??1));
-    setPrep(String(selected?.prep_minutes??10));
-    setInstructions(selected?.instructions??"");
-    setLines((selected?.ingredients??[]).map(x=>({
-      ingredientId:x.ingredientId,quantity:String(x.quantity),
-      wastePercent:String(x.wastePercent),
-    })));
-  },[item,recipes]);
-  const canEdit=canGlobal("recipes.write");
-  return <div className="grid gap-5 xl:grid-cols-[1fr_1.25fr]">
-    <section className={card}>
-      <div className="flex items-center gap-3"><BookOpen className="size-6 md-ops-accent"/>
-        <div><h2 className="text-xl font-black">Recipe library</h2>
-          <p className="text-sm md-ops-muted">Production yields, ingredient amounts and recipe versions.</p>
-        </div></div>
-      <div className="mt-5 space-y-2">
-        {recipes.map(entry=><button key={entry.recipe_id} type="button" onClick={()=>setItem(entry.menu_item_id)}
-          aria-pressed={item===entry.menu_item_id}
-          className={"w-full rounded-xl border p-4 text-left "+(item===entry.menu_item_id?"md-ops-selection":"md-ops-border")}>
-          <p className="text-xs font-bold uppercase md-ops-accent">{entry.brand_name??"MealDeck"} · v{entry.version}</p>
-          <p className="mt-1 font-bold">{entry.item_name}</p>
-          <p className="text-sm md-ops-muted">{entry.ingredients.length} ingredients · {entry.prep_minutes} minutes</p>
-        </button>)}
-        {recipes.length===0&&<div className={empty}>No recipes entered. A staff member with global recipe permission can add the first one.</div>}
-      </div>
-    </section>
-    <section className={card}>
-      <h2 className="text-xl font-black">{recipe?"Edit recipe":"Create recipe"}</h2>
-      <p className="mt-1 text-sm md-ops-muted">Every save increments the recipe version; prior ingredient quantities are retained in an audit snapshot. Only approved users can edit recipes across locations.</p>
-      <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2"><Labelled label="Dish"><select className={field} value={item}
-          onChange={e=>setItem(e.target.value)}>
-          <option value="">Select a canonical dish…</option>
-          {menu.map(x=><option key={x.item_id} value={x.item_id}>{x.brand_name??"MealDeck"} · {x.item_name}</option>)}
-        </select></Labelled></div>
-        <Labelled label="Recipe yield (portions)"><input className={field} value={yieldUnits}
-          inputMode="decimal" onChange={e=>setYieldUnits(e.target.value)}/></Labelled>
-        <Labelled label="Prep time (minutes)"><input className={field} value={prep}
-          inputMode="numeric" onChange={e=>setPrep(e.target.value)}/></Labelled>
-        <div className="sm:col-span-2"><Labelled label="Method and kitchen instructions">
-          <textarea className={field} rows={6} value={instructions}
-            onChange={e=>setInstructions(e.target.value)} placeholder="Prep stages, safe handling, station notes…"/>
-        </Labelled></div>
-      </div>
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-black">Ingredients (base unit)</h3>
-        {canEdit&&<button type="button" className={secondary} onClick={()=>setLines(old=>[
-          ...old,{ingredientId:"",quantity:"",wastePercent:"0"},
-        ])}><Plus className="mr-1 inline size-4"/> Add ingredient</button>}
-      </div>
-      <div className="mt-3 space-y-3">{lines.map((line,index)=><div key={index}
-        className="grid gap-2 rounded-xl border md-ops-border p-3 sm:grid-cols-[1fr_110px_100px_44px]">
-        <select aria-label={"Ingredient "+(index+1)} value={line.ingredientId}
-          onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,ingredientId:e.target.value}:x))}
-          className={field}>
-          <option value="">Choose ingredient…</option>
-          {ingredients.filter(x=>x.active).map(x=><option value={x.ingredient_id} key={x.ingredient_id}>
-            {x.name} ({x.base_unit})
-          </option>)}
-        </select>
-        <input aria-label={"Quantity "+(index+1)} inputMode="decimal" className={field} value={line.quantity}
-          onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,quantity:e.target.value}:x))}/>
-        <input aria-label={"Waste percentage "+(index+1)} inputMode="decimal" className={field}
-          value={line.wastePercent}
-          onChange={e=>setLines(old=>old.map((x,i)=>i===index?{...x,wastePercent:e.target.value}:x))}/>
-        <button type="button" title="Remove ingredient" aria-label={"Remove ingredient "+(index+1)}
-          onClick={()=>setLines(old=>old.filter((_,i)=>i!==index))} className={secondary}>
-          <Trash2 className="size-4"/></button>
-      </div>)}</div>
-      <p className="mt-3 text-xs md-ops-muted">Base units are grams, millilitres or each. Quantities and waste percentages are included in estimated food cost. No allergen-free claim is inferred from a recipe.</p>
-      <div className="mt-4">
-        <button type="button" className={primary} disabled={!item||!canEdit||busy}
-          onClick={()=>void commit(async()=>{
-            const quantity=Number(yieldUnits),minutes=Number(prep);
-            if(!Number.isFinite(quantity)||quantity<=0||!Number.isInteger(minutes)||minutes<0)
-              throw new Error("Enter a positive yield and whole prep time.");
-            if(lines.some(x=>!x.ingredientId||!(Number(x.quantity)>0)||
-                !Number.isFinite(Number(x.wastePercent))||Number(x.wastePercent)<0||
-                Number(x.wastePercent)>100)){
-              throw new Error("Choose every ingredient and valid quantity/waste values.");
-            }
-            await opsRpc("mealdeck_ops_save_recipe",{
-              p_tenant:tenantId,p_item:item,p_yield:quantity,p_prep:minutes,
-              p_instructions:instructions,p_ingredients:lines.map(x=>({
-                ingredientId:x.ingredientId,quantity:Number(x.quantity),
-                wastePercent:Number(x.wastePercent),
-              })),
-            });
-          },"Recipe saved, with prior version retained.")}>Save recipe version</button>
-      </div>
-      <ErrorRow error={error}/>
-    </section>
-  </div>;
-}
-
-export function OpsIngredientPanel(props:Common&{
-  ingredients:OpsIngredient[];stock:OpsStock[];
-}){
-  const{ingredients,stock,tenantId,locationId,can,canGlobal,reload,notice}=props;
-  const{busy,error,commit}=useCommit({reload,notice});
-  const[name,setName]=useState("");
-  const[unit,setUnit]=useState<"g"|"ml"|"each">("g");
-  const[reorder,setReorder]=useState("0");
-  const[allergens,setAllergens]=useState("");
-  const[ingredientId,setIngredientId]=useState("");
-  const[delta,setDelta]=useState("");
-  const[reason,setReason]=useState("purchase");
-  const[note,setNote]=useState("");
-  const[stockQuery,setStockQuery]=useState("");
-  const[attentionOnly,setAttentionOnly]=useState(false);
-  const review=reviewStockLevels(stock,stockQuery,attentionOnly);
-  const stockLabels:Record<StockReviewState,string>={negative:"Negative balance",empty:"No recorded balance",reorder:"At / below reorder level",recorded:"Above reorder level",invalid:"Check data"};
-  return <div className="grid gap-5 xl:grid-cols-[1.2fr_1fr]">
-    <section className={card}>
-      <h2 className="text-xl font-black">Ingredient stock</h2>
-      <p className="mt-1 text-sm md-ops-muted">Append-only purchase, production and waste movements. No automatic stock deductions or accounting postings are claimed.</p>
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {(["negative","empty","reorder"] as const).map(state=><div className="rounded-xl border md-ops-border p-3" key={state}>
-          <p className="text-xs md-ops-muted">{stockLabels[state]}</p>
-          <p className="mt-1 text-xl font-black">{review.counts[state]}</p>
-        </div>)}
-      </div>
-      {review.counts.invalid>0&&<p role="alert" className="mt-3 text-sm font-semibold">Some stock records cannot be interpreted. Review the ledger before replenishing.</p>}
-      <div className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="min-w-0 flex-1 text-sm font-semibold">Search ingredients
-          <input className={field+" mt-1 w-full"} type="search" value={stockQuery} onChange={e=>setStockQuery(e.target.value)}/>
-        </label>
-        <button type="button" aria-pressed={attentionOnly} className={secondary} onClick={()=>setAttentionOnly(!attentionOnly)}>{attentionOnly?"Show all stock":"Show stock needing review"}</button>
-      </div>
-      <p className="mt-2 text-xs md-ops-muted" role="status">{review.visible.length} of {stock.length} recorded ingredients. A zero balance is not evidence of physical stock availability.</p>
-      <div className="mt-5 overflow-x-auto"><table className="min-w-full text-sm">
-        <thead className="text-left text-xs uppercase md-ops-muted"><tr>
-          {["Ingredient","On hand","Reorder","State"].map(x=><th key={x} className="px-3 py-3">{x}</th>)}
-        </tr></thead>
-        <tbody>{review.visible.map(({row,state})=><tr key={row.ingredient_id} className="border-t md-ops-divider">
-          <td className="px-3 py-3 font-bold">{row.name}</td>
-          <td className="px-3 py-3">{state==="invalid"?"—":row.quantity+" "+row.base_unit}</td>
-          <td className="px-3 py-3">{state==="invalid"?"—":row.reorder_threshold+" "+row.base_unit}</td>
-          <td className="px-3 py-3"><span className={state==="recorded"?"md-ops-muted":"font-bold md-ops-accent"}>{stockLabels[state]}</span></td>
-        </tr>)}</tbody>
-      </table></div>
-      {!stock.length&&<div className={empty}>No stock or ingredients have been recorded for this location.</div>}
-      {stock.length>0&&!review.visible.length&&<div className={empty}>No recorded ingredients match your filters.</div>}
-    </section>
-    <div className="space-y-5">
-      {canGlobal("recipes.write")&&<section className={card}>
-        <h2 className="text-lg font-black">Create ingredient</h2>
-        <div className="mt-4 space-y-3">
-          <Labelled label="Ingredient name"><input className={field} value={name}
-            onChange={e=>setName(e.target.value)}/></Labelled>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Labelled label="Base unit"><select className={field} value={unit}
-              onChange={e=>setUnit(e.target.value as typeof unit)}>
-              <option value="g">Grams (g)</option><option value="ml">Millilitres (ml)</option><option value="each">Each</option>
-            </select></Labelled>
-            <Labelled label="Reorder at quantity"><input className={field}
-              inputMode="decimal" value={reorder} onChange={e=>setReorder(e.target.value)}/></Labelled>
-          </div>
-          <Labelled label="Known allergens (comma-separated)"><input className={field}
-            value={allergens} onChange={e=>setAllergens(e.target.value)}
-            placeholder="e.g. milk, nuts"/></Labelled>
-          <button type="button" className={primary} disabled={busy}
-            onClick={()=>void commit(async()=>{
-              await opsRpc("mealdeck_ops_upsert_ingredient",{
-                p_tenant:tenantId,p_id:null,p_name:name,p_unit:unit,
-                p_allergens:allergens.split(",").map(x=>x.trim()).filter(Boolean),
-                p_reorder:Number(reorder),
-              });
-              setName("");setAllergens("");
-            },"Ingredient created.")}>Add ingredient</button>
-        </div>
-      </section>}
-      {can("inventory.write")&&<section className={card}>
-        <h2 className="text-lg font-black">Record stock movement</h2>
-        <div className="mt-4 space-y-3">
-          <Labelled label="Ingredient"><select className={field} value={ingredientId}
-            onChange={e=>setIngredientId(e.target.value)}>
-            <option value="">Select ingredient…</option>
-            {ingredients.map(x=><option key={x.ingredient_id} value={x.ingredient_id}>{x.name} ({x.base_unit})</option>)}
-          </select></Labelled>
-          <Labelled label="Quantity change (+ or -)"><input className={field}
-            inputMode="decimal" value={delta} onChange={e=>setDelta(e.target.value)}/></Labelled>
-          <Labelled label="Movement type"><select className={field} value={reason}
-            onChange={e=>setReason(e.target.value)}>
-            {["opening","purchase","production","waste","adjustment","transfer_in","transfer_out"].map(x=><option key={x} value={x}>{x.replaceAll("_"," ")}</option>)}
-          </select></Labelled>
-          <Labelled label="Reason / reference"><input className={field} value={note}
-            onChange={e=>setNote(e.target.value)} maxLength={300}/></Labelled>
-          <button type="button" className={primary} disabled={busy||!ingredientId}
-            onClick={()=>void commit(async()=>{
-              const qty=Number(delta);
-              if(!Number.isFinite(qty)||qty===0)throw new Error("Enter a non-zero quantity.");
-              await opsRpc("mealdeck_ops_record_stock",{
-                p_tenant:tenantId,p_location:locationId,p_ingredient:ingredientId,
-                p_delta:qty,p_reason:reason,p_note:note,
-              });
-              setDelta("");setNote("");
-            },"Append-only stock movement saved.")}>Record movement</button>
-        </div>
-      </section>}
-      <ErrorRow error={error}/>
-    </div>
-  </div>;
-}
+export { OpsRecipePanel } from "./recipe-manager";
+export { OpsIngredientPanel } from "./inventory-panel";
 
 export function OpsCostsPanel(props:Common&{
   ingredients:OpsIngredient[];costs:OpsCost[];

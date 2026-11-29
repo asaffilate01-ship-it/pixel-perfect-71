@@ -237,6 +237,21 @@ jobs:
           tests/fixtures/ops-details/vite.config.ts scripts/audit-mealdeck-ops-details.mjs
           --rule 'prettier/prettier: off'
 
+      - name: Ingredient provenance, stock recovery and guarded recipe versions
+        run: bun test tests/mealdeck-ingredient-provenance.test.ts tests/mealdeck-stock-movement.test.ts tests/mealdeck-recipe-edit.test.ts
+
+      - name: Inventory and recipe implementation checks
+        run: >-
+          bunx eslint src/lib/mealdeck-ingredient-provenance.ts src/lib/mealdeck-stock-movement.ts src/lib/mealdeck-stock-movement-recovery.ts src/lib/mealdeck-recipe-edit.ts
+          src/components/ops/ingredient-details-panel.tsx src/components/ops/stock-movement-panel.tsx src/components/ops/recipe-manager.tsx src/components/ops/inventory-panel.tsx
+          tests/mealdeck-ingredient-provenance.test.ts tests/mealdeck-stock-movement.test.ts tests/mealdeck-recipe-edit.test.ts
+          tests/postgres/ingredient-provenance-behavior.mjs
+          tests/postgres/stock-movement-recovery-behavior.mjs tests/postgres/stock-movement-recovery-concurrency.mjs
+          tests/postgres/recipe-edit-behavior.mjs tests/postgres/recipe-edit-concurrency.mjs
+          tests/postgres/ingredient-recipe-integration-behavior.mjs
+          tests/fixtures/ops-inventory/*.tsx tests/fixtures/ops-inventory/*.ts scripts/audit-mealdeck-ops-inventory.mjs
+          --rule 'prettier/prettier: off'
+
       - name: Smart courier filtering and authenticated quote comparison
         run: bun test tests/mealdeck-smart-delivery.test.ts tests/mealdeck-smart-delivery-server.test.ts tests/mealdeck-courier-quotes.test.ts tests/mealdeck-courier-orchestration.test.ts
 
@@ -466,6 +481,13 @@ jobs:
 
       - name: UK reporting periods and durable expense recovery in disposable database
         run: node tests/postgres/finance-reporting-behavior.mjs
+
+      - name: Ingredient, stock and recipe operations in disposable databases
+        run: |
+          node tests/postgres/ingredient-provenance-behavior.mjs
+          node tests/postgres/stock-movement-recovery-behavior.mjs
+          node tests/postgres/recipe-edit-behavior.mjs
+          node tests/postgres/ingredient-recipe-integration-behavior.mjs
 
       - name: External courier ownership, immutable intent and verified staff handover
         run: node tests/postgres/external-courier-bookings-behavior.mjs
@@ -961,6 +983,10 @@ jobs:
             product-food-information,
             finance-reporting,
             menu-master-edit,
+            ingredient-provenance,
+            stock-movement-recovery,
+            recipe-edit,
+            ingredient-recipe-integration,
             external-courier-bookings,
             courier-status-recovery,
             local-driver-delivery,

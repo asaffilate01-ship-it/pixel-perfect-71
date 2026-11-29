@@ -86,20 +86,18 @@ These are concrete remaining capabilities, rather than claims that the current
 screens already provide them. Work should preserve the same independent backend,
 current staff authority, immutable evidence and explicit recovery patterns.
 
-### 1. Ingredient provenance and stock recovery
+### 1. Ingredient provenance and stock recovery — implemented in source
 
-The existing ingredient screen creates ingredients and records stock movements;
-the backend ingredient upsert and recipe history do not yet provide a complete
-immutable supplier-specification lifecycle. Ingredient changes now invalidate
-food review, but staff still need a dedicated edit/review history, supplier
-reference management, affected-recipe notices and a review queue. Stock movement
-requests also need their own immutable request identity, retained recovery and
-close-versus-save transaction before unknown responses can safely be retried.
+The follow-on [ingredient, stock and recipe phase](mealdeck-ingredient-stock-recipe-phase-20261129.md)
+adds checked ingredient edits, private supplier references, immutable source history,
+archive/reactivation impacts, source-bound stock recovery and protected recipe
+versions with captured ingredient metadata. It includes the cross-feature database,
+current-authority/concurrency and actual-workspace browser checks described there.
 
-Acceptance must cover overlapping ingredient edits, unit changes, archived
-ingredients, audit failure, invalidated downstream food reviews and exactly one
-stock movement after a lost response. Do not silently recalculate historical
-recipe, purchased-order or inventory evidence from current ingredient values.
+The additive operations require coordinated installation on the independent MealDeck
+database. Source implementation does not establish that live installation or that
+supplier records have been entered. The affected-recipe view exposes current review
+states; a dedicated cross-product review queue remains separate follow-on work.
 
 ### 2. Reviewed catalogue and configured-meal publication
 
