@@ -1,7 +1,11 @@
 # Marketplace layout fixture
 
 The dedicated `.github/workflows/marketplace-kitchen-qa.yml` workflow opens
-`/tests/fixtures/marketplace/__marketplace-qa.html` on its disposable Vite development server.
+`/tests/fixtures/marketplace/__marketplace-qa.html` on its disposable Vite development server,
+using `tests/fixtures/marketplace/vite.config.ts`. The application router does not serve test HTML;
+the separate fixture server has React and the production CSS pipeline but no application API routes.
+Its exact backend-descriptor import is replaced by `backend-disabled.ts`, which always throws.
+No server-function implementation or authenticated backend is available to this fixture.
 The fixture renders the actual marketplace ticket component with synthetic food and references
 at 320px, 390px, 768px and 1440px in Chromium and WebKit. Its preparation callbacks update only
 local synthetic state. It has no authentication, API calls, real provider events, customer

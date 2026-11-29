@@ -46,7 +46,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bun run dev --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/mealdeck-marketplace-browser-server.log" 2>&1 &
+          mkdir -p marketplace-kitchen-qa-results
+          bunx --no-install vite --config tests/fixtures/marketplace/vite.config.ts > marketplace-kitchen-qa-results/server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           ready=0
@@ -54,7 +55,10 @@ jobs:
             if curl -fsS --max-time 3 http://127.0.0.1:4173/tests/fixtures/marketplace/__marketplace-qa.html -o /dev/null; then ready=1; break; fi
             sleep 2
           done
-          test "$ready" = 1
+          if test "$ready" != 1; then
+            tail -80 marketplace-kitchen-qa-results/server.log
+            exit 1
+          fi
           node scripts/audit-mealdeck-marketplace-kitchen.mjs
       - name: Publish synthetic keyboard, layout and accessibility findings
         if: always()
