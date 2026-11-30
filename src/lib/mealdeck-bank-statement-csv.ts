@@ -150,12 +150,15 @@ export function parseUntrustedBankStatementCsv(input: string): StatementCsvResul
     const [transactionId, bookedOn, amount, currency, direction, payee, reference, reversedText] =
       cells.map((cell) => cell.trim());
 
-    if (cells.some((cell) => cell.length > MAX_FIELD_LENGTH)) {
-      result.rejected.push({ rowNumber, reason: "field_too_long" });
-      continue;
-    }
     if (!/^[A-Za-z0-9._:-]{1,160}$/.test(transactionId)) {
       result.rejected.push({ rowNumber, reason: "invalid_transaction_id" });
+      continue;
+    }
+    // Track identity before validating the rest of the row. A malformed
+    // duplicate must not leave another copy importable.
+    ids.set(transactionId, [...(ids.get(transactionId) ?? []), rowNumber]);
+    if (cells.some((cell) => cell.length > MAX_FIELD_LENGTH)) {
+      result.rejected.push({ rowNumber, reason: "field_too_long" });
       continue;
     }
     if (!validDate(bookedOn)) {
@@ -194,7 +197,6 @@ export function parseUntrustedBankStatementCsv(input: string): StatementCsvResul
       supplierId: null,
     };
     parsed.push(row);
-    ids.set(transactionId, [...(ids.get(transactionId) ?? []), rowNumber]);
   }
 
   const duplicates = new Set(
