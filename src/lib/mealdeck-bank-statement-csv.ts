@@ -52,6 +52,7 @@ function parseCsvLine(line: string): string[] | null {
   const cells: string[] = [];
   let value = "";
   let quoted = false;
+  let closedQuote = false;
 
   for (let index = 0; index < line.length; index += 1) {
     const char = line[index];
@@ -62,13 +63,17 @@ function parseCsvLine(line: string): string[] | null {
           index += 1;
         } else {
           quoted = false;
+          closedQuote = true;
         }
       } else {
         value += char;
       }
-    } else if (char === "," && !quoted) {
+    } else if (char === ",") {
       cells.push(value);
       value = "";
+      closedQuote = false;
+    } else if (closedQuote) {
+      return null;
     } else if (char === '"' && value.length === 0) {
       quoted = true;
     } else if (char === '"') {
