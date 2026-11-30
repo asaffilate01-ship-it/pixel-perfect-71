@@ -6,6 +6,7 @@
 
 import type { MealDeckMilkcakePromotion } from "./mealdeck-milkcake-promotion";
 import type { PublicFoodInformation } from "./mealdeck-food-information-types";
+import type { SimpleProductPublication } from "./mealdeck-simple-products";
 
 export type LaunchMenuBrandId = "tavo-chicken" | "moktl" | "loadd" | "skorch-burgers" | "souvano";
 
@@ -44,6 +45,8 @@ export type LaunchMenuPriceVariant = {
 
 export type LaunchMenuItem = {
   id: string;
+  /** Explicit server publication; simple products never inherit source meal choices. */
+  publication?: SimpleProductPublication;
   name: string;
   description?: string;
   pricePence: number | null;

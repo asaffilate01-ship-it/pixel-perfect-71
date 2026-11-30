@@ -9,6 +9,11 @@ import {
   cleanLaunchSourceSelections,
   type LaunchCrossSelection,
 } from "./launch-menu-upsells";
+import {
+  isSimpleProductBrand,
+  isSimpleProductSku,
+  parseSimpleProductPublication,
+} from "./mealdeck-simple-products";
 
 /** Local meal planning only. These IDs and choices never create a priced order. */
 export type LaunchMenuSelections = Record<string, string[]>;
@@ -187,14 +192,65 @@ export function addLaunchPick(
   selections: LaunchMenuSelections,
   quantity = 1,
   crossSelections: LaunchCrossSelection[] = [],
+  catalogue?: LaunchMenuBrand[],
 ): LaunchMenuPick[] {
-  const found = findLaunchMenuItem(brandId, itemId);
-  if (!found || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_LAUNCH_PICK_QUANTITY)
+  const found = findLaunchMenuItem(brandId, itemId, catalogue);
+  if (
+    !found ||
+    found.item.available === false ||
+    !Number.isInteger(quantity) ||
+    quantity < 1 ||
+    quantity > MAX_LAUNCH_PICK_QUANTITY
+  )
     return picks;
+  if (isSimpleProductSku(itemId)) {
+    const publication = parseSimpleProductPublication(found.item.publication);
+    if (
+      !publication ||
+      publication.brandId !== brandId ||
+      publication.brandId !== found.brand.id ||
+      publication.sectionId !== found.section.id ||
+      found.item.available !== true ||
+      !Number.isSafeInteger(found.item.pricePence) ||
+      (found.item.pricePence ?? -1) < 0 ||
+      found.item.optionGroupIds.length ||
+      found.item.priceVariants !== undefined ||
+      found.item.promotion !== undefined ||
+      found.item.replacementPricePence !== null ||
+      found.item.replacementLabel !== undefined ||
+      Object.keys(selections).length ||
+      crossSelections.length
+    )
+      return picks;
+    return appendLaunchPick(picks, brandId, itemId, {}, quantity, []);
+  }
+  // Passing a catalogue never grants arbitrary products or choice structures authority.
+  if (!findLaunchMenuItem(brandId, itemId) || found.item.publication !== undefined) return picks;
   const clean = cleanLaunchCrossConfiguration(found.brand, found.item, selections, crossSelections);
   if (missingLaunchChoices(found.brand, found.item, clean.selections, clean.crossSelections).length)
     return picks;
-  const key = pickKey(found.brand.id, itemId, clean.selections, clean.crossSelections);
+  return appendLaunchPick(
+    picks,
+    found.brand.id,
+    itemId,
+    clean.selections,
+    quantity,
+    clean.crossSelections,
+  );
+}
+
+/** Draft identity only. A restored simple SKU still needs a current menu and canonical quote. */
+function appendLaunchPick(
+  picks: LaunchMenuPick[],
+  brandId: string,
+  itemId: string,
+  selections: LaunchMenuSelections,
+  quantity: number,
+  crossSelections: LaunchCrossSelection[],
+): LaunchMenuPick[] {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_LAUNCH_PICK_QUANTITY)
+    return picks;
+  const key = pickKey(brandId, itemId, selections, crossSelections);
   const existing = picks.find((pick) => pick.key === key);
   if (
     (existing?.quantity ?? 0) + quantity > MAX_LAUNCH_PICK_QUANTITY ||
@@ -209,11 +265,11 @@ export function addLaunchPick(
         ...picks,
         {
           key,
-          brandId: found.brand.id,
+          brandId,
           itemId,
           quantity,
-          selections: clean.selections,
-          ...(clean.crossSelections.length ? { crossSelections: clean.crossSelections } : {}),
+          selections,
+          ...(crossSelections.length ? { crossSelections } : {}),
         },
       ];
 }
@@ -225,6 +281,7 @@ export function updateLaunchPick(
   selections: LaunchMenuSelections,
   quantity?: number,
   crossSelections?: LaunchCrossSelection[],
+  catalogue?: LaunchMenuBrand[],
 ): LaunchMenuPick[] {
   const existing = picks.find((pick) => pick.key === key);
   if (!existing) return picks;
@@ -235,6 +292,7 @@ export function updateLaunchPick(
     selections,
     quantity ?? existing.quantity,
     crossSelections ?? existing.crossSelections ?? [],
+    catalogue,
   )[0];
   if (
     !candidate ||
@@ -266,7 +324,7 @@ export function setLaunchPickQuantity(picks: LaunchMenuPick[], key: string, quan
     : picks.map((pick) => (pick.key === key ? { ...pick, quantity } : pick));
 }
 
-/** Restore only known dishes/options; stale or malformed browser data is discarded. */
+/** Restore reviewed dishes and choice-free reserved draft IDs, without restoring availability. */
 export function decodeLaunchPicks(raw: string | null): LaunchMenuPick[] {
   if (!raw || raw.length > 100_000) return [];
   try {
@@ -294,6 +352,19 @@ export function decodeLaunchPicks(raw: string | null): LaunchMenuPick[] {
         Array.isArray(pick["selections"])
       )
         continue;
+      if (isSimpleProductSku(pick["itemId"])) {
+        if (
+          !isSimpleProductBrand(pick["brandId"]) ||
+          Object.keys(pick["selections"]).length ||
+          !(
+            pick["crossSelections"] === undefined ||
+            (Array.isArray(pick["crossSelections"]) && pick["crossSelections"].length === 0)
+          )
+        )
+          continue;
+        picks = appendLaunchPick(picks, pick["brandId"], pick["itemId"], {}, pick["quantity"], []);
+        continue;
+      }
       const selections: LaunchMenuSelections = {};
       for (const [group, options] of Object.entries(pick["selections"])) {
         if (Array.isArray(options) && options.every((option) => typeof option === "string"))

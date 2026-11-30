@@ -6,6 +6,8 @@ import { cleanLaunchCrossConfiguration } from "./launch-menu-upsells";
 import { parseKerbsideVehicle } from "./mealdeck-opening-offer";
 import { normaliseOrderNotes, ORDER_NOTES_ERROR_MESSAGE } from "./mealdeck-order-notes";
 import { parseOwnDriverAddress } from "./mealdeck-own-driver-delivery";
+import { isApprovedSimpleProductSection, isSimpleProductSku } from "./mealdeck-simple-products";
+import type { LaunchMenuBrandId } from "./launch-menu-catalogue";
 
 const sourceId = z
   .string()
@@ -123,8 +125,20 @@ export type MealDeckPackingPlan = {
   bags: { number: number; name?: string; allocations: { lineId: string; quantity: number }[] }[];
 };
 
+/** Only a scoped server registry read may supply these records. No prices are accepted. */
+export type TrustedSimpleCheckoutProduct = {
+  sku: string;
+  brandId: LaunchMenuBrandId;
+  sectionId: string;
+  revision: number;
+};
+
 /** Strict source validation, then server-derived canonical IDs. No browser prices survive. */
-export function normaliseCheckoutSelection(input: unknown, tenantId: string) {
+export function normaliseCheckoutSelection(
+  input: unknown,
+  tenantId: string,
+  simpleProducts: readonly TrustedSimpleCheckoutProduct[] = [],
+) {
   const parsed = checkoutQuoteInput.safeParse(input);
   if (!parsed.success)
     throw new CheckoutProblem(
@@ -166,6 +180,19 @@ export function normaliseCheckoutSelection(input: unknown, tenantId: string) {
   const lines: CanonicalCheckoutLine[] = [];
   for (const [index, pick] of data.picks.entries()) {
     const lineId = "line-" + (index + 1);
+    if (isSimpleProductSku(pick.itemId)) {
+      const matches = simpleProducts.filter((product) => product.sku === pick.itemId);
+      const product = matches.length === 1 ? matches[0] : undefined;
+      if (!product || product.brandId !== pick.brandId ||
+          !isApprovedSimpleProductSection(product.brandId, product.sectionId) ||
+          !Number.isSafeInteger(product.revision) || product.revision < 1)
+        throw new CheckoutProblem("item_unavailable", "An item in your basket is no longer available. Review your menu choices.", 409);
+      if (Object.keys(pick.selections).length || pick.crossSelections?.length)
+        throw new CheckoutProblem("invalid_option", "This product has no meal choices or attached extras. Add other dishes separately.");
+      lines.push({ lineId, parentLineId: null, sku: product.sku, quantity: pick.quantity,
+        modifiers: [], attachment: null });
+      continue;
+    }
     const found = findLaunchMenuItem(pick.brandId, pick.itemId);
     if (!found || !isLaunchBrandPriceApproved(pick.brandId))
       throw new CheckoutProblem(

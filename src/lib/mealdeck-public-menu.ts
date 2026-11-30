@@ -4,7 +4,15 @@ import {
   type LaunchMenuItem,
 } from "./launch-menu-catalogue";
 import { getLaunchCrossOffers } from "./launch-menu-upsells";
-import { parsePublicFoodInformation, type PublicFoodInformation } from "./mealdeck-food-information";
+import {
+  isSimpleProductSku,
+  parseSimpleProductPublication,
+  type SimpleProductPublication,
+} from "./mealdeck-simple-products";
+import {
+  parsePublicFoodInformation,
+  type PublicFoodInformation,
+} from "./mealdeck-food-information";
 import {
   isPublicMilkcakePromotion,
   type MealDeckMilkcakePromotion,
@@ -17,6 +25,7 @@ export type MealDeckPublicMenuSnapshot = {
   checkedAt: string;
   items: Array<{
     sku: string;
+    publication?: SimpleProductPublication;
     categoryName?: string;
     name: string;
     description: string | null;
@@ -33,6 +42,19 @@ const isPence = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const isLabel = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0 && value.length <= 140;
+
+function simplePublication(item: MealDeckPublicMenuSnapshot["items"][number]) {
+  const publication = parseSimpleProductPublication(item.publication);
+  return isSimpleProductSku(item.sku) &&
+    publication &&
+    Object.keys(item.options).length === 0 &&
+    item.replacementPricePence === null &&
+    item.replacementLabel === undefined &&
+    item.promotion === undefined &&
+    parsePublicFoodInformation(item.foodInformation).status === "reviewed"
+    ? publication
+    : null;
+}
 
 /** Validate the public boundary; never treat an error page or partial row as prices. */
 export function parseMealDeckPublicMenu(value: unknown): MealDeckPublicMenuSnapshot | null {
@@ -77,19 +99,31 @@ export function parseMealDeckPublicMenu(value: unknown): MealDeckPublicMenuSnaps
       )
         return null;
     }
+    if (
+      (item.publication !== undefined || isSimpleProductSku(item.sku)) &&
+      !simplePublication(item)
+    )
+      return null;
   }
   return {
     ...data,
     items: data.items.map((item) => ({
       ...item,
-      ...(item.foodInformation === undefined ? {} : { foodInformation: parsePublicFoodInformation(item.foodInformation) }),
+      ...(item.publication === undefined ? {} : { publication: simplePublication(item)! }),
+      ...(item.foodInformation === undefined
+        ? {}
+        : { foodInformation: parsePublicFoodInformation(item.foodInformation) }),
     })),
   };
 }
 
-/** Keep reviewed choice structures and artwork; overlay only current canonical values. */
+/** Keep reviewed choices; append only explicitly published, choice-free simple products. */
 export function hydrateMealDeckPublicMenu(snapshot: MealDeckPublicMenuSnapshot): LaunchMenuBrand[] {
   const rows = new Map(snapshot.items.map((item) => [item.sku, item]));
+  const simpleRows = snapshot.items.flatMap((row) => {
+    const publication = simplePublication(row);
+    return publication && isPence(row.pricePence) ? [{ row, publication }] : [];
+  });
   const sourceItems = new Map(
     launchMenuBrands.flatMap((brand) =>
       brand.sections.flatMap((section) =>
@@ -170,51 +204,76 @@ export function hydrateMealDeckPublicMenu(snapshot: MealDeckPublicMenuSnapshot):
         title:
           section.items
             .map((item) => rows.get(item.id)?.categoryName)
-            .find((name) => name !== undefined) ?? section.title,
-        items: section.items.map((item) => {
-          const row = rows.get(item.id);
-          const {
-            description: sourceDescription,
-            promotion: sourcePromotion,
-            foodInformation: sourceFoodInformation,
-            ...itemTemplate
-          } = item;
-          const description = row ? row.description : sourceDescription;
-          const variants = item.priceVariants?.map((variant) => {
-            const option = row?.options[variant.optionId];
+            .find((name) => name !== undefined) ??
+          simpleRows.find(
+            ({ publication }) =>
+              publication.brandId === brand.id && publication.sectionId === section.id,
+          )?.row.categoryName ??
+          section.title,
+        items: [
+          ...section.items.map((item) => {
+            const row = rows.get(item.id);
+            const {
+              description: sourceDescription,
+              promotion: sourcePromotion,
+              foodInformation: sourceFoodInformation,
+              ...itemTemplate
+            } = item;
+            const description = row ? row.description : sourceDescription;
+            const variants = item.priceVariants?.map((variant) => {
+              const option = row?.options[variant.optionId];
+              return {
+                ...variant,
+                label: option?.label ?? variant.label,
+                available: option?.available === true,
+                pricePence: row && option ? row.pricePence + option.pricePence : variant.pricePence,
+              };
+            });
+            const availableVariants = variants?.filter((variant) => variant.available);
             return {
-              ...variant,
-              label: option?.label ?? variant.label,
-              available: option?.available === true,
-              pricePence: row && option ? row.pricePence + option.pricePence : variant.pricePence,
+              ...itemTemplate,
+              available: itemIsAvailable(brand, item),
+              name: row?.name ?? item.name,
+              foodInformation: parsePublicFoodInformation(row?.foodInformation),
+              ...(typeof description === "string" ? { description } : {}),
+              pricePence: row
+                ? availableVariants?.length
+                  ? Math.min(...availableVariants.map((variant) => variant.pricePence))
+                  : row.pricePence
+                : null,
+              ...(row &&
+              isPublicMilkcakePromotion(row.promotion, row.sku, row.pricePence, snapshot.checkedAt)
+                ? { promotion: row.promotion }
+                : {}),
+              replacementPricePence: row?.replacementPricePence ?? null,
+              ...(row?.replacementLabel === undefined
+                ? {}
+                : { replacementLabel: row.replacementLabel }),
+              availableOptionIds: Object.entries(row?.options ?? {})
+                .filter(([, option]) => option.available)
+                .map(([id]) => id),
+              ...(variants ? { priceVariants: variants } : {}),
             };
-          });
-          const availableVariants = variants?.filter((variant) => variant.available);
-          return {
-            ...itemTemplate,
-            available: itemIsAvailable(brand, item),
-            name: row?.name ?? item.name,
-            foodInformation: parsePublicFoodInformation(row?.foodInformation),
-            ...(typeof description === "string" ? { description } : {}),
-            pricePence: row
-              ? availableVariants?.length
-                ? Math.min(...availableVariants.map((variant) => variant.pricePence))
-                : row.pricePence
-              : null,
-            ...(row &&
-            isPublicMilkcakePromotion(row.promotion, row.sku, row.pricePence, snapshot.checkedAt)
-              ? { promotion: row.promotion }
-              : {}),
-            replacementPricePence: row?.replacementPricePence ?? null,
-            ...(row?.replacementLabel === undefined
-              ? {}
-              : { replacementLabel: row.replacementLabel }),
-            availableOptionIds: Object.entries(row?.options ?? {})
-              .filter(([, option]) => option.available)
-              .map(([id]) => id),
-            ...(variants ? { priceVariants: variants } : {}),
-          };
-        }),
+          }),
+          ...simpleRows
+            .filter(
+              ({ publication }) =>
+                publication.brandId === brand.id && publication.sectionId === section.id,
+            )
+            .map(({ row, publication }): LaunchMenuItem => ({
+              id: row.sku,
+              publication,
+              name: row.name,
+              ...(row.description === null ? {} : { description: row.description }),
+              foodInformation: parsePublicFoodInformation(row.foodInformation),
+              pricePence: row.pricePence,
+              available: true,
+              optionGroupIds: [],
+              availableOptionIds: [],
+              replacementPricePence: null,
+              sourceRefs: [],
+            })),
+        ],
       })),
     };
   });

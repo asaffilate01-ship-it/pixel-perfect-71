@@ -135,6 +135,18 @@ export async function opsRpc<T>(
         "Your staff role is not permitted to access this area.",
       );
     }
+    if (/^mealdeck_ops_menu_(publication_(context|targets|history|change|close)|prepare_publication|create_checked|create_request|visibility_checked|route_checked)$/.test(name)) {
+      if (error.code === "PGRST202")
+        throw new OpsRequestError("unconfigured", "Reviewed product publication and safe draft creation need database setup for this kitchen. Your pending action is retained.");
+      if (/mealdeck_publication_request_closed/.test(error.message))
+        throw new OpsRequestError("invalid_transition", "This publication request is permanently closed. Check its saved outcome, then review the current product before starting another action.");
+      if (/mealdeck_publication_(conflict|create_conflict|create_closed)/.test(error.message))
+        throw new OpsRequestError("conflict", "This product or retained request changed. Check the original action, then reload the current product before reviewing another change.");
+      if (/mealdeck_publication_(not_ready|not_member|capacity_invalid)/.test(error.message))
+        throw new OpsRequestError("invalid_transition", "The product is not ready for this publication action. Reload its preview and resolve the displayed requirements.");
+      if (/mealdeck_publication_(invalid_|identity_|not_found|targets_invalid|history_invalid)/.test(error.message))
+        throw new OpsRequestError("invalid_transition", "Check the selected product, approved brand and category, price and publication details. Reload before making another change.");
+    }
     if (["mealdeck_ops_stock_movement_list", "mealdeck_ops_record_stock_v2", "mealdeck_ops_stock_request_status"].includes(name)) {
       if (error.code === "PGRST202")
         throw new OpsRequestError("unconfigured", "Stock history and safe movement recovery need database setup for this kitchen. No stock change was confirmed.");
@@ -153,7 +165,7 @@ export async function opsRpc<T>(
       if (/mealdeck_ingredient_(conflict|request_conflict|request_closed)/.test(error.message))
         throw new OpsRequestError("conflict", "This ingredient or saved request changed. Check the request result and reload the current ingredient before making another change.");
       if (/mealdeck_ingredient_unit_in_use/.test(error.message))
-        throw new OpsRequestError("conflict", "This base unit is already used by recipes, costs or stock records. Create a separate ingredient for a different unit.");
+        throw new OpsRequestError("conflict", "This base unit is already used by a purchase line, recipe, cost or stock record. Create a separate ingredient for a different unit.");
       if (/mealdeck_ingredient_impacts_required/.test(error.message))
         throw new OpsRequestError("unavailable", "Review and acknowledge the affected recipes before archiving this ingredient.");
       if (/mealdeck_ingredient_invalid/.test(error.message))
@@ -411,7 +423,7 @@ export async function opsRpc<T>(
       ],
     ];
     const menuFailure = menuFailures.find(([code]) => error.message.includes(code));
-    if (menuFailure) throw new Error(menuFailure[1]);
+    if (menuFailure) throw new OpsRequestError("invalid_transition", menuFailure[1]);
     const invoiceFailures: readonly [string, string][] = [
       [
         "mealdeck_ops_invoice_totals_mismatch",

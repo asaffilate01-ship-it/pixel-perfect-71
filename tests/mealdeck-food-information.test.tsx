@@ -173,14 +173,15 @@ describe("food information safety and customer projection", () => {
       env,
       (async (input: RequestInfo | URL) => {
         calls.push(String(input));
-        if (calls.length === 1)
+        if (calls.length <= 2)
           return Response.json({ code: "PGRST202", message: "missing" }, { status: 404 });
         return Response.json({ available: true, checkedAt: date, items: [] });
       }) as typeof fetch,
     );
     expect(response.status).toBe(200);
-    expect(calls[0]).toEndWith("/mealdeck_public_menu_with_food_information");
-    expect(calls[1]).toEndWith("/mealdeck_public_menu");
+    expect(calls[0]).toEndWith("/mealdeck_public_menu_with_publications");
+    expect(calls[1]).toEndWith("/mealdeck_public_menu_with_food_information");
+    expect(calls[2]).toEndWith("/mealdeck_public_menu");
     for (const code of ["42501", "XX000"]) {
       let count = 0;
       const failure = await handlePublicMenuRequest(

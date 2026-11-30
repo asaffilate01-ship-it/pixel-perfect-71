@@ -313,8 +313,8 @@ export function CashOrderPanel({
   ) {
     if (!draft || !menu.ready) return;
     const next = draft.existing
-      ? updateLaunchPick(picks, draft.existing.key, selections, quantity, cross)
-      : addLaunchPick(picks, draft.brand.id, draft.item.id, selections, quantity, cross);
+      ? updateLaunchPick(picks, draft.existing.key, selections, quantity, cross, menu.catalogue)
+      : addLaunchPick(picks, draft.brand.id, draft.item.id, selections, quantity, cross, menu.catalogue);
     if (next === picks) {
       setDraftError("Check the choices and quantity. An order can contain up to 60 items.");
       return;

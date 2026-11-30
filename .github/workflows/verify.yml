@@ -243,6 +243,27 @@ jobs:
       - name: Scoped food-review queue and captured source history contracts
         run: bun test tests/mealdeck-food-review-queue.test.ts tests/mealdeck-food-review-history.test.ts tests/mealdeck-food-review-ui.test.tsx
 
+      - name: Reviewed simple-product publication and ordering contracts
+        run: >-
+          bun test tests/mealdeck-menu-publication.test.ts tests/mealdeck-menu-create-recovery.test.ts
+          tests/mealdeck-menu-publication-recovery.test.ts
+          tests/mealdeck-simple-product-consumers.test.ts tests/mealdeck-simple-products-server.test.ts
+
+      - name: Publication implementation checks
+        run: >-
+          bunx eslint src/lib/mealdeck-simple-products.ts src/lib/mealdeck-simple-products.server.ts
+          src/lib/mealdeck-menu-publication.ts src/lib/mealdeck-menu-create-recovery.ts
+          src/lib/mealdeck-menu-publication-recovery.ts
+          src/components/ops/menu-product-creation.tsx src/components/ops/menu-publication-panel.tsx
+          src/components/ops/menu-kitchen-route.tsx
+          tests/mealdeck-menu-publication.test.ts tests/mealdeck-menu-create-recovery.test.ts
+          tests/mealdeck-menu-publication-recovery.test.ts
+          tests/mealdeck-simple-product-consumers.test.ts tests/mealdeck-simple-products-server.test.ts
+          tests/postgres/simple-menu-publication-*.mjs tests/postgres/purchase-ingredient-unit-behavior.mjs
+          tests/fixtures/menu-publication/*.tsx tests/fixtures/menu-publication/*.ts
+          scripts/audit-mealdeck-menu-publication.mjs scripts/qa-mealdeck-simple-product-customer.mjs
+          --rule 'prettier/prettier: off'
+
       - name: Food-review workspace implementation checks
         run: >-
           bunx eslint src/lib/mealdeck-food-review-queue.ts src/lib/mealdeck-food-review-history.ts
@@ -509,6 +530,11 @@ jobs:
           node tests/postgres/stock-movement-recovery-behavior.mjs
           node tests/postgres/recipe-edit-behavior.mjs
           node tests/postgres/ingredient-recipe-integration-behavior.mjs
+
+      - name: Simple-product publication and purchase unit integrity in disposable databases
+        run: |
+          node tests/postgres/simple-menu-publication-behavior.mjs
+          node tests/postgres/purchase-ingredient-unit-behavior.mjs
 
       - name: External courier ownership, immutable intent and verified staff handover
         run: node tests/postgres/external-courier-bookings-behavior.mjs
@@ -1010,6 +1036,8 @@ jobs:
             stock-movement-recovery,
             recipe-edit,
             ingredient-recipe-integration,
+            simple-menu-publication,
+            purchase-ingredient-unit,
             external-courier-bookings,
             courier-status-recovery,
             local-driver-delivery,

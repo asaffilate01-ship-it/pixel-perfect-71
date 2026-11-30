@@ -10,6 +10,7 @@ import {
   trustedOrigin,
 } from "../src/api/types";
 import { catalogueSchema } from "../src/api/catalogue";
+import { unavailableCatalogueBrands } from "./catalogue-fixture";
 import {
   launchMenuBrands,
   LAUNCH_MENU_PRICE_REVISION,
@@ -114,7 +115,8 @@ test("invalid or inconsistent server totals and live simulation configuration fa
 });
 test("the native composer consumes all current menu brands and blocks unknown source revisions", () => {
   const catalogue = {
-    brands: launchMenuBrands,
+    catalogueVersion: 2,
+    brands: unavailableCatalogueBrands(),
     priceRevision: LAUNCH_MENU_PRICE_REVISION,
     notice: "Review the kitchen total.",
   };
@@ -128,6 +130,15 @@ test("the native composer consumes all current menu brands and blocks unknown so
     catalogueSchema.safeParse({ ...catalogue, priceRevision: "unreviewed-menu" }).success,
     false,
   );
+  assert.equal(
+    catalogueSchema.safeParse({ ...catalogue, brands: launchMenuBrands }).success,
+    false,
+  );
+  assert.equal(
+    catalogueSchema.safeParse({ ...catalogue, catalogueVersion: undefined }).success,
+    false,
+  );
+  assert.equal(catalogueSchema.safeParse({ ...catalogue, catalogueVersion: 1 }).success, false);
 });
 test("authenticated requests contain only the reviewed IDs and use the fixed API endpoint", async () => {
   const sent: { url: string; options: RequestInit }[] = [];

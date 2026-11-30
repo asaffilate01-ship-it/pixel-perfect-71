@@ -99,6 +99,24 @@ Future automated agents require scoped, explicit tools; tenant/location routing;
 
 Maintain approved franchise brand selection, territory protections, private commercial data and public POA disclosures separately. Marketing showcase and live kitchen menus must not share a hard-coded availability assumption.
 
+## Reviewed standalone product publication — 30 November 2026
+
+Operations can prepare and explicitly publish a standalone product within an
+existing approved brand and section, after assigning a kitchen route and
+completing a current human food review. Publication membership, kitchen
+availability, food review and payment readiness remain distinct. This bounded
+workflow does not author modifiers, variants, included sides or cross-brand
+replacements, and it does not infer dietary claims from section placement.
+
+New products use an independent immutable public identity, checked canonical
+prices and a current server publication registry. Withdrawal blocks new orders
+while original prepared payments, frozen group orders, cash records and
+purchased receipts retain their recovery. Missing saved products remain visible
+and removable in baskets. Native Terminal clients opt into version-two live
+catalogues; older clients keep their original catalogue contract. See
+`docs/mealdeck-simple-product-publication-20261130.md` for the guarded database
+operations, scoped limit, creation recovery and deployment evidence boundaries.
+
 ## Build method
 
 Work against the GitHub repository and run tests; do **not** invoke a Lovable project build. Preserve branch and migration history and avoid enabling payments/provider links without a signed-off staged acceptance test.

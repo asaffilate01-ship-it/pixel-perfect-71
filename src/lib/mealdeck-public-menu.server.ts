@@ -5,6 +5,7 @@ import { checkoutModifierId } from "./mealdeck-checkout-selection";
 import type { MealDeckPublicMenuSnapshot } from "./mealdeck-public-menu";
 import { parsePublicFoodInformation } from "./mealdeck-food-information";
 import { readMealDeckBackendConfig, type MealDeckRuntimeEnv } from "./mealdeck-runtime-config";
+import { isSimpleProductSku, parseSimpleProductPublication, SIMPLE_PRODUCT_PUBLICATION_LIMIT } from "./mealdeck-simple-products";
 import {
   isMealDeckMilkcakePromotion,
   isPublicMilkcakePromotion,
@@ -80,6 +81,7 @@ const publicSnapshot = z.object({
           .refine((options) => Object.keys(options).length <= 256),
         replacementPricePence: pence.nullable(),
         replacementLabel: z.string().trim().min(1).max(140).optional(),
+        publication: z.unknown().optional(),
       }),
     )
     .max(256),
@@ -98,6 +100,7 @@ export function sanitizePublicMenuSnapshot(value: unknown): MealDeckPublicMenuSn
     ),
   );
   const items: MealDeckPublicMenuSnapshot["items"] = [];
+  let simpleCount = 0;
   for (const row of data.items) {
     if (
       row.promotion !== undefined &&
@@ -105,6 +108,23 @@ export function sanitizePublicMenuSnapshot(value: unknown): MealDeckPublicMenuSn
     )
       throw new Error("mealdeck_public_menu_invalid_response");
     const source = sourceItems.get(row.sku);
+    if (row.publication !== undefined || isSimpleProductSku(row.sku)) {
+      const publication = parseSimpleProductPublication(row.publication);
+      const foodInformation = parsePublicFoodInformation(row.foodInformation);
+      if (source || !isSimpleProductSku(row.sku) || !publication ||
+          Object.keys(row.options).length || row.replacementPricePence !== null ||
+          row.replacementLabel !== undefined || row.promotion !== undefined ||
+          foodInformation.status !== "reviewed" ||
+          ++simpleCount > SIMPLE_PRODUCT_PUBLICATION_LIMIT)
+        throw new Error("mealdeck_public_menu_invalid_response");
+      items.push({
+        sku: row.sku, name: row.name, description: row.description,
+        ...(row.categoryName === undefined ? {} : { categoryName: row.categoryName }),
+        foodInformation,
+        pricePence: row.pricePence, options: {}, replacementPricePence: null, publication,
+      });
+      continue;
+    }
     if (!source) continue;
     const allowedOptions = new Map(
       source.brand.optionGroups
@@ -278,22 +298,7 @@ export async function handlePublicMenuRequest(
       { status: 503, headers },
     );
   try {
-    const client = createClient(selected.backend.url, selected.backend.publishableKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      global: { fetch: fetcher },
-    });
-    let { data, error } = await client
-      .rpc("mealdeck_public_menu_with_food_information", {})
-      .abortSignal(AbortSignal.timeout(8000));
-    // Older installations retain ordering with explicitly unknown food info.
-    // Only a missing function permits fallback; a failed installed projection
-    // is never silently replaced with a stale or unreviewed declaration.
-    if (error?.code === "PGRST202") {
-      ({ data, error } = await client.rpc("mealdeck_public_menu", {})
-        .abortSignal(AbortSignal.timeout(8000)));
-    }
-    if (error) throw new Error("mealdeck_public_menu_unavailable");
-    return Response.json(sanitizePublicMenuSnapshot(data), { headers });
+    return Response.json(await readPublicMenuSnapshot(env, fetcher), { headers });
   } catch {
     // Never return provider errors, credentials, table names or private scope.
     return Response.json(
@@ -301,4 +306,33 @@ export async function handlePublicMenuRequest(
       { status: 503, headers },
     );
   }
+}
+
+/** Same anonymous current projection for browser and version-two native planning. */
+export async function readPublicMenuSnapshot(
+  env: MealDeckRuntimeEnv,
+  fetcher: typeof fetch = fetch,
+): Promise<MealDeckPublicMenuSnapshot> {
+    const selected = readMealDeckBackendConfig(env);
+    if (selected.status !== "ready") throw new Error("mealdeck_public_menu_unconfigured");
+    const client = createClient(selected.backend.url, selected.backend.publishableKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { fetch: fetcher },
+    });
+    let { data, error } = await client
+      .rpc("mealdeck_public_menu_with_publications", {})
+      .abortSignal(AbortSignal.timeout(8000));
+    // Older installations retain ordering with explicitly unknown food info.
+    // Only a missing function permits fallback; a failed installed projection
+    // is never silently replaced with a stale or unreviewed declaration.
+    if (error?.code === "PGRST202") {
+      ({ data, error } = await client.rpc("mealdeck_public_menu_with_food_information", {})
+        .abortSignal(AbortSignal.timeout(8000)));
+    }
+    if (error?.code === "PGRST202") {
+      ({ data, error } = await client.rpc("mealdeck_public_menu", {})
+        .abortSignal(AbortSignal.timeout(8000)));
+    }
+    if (error) throw new Error("mealdeck_public_menu_unavailable");
+    return sanitizePublicMenuSnapshot(data);
 }

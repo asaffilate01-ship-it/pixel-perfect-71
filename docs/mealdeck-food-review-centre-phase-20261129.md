@@ -95,6 +95,11 @@ separate gates. PR checks and retained CI artifacts record the execution result.
 
 ## Detailed contracts and remaining publication work
 
+The [30 November simple-product publication phase](mealdeck-simple-product-publication-20261130.md)
+now implements the coordinated publication path for standalone products in the
+five existing brands and approved sections, with no modifiers or meal bindings.
+The broader configured-product work described below remains outside that scope.
+
 - [Food review history and source capture](mealdeck-food-review-history.md)
 - [Scoped food-review queue](mealdeck-food-review-queue.md)
 - [Earlier operations/menu/financial review](mealdeck-operations-review-20261129.md)

@@ -2772,7 +2772,7 @@ function LaunchCheckoutView({
                         return (
                           <fieldset className="md-checkout-bag-item" key={pick.key} disabled={busy}>
                             <legend>
-                              {pick.quantity} × {found?.item.name}
+                              {pick.quantity} × {found?.item.name ?? "Saved item unavailable"}
                             </legend>
                             <p className="md-checkout-muted">
                               {found
@@ -2928,7 +2928,7 @@ function LaunchCheckoutView({
                           <li key={pick.key}>
                             <div>
                               <strong>
-                                {pick.quantity} × {found?.item.name}
+                                    {pick.quantity} × {found?.item.name ?? "Saved item unavailable"}
                               </strong>
                               <small>
                                 {found?.brand.name}
@@ -2951,6 +2951,10 @@ function LaunchCheckoutView({
                                     ].join(" · ")
                                   : ""}
                               </small>
+                              {!found && (
+                                whatsAppDraft ? <small>Return to WhatsApp to change this unavailable item.</small> :
+                                  <Link to="/menus" className="md-checkout-edit">Remove or replace this item in your basket</Link>
+                              )}
                               {isMealDeckMilkcakePromotion(found?.item.promotion) && (
                                 <small>
                                   <MilkcakeOfferTerms explained />

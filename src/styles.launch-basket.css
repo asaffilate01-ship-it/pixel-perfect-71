@@ -134,6 +134,10 @@
   gap: 11px;
 }
 
+.lmb-item-heading[data-unavailable="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .lmb-brand-logo {
   display: block;
   width: 54px;

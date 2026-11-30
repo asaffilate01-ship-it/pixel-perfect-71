@@ -57,9 +57,22 @@ export function GroupRoomChoices({
   const { catalogue } = usePublicMenu();
   return (
     <ul className="md-room-choices">
-      {picks.map((pick) => {
+      {picks.map((pick, index) => {
         const entry = findLaunchMenuItem(pick.brandId, pick.itemId, catalogue);
-        if (!entry) return <li key={pick.key}>This item needs a menu refresh.</li>;
+        if (!entry) return (
+          <li key={pick.key}>
+            <div className="md-room-choice-copy">
+              <strong>{pick.quantity} × Saved item unavailable</strong>
+              <p>This item is not in the current menu.</p>
+            </div>
+            {onRemove && <div className="md-room-choice-actions">
+              <button type="button" onClick={() => onRemove(pick)}
+                aria-label={"Remove unavailable selection " + (index + 1)}>
+                <Trash2 size={18} aria-hidden="true" /> Remove
+              </button>
+            </div>}
+          </li>
+        );
         const options = [
           ...launchSelectionLabels(entry.brand, entry.item, pick.selections, pick.crossSelections),
           ...launchCrossSelectionSummaries(
@@ -155,7 +168,7 @@ export function GroupRoomMenu({
             item.name,
             item.description,
             section.title,
-            section.description,
+            item.publication ? undefined : section.description,
             ...launchItemGroups(brand, item).flatMap((group) =>
               group.options
                 .filter((option) => option.available !== false)
@@ -172,7 +185,7 @@ export function GroupRoomMenu({
     // with price variants or modifier groups still require full customisation.
     // Nothing is committed to the shared room until the person explicitly saves.
     if (!existing && canQuickAddLaunchItem(entry.item)) {
-      const next = addLaunchPick(picks, entry.brand.id, entry.item.id, {}, 1);
+      const next = addLaunchPick(picks, entry.brand.id, entry.item.id, {}, 1, [], catalogue);
       if (next === picks) {
         setNotice("Your bag is full. Review or remove a choice before adding more.");
       } else {
@@ -194,8 +207,8 @@ export function GroupRoomMenu({
   ) {
     if (!draft || disabled || !publicMenu.ready) return;
     const next = draft.existing
-      ? updateLaunchPick(picks, draft.existing.key, selections, quantity, crossSelections)
-      : addLaunchPick(picks, draft.brand.id, draft.item.id, selections, quantity, crossSelections);
+      ? updateLaunchPick(picks, draft.existing.key, selections, quantity, crossSelections, catalogue)
+      : addLaunchPick(picks, draft.brand.id, draft.item.id, selections, quantity, crossSelections, catalogue);
     if (next === picks) {
       setError(
         "Check the required choices. An order can hold up to 60 selections, with up to 20 of one exact dish.",
@@ -284,6 +297,7 @@ export function GroupRoomMenu({
             type="button"
             key={id}
             aria-pressed={brandId === id}
+            onFocus={(event) => event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })}
             onClick={() => {
               setBrandId(id);
               setSearch("");

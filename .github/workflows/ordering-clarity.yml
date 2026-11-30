@@ -5,6 +5,7 @@ on:
       - src/lib/mealdeck-kds-flavour.ts
       - src/lib/mealdeck-kds-dish-clarity.ts
       - src/lib/launch-menu-item-descriptor.ts
+      - src/lib/mealdeck-simple-products.ts
       - tests/mealdeck-ordering-clarity.test.mjs
       - .github/workflows/ordering-clarity.yml
   push:
@@ -13,6 +14,7 @@ on:
       - src/lib/mealdeck-kds-flavour.ts
       - src/lib/mealdeck-kds-dish-clarity.ts
       - src/lib/launch-menu-item-descriptor.ts
+      - src/lib/mealdeck-simple-products.ts
       - tests/mealdeck-ordering-clarity.test.mjs
       - .github/workflows/ordering-clarity.yml
 permissions:

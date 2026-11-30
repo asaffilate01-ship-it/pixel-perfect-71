@@ -1,4 +1,5 @@
 import type { LaunchMenuBrand, LaunchMenuItem, LaunchMenuSection } from "./launch-menu-catalogue";
+import { isSimpleProductSku } from "./mealdeck-simple-products.ts";
 
 /** Preserve the publishing branch's existing, product-specific subtitle copy. */
 const ownerDishLines: Readonly<Record<string, string>> = {
@@ -48,6 +49,9 @@ export function launchMenuItemDescriptor(
   section: DescriptorSection,
   item: Pick<LaunchMenuItem, "description"> & Partial<Pick<LaunchMenuItem, "id" | "name">>,
 ): string {
+  // A staff-published base product has its own reviewed description and food information.
+  // Its category does not establish cooking method, recipe, included sides or portions.
+  if (isSimpleProductSku(item.id)) return "Standalone product";
   // The live Load’d catalogue now publishes The Blackjack under a SKU once
   // used by Double Deck. The item name and confirmed recipe must override
   // that historical SKU subtitle, without changing Double Deck copy.
@@ -83,11 +87,7 @@ export function launchMenuItemDescriptor(
     const match = description.match(
       /^(?:([1-9]\d*)\s+)?(buttermilk fried|spicy grilled)\s+chicken\s+(fillet|fillets)\b/i,
     );
-    const count = match?.[1]
-      ? Number(match[1])
-      : match?.[3]?.toLowerCase() === "fillet"
-        ? 1
-        : null;
+    const count = match?.[1] ? Number(match[1]) : match?.[3]?.toLowerCase() === "fillet" ? 1 : null;
     const cookingMethod = match?.[2];
     return count && cookingMethod && !/\b(?:add|extra|optional|upgrade|or)\b/i.test(description)
       ? `${count} ${cookingMethod.toLowerCase()} chicken ${count === 1 ? "fillet" : "fillets"} in bun`
@@ -108,9 +108,7 @@ export function launchMenuItemDescriptor(
       const topping = description.match(
         /^([^,\n]{1,45}),\s*loaded fries and mac [’']n cheese\.?$/i,
       )?.[1];
-      return topping
-        ? `${topping} · loaded fries + mac ’n cheese`
-        : "Loaded fries + mac ’n cheese";
+      return topping ? `${topping} · loaded fries + mac ’n cheese` : "Loaded fries + mac ’n cheese";
     }
   }
 
