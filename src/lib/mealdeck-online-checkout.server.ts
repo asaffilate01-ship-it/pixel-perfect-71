@@ -32,8 +32,8 @@ import {
   CheckoutProblem,
   checkoutPayInput,
   checkoutReceiptInput,
-  normaliseCheckoutSelection,
 } from "./mealdeck-checkout-selection";
+import { normalisePublishedCheckoutSelection } from "./mealdeck-simple-products.server";
 import {
   parseOpeningOffer,
   unscheduledOpeningOffer,
@@ -655,7 +655,7 @@ export async function handleOnlineCheckoutRequest(
         voucherHash = createHash("sha256").update(code).digest("hex");
         selectionInput = { ...rest, action: "quote" };
       }
-      const selection = normaliseCheckoutSelection(selectionInput, clients.config.tenantId);
+      const selection = await normalisePublishedCheckoutSelection(selectionInput, clients.config, clients.service);
       let deliveryDistanceMetres: number | null = null;
       if (selection.fulfilment === "delivery") {
         if (!status.fulfilments.includes("delivery") || !selection.deliveryAddress)

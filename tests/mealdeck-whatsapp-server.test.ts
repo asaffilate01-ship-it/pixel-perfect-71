@@ -8,12 +8,16 @@ import {
   type MealDeckOnlineCheckoutStatus,
 } from "../src/lib/mealdeck-online-checkout.server";
 import { unscheduledOpeningOffer } from "../src/lib/mealdeck-opening-offer";
-import type { MealDeckPublicMenuSnapshot } from "../src/lib/mealdeck-public-menu";
+import {
+  hydrateMealDeckPublicMenu,
+  type MealDeckPublicMenuSnapshot,
+} from "../src/lib/mealdeck-public-menu";
 import { proposeWhatsAppSelection, whatsAppAiInput } from "../src/lib/mealdeck-whatsapp-ai.server";
 import {
   bindWhatsAppCheckoutOrder,
   handleWhatsAppCheckoutRequest,
   readWhatsAppClaim,
+  readWhatsAppCheckoutBinding,
   registerWhatsAppCheckoutQuote,
   WHATSAPP_CLAIM_COOKIE,
   whatsAppClaimCookie,
@@ -324,6 +328,111 @@ describe("signed durable WhatsApp ingress", () => {
 });
 
 describe("worker authority and durable encrypted handoff", () => {
+  test("simple products require the scoped current registry at handoff, while a bound original hash recovers without a new menu read", async () => {
+    const simpleSku = "md-simple-00000000-0000-4000-8000-000000000099";
+    const publication = {
+      version: 1 as const,
+      kind: "simple" as const,
+      brandId: "moktl" as const,
+      sectionId: "desserts",
+      revision: 1,
+    };
+    const menu: MealDeckPublicMenuSnapshot = {
+      ...live,
+      items: [
+        {
+          sku: simpleSku,
+          name: "Synthetic reviewed dish",
+          description: null,
+          pricePence: 500,
+          options: {},
+          replacementPricePence: null,
+          publication,
+          foodInformation: {
+            status: "reviewed",
+            serving: "Synthetic portion",
+            ingredients: "Synthetic ingredients",
+            contains: [],
+            mayContain: [],
+            crossContact: "Synthetic assessment",
+            reviewedAt: "2026-11-30T12:00:00Z",
+          },
+        },
+      ],
+    };
+    const draft = {
+      ...reviewed(),
+      picks: addLaunchPick([], "moktl", simpleSku, {}, 1, [], hydrateMealDeckPublicMenu(menu)),
+    };
+    expect(draft.picks).toHaveLength(1);
+    for (const available of [true, false]) {
+      let saved: Parameters<WhatsappStore["finishInbound"]>[0] | undefined;
+      let held = 0;
+      const calls: string[] = [];
+      const store = fakeStore({
+        claimInbound: async () => claim({ text: "", actionId: "mdw:7:confirm_review" }, draft),
+        finishInbound: async (value) => {
+          saved = value;
+          return { applied: true, revision: 8 };
+        },
+        failInbound: async () => {
+          held++;
+          return true;
+        },
+      });
+      const fetcher = (async (url: RequestInfo | URL, init?: RequestInit) => {
+        calls.push(String(url));
+        expect(String(url)).toEndWith("/rpc/mealdeck_checkout_simple_products");
+        expect(JSON.parse(String(init?.body))).toEqual({
+          p_tenant: tenant,
+          p_location: location,
+          p_skus: [simpleSku],
+        });
+        expect(new Headers(init?.headers).get("apikey")).toBe(env.MEALDECK_CHECKOUT_SERVER_KEY);
+        return Response.json({
+          version: 1,
+          tenantId: tenant,
+          locationId: location,
+          products: available
+            ? [{ sku: simpleSku, brandId: "moktl", sectionId: "desserts", revision: 1 }]
+            : [],
+        });
+      }) as typeof fetch;
+      const response = await handleWhatsAppWorker(workerRequest(), env, fetcher, {
+        store,
+        menu: async () => menu,
+        status: async () => status,
+      });
+      expect(response.status).toBe(200);
+      expect(calls).toHaveLength(1);
+      expect(held).toBe(available ? 0 : 1);
+      if (available) expect(saved?.checkout?.tokenHash).toMatch(/^[a-f0-9]{64}$/);
+      else expect(saved).toBeUndefined();
+    }
+    const calls: string[] = [];
+    const binding = await readWhatsAppCheckoutBinding(
+      webRequest(
+        { action: "pay" },
+        { "X-Mealdeck-WhatsApp": "1", Cookie: `${WHATSAPP_CLAIM_COOKIE}=${token}` },
+      ),
+      env,
+      (async (url: RequestInfo | URL) => {
+        calls.push(String(url));
+        expect(String(url)).toEndWith("/rpc/mealdeck_whatsapp_read_handoff");
+        return Response.json({
+          ...handoff(),
+          draft: { ...draft, checkoutLocked: true, stage: "checkout" },
+          quoteId,
+          orderId,
+          attemptId,
+          requestHash: "c".repeat(64),
+        });
+      }) as typeof fetch,
+    );
+    expect(binding?.requestHash).toBe("c".repeat(64));
+    expect(calls).toHaveLength(1);
+  });
+
   test("missing worker authentication cannot claim or process an event", async () => {
     let calls = 0;
     const response = await handleWhatsAppWorker(workerRequest("Bearer wrong"), env, neverFetch, {

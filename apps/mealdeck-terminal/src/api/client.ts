@@ -130,7 +130,7 @@ export class TerminalApi {
     return this.request("cancel", recovery, attemptResponseSchema);
   }
   catalogue() {
-    return this.request("catalogue", {}, catalogueSchema);
+    return this.request("catalogue", { catalogueVersion: 2 }, catalogueSchema);
   }
   async quote(selection: SaleSelection) {
     const result = await this.request("quote", selection, z.object({ quote: terminalQuoteSchema }));

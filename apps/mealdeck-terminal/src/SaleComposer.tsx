@@ -15,6 +15,7 @@ import {
   launchCrossSelectionSummaries,
   launchItemGroups,
   launchMenuPickDisplayPrice,
+  launchMenuCrossChoicePrice,
   launchSelectionLabels,
   missingLaunchChoices,
   setLaunchCrossChoice,
@@ -41,6 +42,7 @@ export function SaleComposer({
   onQuote(quote: TerminalQuote): void;
 }) {
   const [catalogue, setCatalogue] = useState<MenuCatalogue | null>(null);
+  const [menuCurrent, setMenuCurrent] = useState(false);
   const [brandId, setBrandId] = useState("");
   const [selected, setSelected] = useState<{ brand: LaunchMenuBrand; item: LaunchMenuItem } | null>(
     null,
@@ -60,11 +62,18 @@ export function SaleComposer({
 
   const loadMenu = useCallback(async () => {
     setBusy(true);
+    setMenuCurrent(false);
     setMessage("");
     try {
       const next = await api.catalogue();
       setCatalogue(next);
       setBrandId((value) => value || next.brands[0]!.id);
+      setSelected((current) =>
+        current
+          ? (findLaunchMenuItem(current.brand.id, current.item.id, next.brands) ?? current)
+          : null,
+      );
+      setMenuCurrent(true);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The current menu could not be loaded.");
     } finally {
@@ -78,18 +87,28 @@ export function SaleComposer({
   const missing = selected
     ? missingLaunchChoices(selected.brand, selected.item, selections, cross)
     : [];
-  const sourcePrice = selected
-    ? launchMenuPickDisplayPrice({
-        brandId: selected.brand.id,
-        itemId: selected.item.id,
-        quantity,
-        selections,
-        crossSelections: cross,
-      }).itemsSubtotalPence
-    : null;
+  const sourcePrice =
+    selected && catalogue && menuCurrent
+      ? launchMenuPickDisplayPrice(
+          {
+            brandId: selected.brand.id,
+            itemId: selected.item.id,
+            quantity,
+            selections,
+            crossSelections: cross,
+          },
+          catalogue.brands,
+        ).itemsSubtotalPence
+      : null;
+  const unavailablePicks =
+    !catalogue ||
+    !menuCurrent ||
+    picks.some(
+      (pick) => launchMenuPickDisplayPrice(pick, catalogue.brands).itemsSubtotalPence === null,
+    );
 
   async function review() {
-    if (busy || !picks.length) return;
+    if (busy || !picks.length || unavailablePicks) return;
     setBusy(true);
     setMessage("");
     try {
@@ -151,6 +170,14 @@ export function SaleComposer({
           {!catalogue && (
             <Button
               title={busy ? "Loading current menu…" : "Load menu"}
+              disabled={busy}
+              onPress={() => void loadMenu()}
+            />
+          )}
+          {catalogue && (
+            <Button
+              secondary
+              title={busy ? "Refreshing menu…" : "Refresh current menu"}
               disabled={busy}
               onPress={() => void loadMenu()}
             />
@@ -236,14 +263,14 @@ export function SaleComposer({
                     }}
                   />
                   {offer.choices
-                    .filter((choice) =>
-                      catalogue.brands.some(
-                        (entry) =>
-                          entry.id === choice.brandId &&
-                          entry.sections.some((section) =>
-                            section.items.some((item) => item.id === choice.itemId),
-                          ),
-                      ),
+                    .filter(
+                      (choice) =>
+                        launchMenuCrossChoicePrice(
+                          offer.mode,
+                          choice.brandId,
+                          choice.itemId,
+                          catalogue.brands,
+                        ) !== null,
                     )
                     .map((choice) => {
                       const checked = cross.some(
@@ -271,7 +298,10 @@ export function SaleComposer({
                             setCross(next.crossSelections);
                           }}
                         >
-                          <Text style={styles.body}>{choice.name}</Text>
+                          <Text style={styles.body}>
+                            {findLaunchMenuItem(choice.brandId, choice.itemId, catalogue.brands)
+                              ?.item.name ?? choice.name}
+                          </Text>
                         </Pressable>
                       );
                     })}
@@ -302,7 +332,7 @@ export function SaleComposer({
               )}
               <Button
                 title="Add to sale"
-                disabled={!!missing.length}
+                disabled={busy || !menuCurrent || sourcePrice === null || !!missing.length}
                 onPress={() => {
                   const next = addLaunchPick(
                     picks,
@@ -311,6 +341,7 @@ export function SaleComposer({
                     selections,
                     quantity,
                     cross,
+                    catalogue.brands,
                   );
                   if (next === picks) {
                     setMessage(
@@ -354,6 +385,12 @@ export function SaleComposer({
                       <Button
                         secondary
                         key={item.id}
+                        disabled={
+                          busy ||
+                          !menuCurrent ||
+                          item.available === false ||
+                          item.pricePence === null
+                        }
                         title={
                           item.name +
                           (item.pricePence !== null
@@ -379,7 +416,22 @@ export function SaleComposer({
                     <Text style={styles.body}>Choose dishes from any of the five brands.</Text>
                   )}
                   {picks.map((pick) => {
-                    const found = findLaunchMenuItem(pick.brandId, pick.itemId)!;
+                    const found = findLaunchMenuItem(pick.brandId, pick.itemId, catalogue.brands);
+                    if (!found)
+                      return (
+                        <View key={pick.key} style={{ gap: 8 }}>
+                          <Text style={styles.label}>{pick.quantity} × Saved item unavailable</Text>
+                          <Text style={styles.small}>
+                            This item is no longer in the current menu.
+                          </Text>
+                          <Button
+                            secondary
+                            title="Remove unavailable item"
+                            disabled={busy}
+                            onPress={() => setPicks(setLaunchPickQuantity(picks, pick.key, 0))}
+                          />
+                        </View>
+                      );
                     const choices = [
                       ...launchSelectionLabels(
                         found.brand,
@@ -392,9 +444,13 @@ export function SaleComposer({
                         found.item,
                         pick.selections,
                         pick.crossSelections ?? [],
+                        catalogue.brands,
                       ).map((choice) => choice.label),
                     ];
-                    const price = launchMenuPickDisplayPrice(pick).itemsSubtotalPence;
+                    const price = launchMenuPickDisplayPrice(
+                      pick,
+                      catalogue.brands,
+                    ).itemsSubtotalPence;
                     return (
                       <View key={pick.key} style={{ gap: 8 }}>
                         <Text style={styles.label}>
@@ -417,7 +473,7 @@ export function SaleComposer({
                           <Button
                             secondary
                             title="+"
-                            disabled={pick.quantity >= 20}
+                            disabled={busy || !menuCurrent || price === null || pick.quantity >= 20}
                             onPress={() =>
                               setPicks(setLaunchPickQuantity(picks, pick.key, pick.quantity + 1))
                             }
@@ -510,6 +566,7 @@ export function SaleComposer({
                     disabled={
                       busy ||
                       !picks.length ||
+                      unavailablePicks ||
                       (separate && picks.length > 10) ||
                       (fulfilment === "curbside" &&
                         (!make.trim() || !colour.trim() || registration.length !== 4))

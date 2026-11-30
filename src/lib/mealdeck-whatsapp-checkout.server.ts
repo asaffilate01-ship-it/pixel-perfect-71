@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { CheckoutProblem, normaliseCheckoutSelection } from "./mealdeck-checkout-selection";
+import { CheckoutProblem } from "./mealdeck-checkout-selection";
+import { normalisePublishedCheckoutSelectionFromEnv } from "./mealdeck-simple-products.server";
 import { guestTokenHash } from "./mealdeck-guest-session.server";
 import type { MealDeckRuntimeEnv } from "./mealdeck-runtime-config";
 import { readMealDeckRuntimeConfig } from "./mealdeck-runtime-config";
@@ -169,7 +170,7 @@ export async function readWhatsAppCheckoutBinding(
     const expectedHash =
       handoff.requestHash && /^[a-f0-9]{64}$/.test(handoff.requestHash)
         ? handoff.requestHash
-        : normaliseCheckoutSelection(
+        : (await normalisePublishedCheckoutSelectionFromEnv(
             {
               action: "quote",
               fulfilment: draft.fulfilment,
@@ -178,8 +179,8 @@ export async function readWhatsAppCheckoutBinding(
               packing: draft.packingPlan,
               ...(draft.notes ? { notes: draft.notes } : {}),
             },
-            config.tenantId,
-          ).requestHash;
+            env, fetcher,
+          )).requestHash;
     return { store, claimHash, handoff, requestHash: expectedHash };
   } catch (error) {
     throw whatsappCheckoutError(error);

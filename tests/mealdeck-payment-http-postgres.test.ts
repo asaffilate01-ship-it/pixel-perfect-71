@@ -16,6 +16,15 @@ import { buildOrderingRoomsSql } from "../deploy/mealdeck/ordering-rooms.mjs";
 import { handleGroupOrdersRequest } from "../src/lib/mealdeck-group-rooms.server";
 import { groupOrderResultSchema } from "../src/lib/mealdeck-group-rooms";
 import { MEALDECK_STRIPE_API_VERSION } from "../src/lib/mealdeck-stripe.server";
+import { setupStaffCashOrdersFixture } from "./postgres/staff-cash-orders-fixture.mjs";
+import { buildStaffCashOrdersSql } from "../deploy/mealdeck/staff-cash-orders.mjs";
+import {
+  uuid_ossp,
+  installSimpleMenuPublicationDependencies,
+  createPublishedSimpleProduct,
+} from "./postgres/simple-menu-publication-fixture.mjs";
+import { handleCashOrdersRequest } from "../src/lib/mealdeck-cash-orders.server";
+import { handlePublicMenuRequest } from "../src/lib/mealdeck-public-menu.server";
 
 /** A real HTTP-handler -> Supabase named-RPC -> PostgreSQL contract test.
  * Auth and Stripe are simulated external services. Mock live-mode data exercises
@@ -27,13 +36,21 @@ async function integrationFixture(
   checkoutHostname = "checkout.stripe.com",
   orderingRooms = false,
   checkoutPath: "c" | "g" = "c",
+  simplePublication = false,
 ) {
-  const db = await createDatabase();
+  const db = await createDatabase(false, { uuid_ossp });
   try {
-    const f = await setupSharedPaymentsFixture(db);
-    await db.exec(buildCheckoutDomainSql());
-    await db.exec(buildCheckoutSessionPathsSql());
-    if (orderingRooms) await db.exec(buildOrderingRoomsSql());
+    const f = simplePublication
+      ? await setupStaffCashOrdersFixture(db)
+      : await setupSharedPaymentsFixture(db);
+    if (simplePublication) {
+      await db.exec(buildStaffCashOrdersSql());
+      await installSimpleMenuPublicationDependencies(db);
+    } else {
+      await db.exec(buildCheckoutDomainSql());
+      await db.exec(buildCheckoutSessionPathsSql());
+      if (orderingRooms) await db.exec(buildOrderingRoomsSql());
+    }
     const env = {
       MEALDECK_SUPABASE_URL: "https://paymentintegration.supabase.co",
       MEALDECK_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_payment_integration_fixture",
@@ -171,7 +188,7 @@ async function integrationFixture(
       // a mocked .rpc() could conceal the contract drift this test must detect.
       const candidates = (
         await db.query(
-          `select p.proargnames names,
+          `select coalesce(p.proargnames,array[]::text[]) names,
         array(select format_type(t,null) from unnest(p.proargtypes) t) types
         from pg_proc p where p.pronamespace='public'::regnamespace and p.proname=$1 and p.prokind='f'`,
           [name],
@@ -360,19 +377,21 @@ async function integrationFixture(
       );
     }) as typeof fetch;
     const post = async (
-      endpoint: "checkout" | "group-payments" | "terminal" | "group-orders",
+      endpoint: "checkout" | "group-payments" | "terminal" | "group-orders" | "ops/cash",
       body: unknown,
       actor?: keyof typeof tokens,
       cookie?: string,
     ) => {
       const handler =
-        endpoint === "checkout"
-          ? handleOnlineCheckoutRequest
-          : endpoint === "group-orders"
-            ? handleGroupOrdersRequest
-            : endpoint === "terminal"
-              ? handleTerminalRequest
-              : handleSharedPaymentsRequest;
+        endpoint === "ops/cash"
+          ? handleCashOrdersRequest
+          : endpoint === "checkout"
+            ? handleOnlineCheckoutRequest
+            : endpoint === "group-orders"
+              ? handleGroupOrdersRequest
+              : endpoint === "terminal"
+                ? handleTerminalRequest
+                : handleSharedPaymentsRequest;
       const response = await handler(
         new Request("https://mealdeck.co.uk/api/" + endpoint, {
           method: "POST",
@@ -443,6 +462,205 @@ function successful(result: { response: Response; body: unknown }) {
   expect(result.response.headers.get("Cache-Control")).toContain("no-store");
   return result.body;
 }
+
+test("published simple products cross real public, online, cash, Terminal and group SQL boundaries; withdrawal preserves original recovery", async () => {
+  const h = await integrationFixture("checkout.stripe.com", true, "c", true);
+  try {
+    const product = await createPublishedSimpleProduct(h.db, h.f, {
+      brandSlug: "skorch-burgers",
+      sectionId: "sides",
+      pricePence: 725,
+    });
+    expect(product.sku).not.toBe("md-simple-" + product.itemId);
+    const publicResponse = await handlePublicMenuRequest(
+      new Request("https://mealdeck.co.uk/api/public/menu"),
+      h.env,
+      h.fetcher,
+    );
+    assert.equal(publicResponse.status, 200, JSON.stringify(h.rpcErrors));
+    const publicMenu = await publicResponse.json();
+    expect(
+      publicMenu.items.find((item: { sku: string }) => item.sku === product.sku),
+    ).toMatchObject({
+      name: product.document.name,
+      pricePence: 725,
+      publication: { kind: "simple", brandId: "skorch-burgers", sectionId: "sides", revision: 1 },
+    });
+    expect(JSON.stringify(publicMenu)).not.toContain(product.itemId);
+    const oldNative = await h.post("terminal", { action: "catalogue" }, "staff");
+    successful(oldNative);
+    expect(JSON.stringify(oldNative.body)).not.toContain(product.sku);
+    const newNative = await h.post(
+      "terminal",
+      { action: "catalogue", catalogueVersion: 2 },
+      "staff",
+    );
+    successful(newNative);
+    expect(JSON.stringify(newNative.body)).toContain(product.sku);
+    const pick = { brandId: "skorch-burgers", itemId: product.sku, quantity: 1, selections: {} };
+    const quoteInput = {
+      action: "quote",
+      fulfilment: "pickup",
+      picks: [pick],
+      packing: { cutleryRequested: true, separateBags: false, bagCount: 1, allocations: [] },
+    };
+    const online = await h.post("checkout", quoteInput, "organiser");
+    successful(online);
+    expect(online.body.quote.grossPence).toBe(725);
+    expect(online.body.quote.lines[0].name).toBe(product.document.name);
+    const pay = {
+      action: "pay",
+      quoteId: online.body.quote.quoteId,
+      attemptId: h.f.next(),
+      reviewConfirmed: true,
+    };
+    const prepared = await h.post("checkout", pay, "organiser");
+    successful(prepared);
+    expect(prepared.body.orderId).toBeTruthy();
+    const terminal = await h.post("terminal", quoteInput, "staff");
+    successful(terminal);
+    expect(terminal.body.quote.grossPence).toBe(725);
+    const cashInput = {
+      ...quoteInput,
+      tenantId: h.f.tenantId,
+      locationId: h.f.locationId,
+      customerName: "Synthetic Customer",
+      customerPhone: "+447700900123",
+    };
+    const cash = await h.post("ops/cash", cashInput, "staff");
+    successful(cash);
+    expect(cash.body.quote.grossPence).toBe(725);
+    const cashAttempt = h.f.next();
+    const cashConfirmed = await h.post(
+      "ops/cash",
+      {
+        action: "confirm",
+        tenantId: h.f.tenantId,
+        locationId: h.f.locationId,
+        quoteId: cash.body.quote.quoteId,
+        attemptId: cashAttempt,
+        cashReceived: true,
+      },
+      "staff",
+    );
+    successful(cashConfirmed);
+    expect(cashConfirmed.body.order.verifiedPaid).toBe(true);
+
+    const session = await handleGroupOrdersRequest(
+      new Request("https://mealdeck.co.uk/api/group-orders"),
+      h.env,
+      h.fetcher,
+      () => Date.parse("2026-11-09T00:00:00Z"),
+    );
+    expect(session.status).toBe(200);
+    const cookie = session.headers.get("Set-Cookie")!.split(";")[0]!;
+    const created = await h.post(
+      "group-orders",
+      {
+        action: "create",
+        attemptId: h.f.next(),
+        name: "Synthetic Host",
+        inviteNames: [],
+        paymentMode: "organiser",
+        fulfilment: "pickup",
+        cutleryRequested: true,
+      },
+      "organiser",
+      cookie,
+    );
+    successful(created);
+    const roomId = created.body.room.roomId;
+    const saved = await h.post(
+      "group-orders",
+      { action: "save", roomId, version: created.body.room.people[0].version, picks: [pick] },
+      undefined,
+      cookie,
+    );
+    successful(saved);
+    const ready = await h.post(
+      "group-orders",
+      { action: "ready", roomId, version: saved.body.room.people[0].version, ready: true },
+      undefined,
+      cookie,
+    );
+    successful(ready);
+    const freeze = {
+      action: "finalize",
+      roomId,
+      revision: ready.body.room.revision,
+      attemptId: h.f.next(),
+      reviewConfirmed: true,
+    };
+    const frozen = await h.post("group-orders", freeze, "organiser", cookie);
+    successful(frozen);
+    expect(frozen.body.room.orderId).toBeTruthy();
+    expect(frozen.body.payment.bags[0].name).toBe("Synthetic Host");
+    expect(frozen.body.payment.totalPence).toBe(online.body.quote.totalPence);
+
+    await product.change(await product.context(), "withdraw");
+    const after = await handlePublicMenuRequest(
+      new Request("https://mealdeck.co.uk/api/public/menu"),
+      h.env,
+      h.fetcher,
+    );
+    expect(after.status).toBe(200);
+    expect(JSON.stringify(await after.json())).not.toContain(product.sku);
+    for (const [endpoint, body, actor] of [
+      ["checkout", quoteInput, "organiser"],
+      ["terminal", quoteInput, "staff"],
+      ["ops/cash", cashInput, "staff"],
+    ] as const) {
+      const rejected = await h.post(endpoint, body, actor);
+      expect(rejected.response.status).toBe(409);
+      expect(rejected.body.error).toBe("item_unavailable");
+    }
+    const freshMaterialisation = await h.post(
+      "terminal",
+      { action: "prepare", quoteId: terminal.body.quote.quoteId, attemptId: h.f.next() },
+      "staff",
+    );
+    expect(freshMaterialisation.response.status).toBeGreaterThanOrEqual(400);
+    const readsBeforeRecovery = h.rpcCalls.filter(
+      (call) => call.name === "mealdeck_checkout_simple_products",
+    ).length;
+    const resumed = await h.post("checkout", pay, "organiser");
+    successful(resumed);
+    expect(resumed.body).toEqual(prepared.body);
+    const originalCash = await h.post(
+      "ops/cash",
+      {
+        action: "status",
+        tenantId: h.f.tenantId,
+        locationId: h.f.locationId,
+        quoteId: cash.body.quote.quoteId,
+        attemptId: cashAttempt,
+      },
+      "staff",
+    );
+    successful(originalCash);
+    expect(originalCash.body.order.orderId).toBe(cashConfirmed.body.order.orderId);
+    const originalRoom = await h.post("group-orders", freeze, "organiser", cookie);
+    successful(originalRoom);
+    expect(originalRoom.body.room.orderId).toBe(frozen.body.room.orderId);
+    expect(
+      h.rpcCalls.filter((call) => call.name === "mealdeck_checkout_simple_products"),
+    ).toHaveLength(readsBeforeRecovery);
+    expect(
+      h.rpcCalls
+        .filter((call) => call.name === "mealdeck_checkout_simple_products")
+        .every(
+          (call) =>
+            call.role === "service_role" &&
+            call.args["p_tenant"] === h.f.tenantId &&
+            call.args["p_location"] === h.f.locationId,
+        ),
+    ).toBe(true);
+    expect(h.rpcErrors.filter((error) => error.code === "PGRST202")).toEqual([]);
+    expect(h.unexpectedRequests).toEqual([]);
+  } finally {
+    await h.db.close();
+  }
+}, 30_000);
 
 async function verifyGroupAndPhonePayments(hostname: string, checkoutPath: "c" | "g" = "c") {
   const h = await integrationFixture(hostname, false, checkoutPath);

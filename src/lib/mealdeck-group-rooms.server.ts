@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { CheckoutProblem, normaliseCheckoutSelection } from "./mealdeck-checkout-selection";
+import { CheckoutProblem, normaliseCheckoutSelection, type TrustedSimpleCheckoutProduct } from "./mealdeck-checkout-selection";
+import { normalisePublishedCheckoutSelection, readSimpleCheckoutProducts } from "./mealdeck-simple-products.server";
 import {
   GROUP_ORDER_JOIN_SECONDS,
   GROUP_ORDER_MAX_PEOPLE,
@@ -261,7 +262,7 @@ export function orderingRoomForBrowser(data: PaymentJson): GroupOrderRoom {
 }
 
 /** Identical dishes stay on distinct lines when they belong to different people. */
-export function finaliseOrderingSelection(room: GroupOrderRoom, tenantId: string) {
+export function finaliseOrderingSelection(room: GroupOrderRoom, tenantId: string, simpleProducts: readonly TrustedSimpleCheckoutProduct[] = []) {
   if (room.viewer.role !== "organiser")
     throw new CheckoutProblem("organiser_required", "Only the organiser can lock the order.", 403);
   const included = room.people.filter((person) => person.state === "ready" && person.picks?.length);
@@ -287,6 +288,7 @@ export function finaliseOrderingSelection(room: GroupOrderRoom, tenantId: string
       },
     },
     tenantId,
+    simpleProducts,
   );
   const packingPlan = {
     ...canonical.packingPlan,
@@ -584,14 +586,14 @@ export async function handleGroupOrdersRequest(
     }
     if (input.action === "save") {
       if (input.picks.length)
-        normaliseCheckoutSelection(
+        await normalisePublishedCheckoutSelection(
           {
             action: "quote",
             fulfilment: "pickup",
             picks: input.picks,
             packing: { cutleryRequested: false, separateBags: false, bagCount: 1, allocations: [] },
           },
-          clients.config.tenantId,
+          clients.config, clients.service,
         );
       return await result(
         await orderingRpc(clients, "mealdeck_update_ordering_choices", {
@@ -643,7 +645,11 @@ export async function handleGroupOrdersRequest(
       if (room.revision !== input.revision)
         throw orderingDatabaseError({ message: "ordering_revision_conflict" });
       if (!room.canFinalize) throw orderingDatabaseError({ message: "ordering_not_ready" });
-      const canonical = finaliseOrderingSelection(room, clients.config.tenantId);
+      const simpleProducts = await readSimpleCheckoutProducts(
+        room.people.filter((person) => person.state === "ready").flatMap((person) => person.picks ?? []),
+        clients.config, clients.service,
+      );
+      const canonical = finaliseOrderingSelection(room, clients.config.tenantId, simpleProducts);
       await verifyStripeAccount(stripe, fetcher);
       const tokens = canonical.packingPlan.bags.map((bag) => {
         const shareId = groupPaymentUuid(secret, "ordering-share", [

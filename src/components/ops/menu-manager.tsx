@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -14,7 +14,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { opsRpc } from "@/lib/mealdeck-ops-browser";
+import { OpsRequestError, opsRpc } from "@/lib/mealdeck-ops-browser";
 import type { OpsPermission } from "@/lib/mealdeck-ops-access";
 import type { OpsMenuItem, OpsTaxonomy } from "@/lib/mealdeck-ops-types";
 import { penceToPounds } from "@/lib/mealdeck-ops-math";
@@ -45,12 +45,21 @@ import { MenuKitchenRoute } from "./menu-kitchen-route";
 import { ModifierPricesPanel } from "./modifier-prices-panel";
 import { MenuCategoriesPanel } from "./menu-categories-panel";
 import { FoodInformationPanel } from "./food-information-panel";
+import { MenuProductCreation } from "./menu-product-creation";
+import { MenuPublicationPanel } from "./menu-publication-panel";
+import {
+  readMenuPublicationContext,
+  setMenuVisibilityChecked,
+  type MenuPublicationContext,
+} from "@/lib/mealdeck-menu-publication";
+import { readMenuPublicationRecovery } from "@/lib/mealdeck-menu-publication-recovery";
 import type { OpsMenuCategory } from "@/lib/mealdeck-ops-menu-structure";
 import "./menu-manager.css";
 
 type Props = {
   tenantId: string;
   locationId: string;
+  staffUserId: string;
   can: (permission: OpsPermission) => boolean;
   canGlobal: (permission: OpsPermission) => boolean;
   reload: () => Promise<void>;
@@ -86,7 +95,12 @@ function initialMenu(menu: unknown) {
 
 /** Each kitchen gets a fresh editor; late responses cannot update another scope. */
 export function OpsMenuPanel(props: Props) {
-  return <MenuManager key={props.tenantId + ":" + props.locationId} {...props} />;
+  return (
+    <MenuManager
+      key={props.tenantId + ":" + props.locationId + ":" + props.staffUserId}
+      {...props}
+    />
+  );
 }
 
 function MenuManager({
@@ -94,6 +108,7 @@ function MenuManager({
   taxonomy: initialTaxonomy,
   tenantId,
   locationId,
+  staffUserId,
   can,
   canGlobal,
   notice,
@@ -106,12 +121,27 @@ function MenuManager({
   const [taxonomy, setTaxonomy] = useState(initialTaxonomy);
   const [initial] = useState(() => initialMenu(menu));
   const [rows, setRows] = useState(initial.rows);
-  const [loadError, setLoadError] = useState(initial.error);
+  const [savedLoadError, setLoadError] = useState(initial.error);
   const [actionError, setActionError] = useState("");
   const [success, setSuccess] = useState("");
   const [feedbackArea, setFeedbackArea] = useState<"menu" | "editor" | "create">("menu");
   const [pending, setPending] = useState("");
   const [routingBusy, setRoutingBusy] = useState(false);
+  const [routingDirty, setRoutingDirty] = useState(false);
+  const [publicationBusy, setPublicationBusy] = useState(false);
+  const [publicationDirty, setPublicationDirty] = useState(false);
+  const [creationBusy, setCreationBusy] = useState(false);
+  const [creationDirty, setCreationDirty] = useState(false);
+  const [visibilityUnconfirmed, setVisibilityUnconfirmed] = useState(false);
+  const loadError = visibilityUnconfirmed
+    ? "The kitchen availability result is unconfirmed. Refresh menu to read its saved setting before another change; this check will not repeat the write."
+    : savedLoadError;
+  const [publicationContext, setPublicationContext] = useState<MenuPublicationContext | null>(null);
+  const [publicationVerified, setPublicationVerified] = useState(false);
+  const [publicationRefresh, setPublicationRefresh] = useState(0);
+  const [directItems, setDirectItems] = useState<Map<string, OpsMenuItem>>(() => new Map());
+  const directItemsRef = useRef(directItems);
+  directItemsRef.current = directItems;
   const [structureBusy, setStructureBusy] = useState(false);
   const [foodBusy, setFoodBusy] = useState(false);
   const [foodDirty, setFoodDirty] = useState(false);
@@ -124,15 +154,13 @@ function MenuManager({
   const [draft, setDraft] = useState<MenuProductDraft>(blankDraft);
   const [requestedItem, setRequestedItem] = useState<string | null>(null);
   const [focusEditor, setFocusEditor] = useState(0);
-  const [creating, setCreating] = useState(false);
-  const [newDraft, setNewDraft] = useState<MenuProductDraft>(blankDraft);
-  const [categoryId, setCategoryId] = useState("");
+  const [createOpenVersion, setCreateOpenVersion] = useState(0);
+  const [productReference, setProductReference] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkAction, setBulkAction] = useState<MenuBulkAction | null>(null);
   const [bulkProgress, setBulkProgress] = useState({ done: 0, total: 0 });
   const [confirmDeactivation, setConfirmDeactivation] = useState(false);
   const editorHeading = useRef<HTMLHeadingElement>(null);
-  const createHeading = useRef<HTMLHeadingElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const resultHeading = useRef<HTMLParagraphElement>(null);
   const bulkReview = useRef<HTMLDivElement>(null);
@@ -142,29 +170,44 @@ function MenuManager({
   dirtyHandler.current = onDirtyChange;
   const globalWrite = canGlobal("menu.write");
   const localWrite = can("menu.write");
-  const busy = !!pending || routingBusy || structureBusy || foodBusy || refreshing;
+  const busy =
+    !!pending ||
+    routingBusy ||
+    structureBusy ||
+    foodBusy ||
+    publicationBusy ||
+    creationBusy ||
+    refreshing;
+  const availableRows = [
+    ...rows,
+    ...[...directItems.values()].filter(
+      (item) => !rows.some((row) => row.item_id === item.item_id),
+    ),
+  ];
   const listedCurrent = rows.find((item) => item.item_id === selected?.item_id);
-  const missingCurrent = !!selected && !listedCurrent;
-  const writable = !busy && !loadError && !refreshError && !missingCurrent;
+  const directCurrent = selected ? directItems.get(selected.item_id) : null;
+  const missingCurrent = !!selected && !listedCurrent && !directCurrent;
+  const directUnverified = !!selected && !listedCurrent && !!directCurrent && !publicationVerified;
+  const writable = !busy && !loadError && !refreshError && !missingCurrent && !directUnverified;
   // A failed refresh blocks writes, not the local draft. Keep the form usable
   // while staff recover their connection; save still requires a verified menu.
   const draftEditable = globalWrite && !busy;
   // Keep the selected editor mounted if a refreshed bounded list omits it.
   // Its retained text is a local draft; writes require a current authorised row.
-  const current = listedCurrent ?? selected;
+  const current = listedCurrent ?? directCurrent ?? selected;
   const productDirty = !!selected && menuDraftHasChanges(draft, selected);
-  const dirty = productDirty || foodDirty;
+  const dirty = productDirty || foodDirty || publicationDirty || routingDirty;
   const changedElsewhere = !!current && !!selected && menuMasterChanged(selected, current);
-  const newDirty = !!(newDraft.name || newDraft.description || newDraft.price);
-  const protectedEditor = dirty || newDirty || categoryDirty || modifierDirty || busy;
-  const brands = menuBrandChoices(rows);
-  const categories = menuCategoryChoices(rows, filters.brand);
-  const matchingScope = filterMenuItems(rows, { ...filters, visibility: "all" });
+  const protectedEditor =
+    dirty || creationDirty || categoryDirty || modifierDirty || visibilityUnconfirmed || busy;
+  const brands = menuBrandChoices(availableRows);
+  const categories = menuCategoryChoices(availableRows, filters.brand);
+  const matchingScope = filterMenuItems(availableRows, { ...filters, visibility: "all" });
   const counts = menuVisibilityCounts(matchingScope);
-  const filtered = filterMenuItems(rows, filters);
+  const filtered = filterMenuItems(availableRows, filters);
   const shown = filtered.slice(0, limit);
-  const selectedRows = rows.filter((item) => selectedIds.has(item.item_id));
-  const bulkTargets = bulkAction ? menuBulkTargets(rows, selectedIds, bulkAction) : [];
+  const selectedRows = availableRows.filter((item) => selectedIds.has(item.item_id));
+  const bulkTargets = bulkAction ? menuBulkTargets(availableRows, selectedIds, bulkAction) : [];
   const allShownSelected = shown.length > 0 && shown.every((item) => selectedIds.has(item.item_id));
   const hasFilters = !!(
     filters.query ||
@@ -192,6 +235,21 @@ function MenuManager({
       setTaxonomy(initialTaxonomy);
     }
   }, [menu, initialTaxonomy]);
+  useEffect(() => {
+    try {
+      const retained = readMenuPublicationRecovery(sessionStorage, {
+        tenantId,
+        locationId,
+        actorId: staffUserId,
+      });
+      if (retained)
+        void openProductById(retained.itemId).catch((reason) => setActionError(message(reason)));
+    } catch (reason) {
+      setActionError(message(reason));
+    }
+    // The manager is keyed by the authenticated staff member and kitchen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (!focusEditor || !editorHeading.current) return;
     editorHeading.current.focus({ preventScroll: true });
@@ -224,6 +282,10 @@ function MenuManager({
   function selectProduct(item: OpsMenuItem) {
     setFoodReset((value) => value + 1);
     setFoodDirty(false);
+    setPublicationDirty(false);
+    setRoutingDirty(false);
+    setPublicationContext(null);
+    setPublicationVerified(false);
     setSelected(item);
     setDraft(menuProductDraft(item));
     setRequestedItem(null);
@@ -246,12 +308,70 @@ function MenuManager({
   }
 
   async function readMenu() {
-    return parseOpsMenuItems(
+    const next = parseOpsMenuItems(
       await opsRpc<unknown>("mealdeck_ops_menu_list", {
         p_tenant: tenantId,
         p_location: locationId,
       }),
     );
+    const missing = [...directItemsRef.current.keys()].filter(
+      (itemId) => !next.some((item) => item.item_id === itemId),
+    );
+    const details = await Promise.all(
+      missing.map((itemId) => readMenuPublicationContext({ tenantId, locationId }, itemId)),
+    );
+    return [...next, ...details.map((detail) => detail.item)];
+  }
+
+  function publicationContextRead(next: MenuPublicationContext) {
+    setDirectItems((previous) => new Map(previous).set(next.item.item_id, next.item));
+    setRows((previous) =>
+      previous.map((item) => (item.item_id === next.item.item_id ? next.item : item)),
+    );
+    if (selected?.item_id === next.item.item_id) {
+      setPublicationContext(next);
+      setPublicationVerified(true);
+    }
+  }
+
+  async function openProductById(itemId: string) {
+    if (!uuid.test(itemId)) throw new Error("Enter a valid saved product reference.");
+    if (actionLock.current)
+      throw new Error("Wait for the current menu request before opening another product.");
+    actionLock.current = true;
+    setPending("direct");
+    const cycle = generation.current;
+    try {
+      const next = await readMenuPublicationContext({ tenantId, locationId }, itemId);
+      if (cycle !== generation.current) return;
+      setDirectItems((previous) => new Map(previous).set(itemId, next.item));
+      setProductReference(itemId);
+      setFilters({
+        query: "",
+        brand: next.item.brand_id ?? UNASSIGNED_MENU_BRAND,
+        category: "",
+        visibility: "all",
+      });
+      setLimit(pageSize);
+      setFeedbackArea("editor");
+      if (dirty) {
+        if (selected?.item_id !== itemId) setRequestedItem(itemId);
+        else {
+          setPublicationContext(next);
+          setPublicationVerified(true);
+        }
+        setFocusEditor((value) => value + 1);
+      } else {
+        selectProduct(next.item);
+        setPublicationContext(next);
+        setPublicationVerified(true);
+      }
+    } finally {
+      if (cycle === generation.current) {
+        actionLock.current = false;
+        setPending("");
+      }
+    }
   }
 
   async function categorySaved(saved: OpsMenuCategory) {
@@ -309,6 +429,7 @@ function MenuManager({
       if (cycle !== generation.current) return;
       setRows(next);
       setLoadError("");
+      setVisibilityUnconfirmed(false);
     } catch (reason) {
       if (cycle === generation.current) setLoadError(message(reason));
     } finally {
@@ -372,7 +493,27 @@ function MenuManager({
           "The new product could not be confirmed. Reload the menu and check whether it was added before trying again.",
         );
         setActionError(message(reason));
-      } else setActionError(message(reason));
+      } else {
+        if (
+          action.startsWith("visibility:") &&
+          !(
+            reason instanceof OpsRequestError &&
+            [
+              "conflict",
+              "invalid_transition",
+              "unconfigured",
+              "forbidden",
+              "unauthenticated",
+            ].includes(reason.code)
+          )
+        ) {
+          setVisibilityUnconfirmed(true);
+          setLoadError(
+            "The kitchen availability result is unconfirmed. Refresh menu to read its saved setting before another change; this check will not repeat the write.",
+          );
+        }
+        setActionError(message(reason));
+      }
     } finally {
       if (cycle === generation.current) {
         actionLock.current = false;
@@ -386,16 +527,17 @@ function MenuManager({
     await commit(
       `visibility:${item.item_id}`,
       async () => {
-        const saved = await opsRpc<unknown>("mealdeck_ops_set_menu_visibility", {
-          p_tenant: tenantId,
-          p_location: locationId,
-          p_item: item.item_id,
-          p_visible: !item.visible,
-        });
-        if (saved !== true)
+        const reviewed = await readMenuPublicationContext({ tenantId, locationId }, item.item_id);
+        if (reviewed.item.visible !== item.visible || reviewed.item.active !== item.active)
           throw new Error(
-            "The menu visibility change was not confirmed. Reload before trying again.",
+            "The kitchen menu setting changed. Reload it before choosing another change.",
           );
+        const saved = await setMenuVisibilityChecked(
+          { tenantId, locationId },
+          reviewed,
+          !item.visible,
+        );
+        publicationContextRead(saved);
       },
       item.visible
         ? `${item.item_name} is hidden from this kitchen's MealDeck menu.`
@@ -490,13 +632,12 @@ function MenuManager({
       onProgress: (done, total) => setBulkProgress({ done, total }),
       transport: {
         read: readMenu,
-        setVisibility: (itemId, visible) =>
-          opsRpc<unknown>("mealdeck_ops_set_menu_visibility", {
-            p_tenant: tenantId,
-            p_location: locationId,
-            p_item: itemId,
-            p_visible: visible,
-          }),
+        setVisibility: async (itemId, visible) => {
+          const reviewed = await readMenuPublicationContext({ tenantId, locationId }, itemId);
+          const saved = await setMenuVisibilityChecked({ tenantId, locationId }, reviewed, visible);
+          publicationContextRead(saved);
+          return true;
+        },
         updateProduct: async (item, expected) => {
           const request = buildMenuMasterUpdateInput(tenantId, expected, {
             name: item.item_name,
@@ -549,50 +690,8 @@ function MenuManager({
     }
   }
 
-  async function createProduct(event: FormEvent) {
-    event.preventDefault();
-    if (!globalWrite || !writable) return;
-    setFeedbackArea("create");
-    const category = taxonomy.find((entry) => entry.category_id === categoryId);
-    if (!category) {
-      setActionError("Choose an approved brand and category for the new product.");
-      return;
-    }
-    const checked = validateMenuProductDraft(newDraft);
-    if (!checked.valid) {
-      setActionError(checked.message);
-      return;
-    }
-    await commit(
-      "create",
-      async () => {
-        const created = await opsRpc<unknown>("mealdeck_ops_create_menu_item", {
-          p_tenant: tenantId,
-          p_brand: category.brand_id,
-          p_category: category.category_id,
-          p_name: checked.name,
-          p_description: checked.description,
-          p_price_pence: checked.pricePence,
-        });
-        if (typeof created !== "string" || !uuid.test(created))
-          throw new Error("The new product could not be confirmed.");
-        return created;
-      },
-      `${checked.name} saved as an inactive internal catalogue draft. Kitchen routing and activation are separate from the reviewed storefront mapping needed to publish a new product.`,
-      () => {
-        setNewDraft(blankDraft());
-        setCreating(false);
-      },
-    );
-  }
-
   function openCreate() {
-    setCreating(true);
-    setFeedbackArea("create");
-    window.requestAnimationFrame(() => {
-      createHeading.current?.focus({ preventScroll: true });
-      createHeading.current?.scrollIntoView({ block: "start", behavior: "auto" });
-    });
+    setCreateOpenVersion((value) => value + 1);
   }
 
   const feedback = (
@@ -675,9 +774,45 @@ function MenuManager({
         </div>
       </section>
 
-      {!(feedbackArea === "editor" && current) &&
-        !(feedbackArea === "create" && creating) &&
-        feedback}
+      {!(feedbackArea === "editor" && current) && feedback}
+      <details className="md-ops-card p-4">
+        <summary className="min-h-11 cursor-pointer font-semibold">
+          Open a saved product reference
+        </summary>
+        <p className="mt-2 text-sm md-ops-muted">
+          Use the reference from a confirmed creation to open a product directly, including one
+          outside the loaded product list.
+        </p>
+        <form
+          className="mt-3 space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (busy) return;
+            void openProductById(productReference.trim()).catch((reason) =>
+              setActionError(message(reason)),
+            );
+          }}
+        >
+          <label className="block text-sm font-semibold" htmlFor={id + "-reference"}>
+            Saved product reference
+          </label>
+          <input
+            id={id + "-reference"}
+            className="md-ops-field"
+            value={productReference}
+            maxLength={36}
+            disabled={busy}
+            onChange={(event) => setProductReference(event.target.value)}
+          />
+          <button
+            type="submit"
+            className="md-ops-button md-ops-secondary"
+            disabled={busy || !uuid.test(productReference.trim())}
+          >
+            Open product by reference
+          </button>
+        </form>
+      </details>
 
       <div className="md-menu-layout">
         <section
@@ -709,7 +844,7 @@ function MenuManager({
                 value={filters.brand}
                 onChange={(event) => setFilter("brand", event.target.value)}
               >
-                <option value="">All brands ({rows.length})</option>
+                <option value="">All brands ({availableRows.length})</option>
                 {brands.map((brand) => (
                   <option key={brand.id} value={brand.id}>
                     {brand.name} ({brand.count})
@@ -750,7 +885,7 @@ function MenuManager({
           <div className="md-menu-result-line">
             <p ref={resultHeading} tabIndex={-1} role="status">
               {filtered.length} {filtered.length === 1 ? "product" : "products"}
-              {hasFilters ? ` of ${rows.length}` : ""}
+              {hasFilters ? ` of ${availableRows.length}` : ""}
             </p>
             {hasFilters && (
               <button
@@ -988,9 +1123,11 @@ function MenuManager({
           {filtered.length === 0 && (
             <div className="md-menu-empty">
               <SlidersHorizontal className="size-6" aria-hidden="true" />
-              <h3>{rows.length ? "No products match these filters" : "No saved products yet"}</h3>
+              <h3>
+                {availableRows.length ? "No products match these filters" : "No saved products yet"}
+              </h3>
               <p>
-                {rows.length
+                {availableRows.length
                   ? "Try another brand, category or search term."
                   : globalWrite
                     ? "Add a product to an approved brand and category to start its kitchen setup."
@@ -1057,10 +1194,11 @@ function MenuManager({
                 <p className="md-menu-product-brand mt-2">
                   {current.brand_name ?? "Unassigned brand"} · {current.category_name}
                 </p>
-                {missingCurrent && (
+                {(missingCurrent || directUnverified) && (
                   <p role="alert" className="md-menu-review">
-                    This product was not returned in the latest menu list. Your last loaded details
-                    and draft are retained. Reload the menu to verify access before saving.
+                    This product needs a current direct detail check. Your last loaded details and
+                    draft are retained. Reload its publication details to verify access before
+                    saving.
                   </p>
                 )}
                 {requestedItem && (
@@ -1081,7 +1219,7 @@ function MenuManager({
                         disabled={busy}
                         onClick={() => {
                           if (busy || actionLock.current) return;
-                          const next = rows.find((item) => item.item_id === requestedItem);
+                          const next = availableRows.find((item) => item.item_id === requestedItem);
                           if (next) selectProduct(next);
                           else setRequestedItem(null);
                         }}
@@ -1246,8 +1384,42 @@ function MenuManager({
                     </div>
                   )}
                 </form>
+                <div className="mt-5">
+                  <MenuKitchenRoute
+                    key={current.item_id + ":" + foodReset}
+                    tenantId={tenantId}
+                    locationId={locationId}
+                    itemId={current.item_id}
+                    context={
+                      publicationContext?.item.item_id === current.item_id
+                        ? publicationContext
+                        : null
+                    }
+                    disabled={
+                      !!pending ||
+                      foodBusy ||
+                      publicationBusy ||
+                      creationBusy ||
+                      structureBusy ||
+                      !!loadError ||
+                      refreshing ||
+                      !!refreshError ||
+                      missingCurrent ||
+                      foodDirty ||
+                      publicationDirty
+                    }
+                    canWrite={localWrite}
+                    canActivate={globalWrite}
+                    onContext={(next) => {
+                      publicationContextRead(next);
+                      setPublicationRefresh((value) => value + 1);
+                    }}
+                    onBusyChange={setRoutingBusy}
+                    onDirtyChange={setRoutingDirty}
+                  />
+                </div>
                 <FoodInformationPanel
-                  key={current.item_id + ":" + foodReset}
+                  key={"food:" + current.item_id + ":" + foodReset}
                   tenantId={tenantId}
                   locationId={locationId}
                   itemId={current.item_id}
@@ -1261,30 +1433,61 @@ function MenuManager({
                   disabled={
                     !!pending ||
                     routingBusy ||
+                    publicationBusy ||
+                    creationBusy ||
                     structureBusy ||
                     !!loadError ||
                     refreshing ||
                     !!refreshError ||
-                    missingCurrent
+                    missingCurrent ||
+                    publicationDirty
                   }
+                  onSaved={() => setPublicationRefresh((value) => value + 1)}
                   onBusyChange={setFoodBusy}
                   onDirtyChange={setFoodDirty}
                 />
-                {!current.active && localWrite && (
-                  <div className="mt-5">
-                    <MenuKitchenRoute
-                      key={current.item_id}
-                      tenantId={tenantId}
-                      locationId={locationId}
-                      itemId={current.item_id}
-                      disabled={
-                        !!pending || !!loadError || refreshing || !!refreshError || missingCurrent
-                      }
-                      canActivate={globalWrite}
-                      onBusyChange={setRoutingBusy}
-                    />
-                  </div>
-                )}
+                <MenuPublicationPanel
+                  key={"publication:" + current.item_id + ":" + foodReset}
+                  tenantId={tenantId}
+                  locationId={locationId}
+                  staffUserId={staffUserId}
+                  itemId={current.item_id}
+                  canPublish={globalWrite}
+                  disabled={
+                    !!pending ||
+                    routingBusy ||
+                    foodBusy ||
+                    creationBusy ||
+                    structureBusy ||
+                    !!loadError ||
+                    refreshing ||
+                    !!refreshError ||
+                    missingCurrent ||
+                    productDirty ||
+                    foodDirty ||
+                    routingDirty
+                  }
+                  sourceVersion={JSON.stringify([
+                    current.item_name,
+                    current.description,
+                    current.price_pence,
+                    current.location_price_pence,
+                    current.active,
+                    current.visible,
+                    current.allergens,
+                  ])}
+                  refreshVersion={JSON.stringify([refreshVersion, publicationRefresh])}
+                  onContext={publicationContextRead}
+                  onVerifiedChange={setPublicationVerified}
+                  onSaved={(saved) =>
+                    notice(
+                      `Product ${saved.action === "publish" ? "publication" : "withdrawal"} confirmed at revision ${saved.revision}.`,
+                    )
+                  }
+                  onOpenPending={openProductById}
+                  onBusyChange={setPublicationBusy}
+                  onDirtyChange={setPublicationDirty}
+                />
                 <a href={"#" + id + "-modifiers"} className="md-menu-modifier-link">
                   <ArrowDown className="size-4" aria-hidden="true" /> Manage add-ons and upgrades
                 </a>
@@ -1292,108 +1495,28 @@ function MenuManager({
             )}
           </section>
 
-          {globalWrite && (
-            <section
-              className="md-ops-card md-menu-create"
-              aria-labelledby={id + "-create-heading"}
-            >
-              <div className="md-menu-create-heading">
-                <h2 ref={createHeading} tabIndex={-1} id={id + "-create-heading"}>
-                  Add a product
-                </h2>
-                <button
-                  type="button"
-                  className="md-ops-button md-ops-secondary"
-                  disabled={busy}
-                  aria-expanded={creating}
-                  aria-controls={id + "-create-form"}
-                  onClick={() => setCreating((value) => !value)}
-                >
-                  {creating ? "Collapse" : "Open"}
-                </button>
-              </div>
-              <p className="md-ops-muted mt-2">
-                Save an internal catalogue draft, assign its kitchen and review it before
-                activation. New products also need a reviewed storefront mapping before customers
-                can order them.
-              </p>
-              {creating && (
-                <form
-                  id={id + "-create-form"}
-                  className="md-menu-product-form"
-                  onSubmit={(event) => void createProduct(event)}
-                >
-                  <fieldset disabled={!writable}>
-                    <label htmlFor={id + "-create-category"}>
-                      Brand and category
-                      <select
-                        id={id + "-create-category"}
-                        className="md-ops-field"
-                        value={categoryId}
-                        required
-                        onChange={(event) => setCategoryId(event.target.value)}
-                      >
-                        <option value="">Choose an approved category…</option>
-                        {taxonomy.map((category) => (
-                          <option key={category.category_id} value={category.category_id}>
-                            {category.brand_name} · {category.category_name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label htmlFor={id + "-create-name"}>
-                      Product name
-                      <input
-                        id={id + "-create-name"}
-                        className="md-ops-field"
-                        value={newDraft.name}
-                        maxLength={140}
-                        required
-                        onChange={(event) => setNewDraft({ ...newDraft, name: event.target.value })}
-                      />
-                    </label>
-                    <label htmlFor={id + "-create-price"}>
-                      Base price (£)
-                      <input
-                        id={id + "-create-price"}
-                        className="md-ops-field"
-                        inputMode="decimal"
-                        value={newDraft.price}
-                        required
-                        onChange={(event) =>
-                          setNewDraft({ ...newDraft, price: event.target.value })
-                        }
-                      />
-                    </label>
-                    <label htmlFor={id + "-create-description"}>
-                      Description
-                      <textarea
-                        id={id + "-create-description"}
-                        className="md-ops-field"
-                        rows={3}
-                        value={newDraft.description}
-                        maxLength={2000}
-                        onChange={(event) =>
-                          setNewDraft({ ...newDraft, description: event.target.value })
-                        }
-                      />
-                    </label>
-                  </fieldset>
-                  <button
-                    type="submit"
-                    className="md-ops-button md-ops-primary mt-4"
-                    disabled={!writable || !categoryId}
-                  >
-                    <Plus className="size-4" aria-hidden="true" />
-                    {pending === "create" ? "Creating…" : "Save inactive draft"}
-                  </button>
-                  {feedbackArea === "create" && (success || loadError || actionError) && (
-                    <div className="md-menu-editor-feedback">{feedback}</div>
-                  )}
-                </form>
-              )}
-            </section>
-          )}
+          <MenuProductCreation
+            tenantId={tenantId}
+            locationId={locationId}
+            staffUserId={staffUserId}
+            canWrite={globalWrite}
+            disabled={
+              !!pending ||
+              routingBusy ||
+              structureBusy ||
+              foodBusy ||
+              publicationBusy ||
+              publicationDirty ||
+              !!loadError ||
+              refreshing ||
+              !!refreshError
+            }
+            openVersion={createOpenVersion}
+            refreshVersion={refreshVersion}
+            onCreated={openProductById}
+            onDirtyChange={setCreationDirty}
+            onBusyChange={setCreationBusy}
+          />
         </div>
       </div>
       <div id={id + "-categories"} className="md-menu-modifiers">

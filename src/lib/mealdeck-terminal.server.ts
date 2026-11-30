@@ -5,8 +5,10 @@ import { launchMenuBrands, LAUNCH_MENU_PRICE_REVISION } from "./launch-menu-cata
 import {
   CheckoutProblem,
   checkoutQuoteInput,
-  normaliseCheckoutSelection,
 } from "./mealdeck-checkout-selection";
+import { normalisePublishedCheckoutSelection } from "./mealdeck-simple-products.server";
+import { readPublicMenuSnapshot } from "./mealdeck-public-menu.server";
+import { hydrateMealDeckPublicMenu } from "./mealdeck-public-menu";
 import { kitchenAcceptsNewOrders, parseKitchenAvailability } from "./mealdeck-kitchen-availability";
 import {
   cancelOrderCollection,
@@ -50,7 +52,7 @@ const inputSchema = z.union([
   z.strictObject({ action: z.literal("bootstrap") }),
   z.strictObject({ action: z.literal("config") }),
   z.strictObject({ action: z.literal("connection_token") }),
-  z.strictObject({ action: z.literal("catalogue") }),
+  z.strictObject({ action: z.literal("catalogue"), catalogueVersion: z.literal(2).optional() }),
   z.strictObject({
     action: z.literal("lookup"),
     reference: z.union([z.uuid(), z.string().regex(/^\d{4}$/)]),
@@ -403,19 +405,31 @@ export async function handleTerminalRequest(
           admission,
         ),
       });
-    if (input.action === "catalogue")
+    if (input.action === "catalogue") {
+      if (input.catalogueVersion === 2) {
+        let snapshot;
+        try { snapshot = await readPublicMenuSnapshot(env, fetcher); }
+        catch { throw paymentUnavailable("The current menu could not be verified. Refresh the menu before starting a sale."); }
+        return respond({
+          catalogueVersion: 2,
+          brands: hydrateMealDeckPublicMenu(snapshot),
+          priceRevision: LAUNCH_MENU_PRICE_REVISION,
+          notice: "Current menu availability is checked again with the kitchen quote. Review the exact total before collecting payment.",
+        });
+      }
       return respond({
         brands: launchMenuBrands,
         priceRevision: LAUNCH_MENU_PRICE_REVISION,
         notice:
           "Menu prices are for planning. Review the current kitchen total before collecting payment.",
       });
+    }
     if (input.action === "quote") {
       if (!admission)
         throw paymentUnavailable(
           "The kitchen is not accepting new phone payments. Existing payment results can still be checked.",
         );
-      const selection = normaliseCheckoutSelection(input, clients.config.tenantId);
+      const selection = await normalisePublishedCheckoutSelection(input, clients.config, clients.service);
       return respond({
         quote: publicQuote(
           await paymentRpc(clients.service, "mealdeck_create_terminal_quote", {

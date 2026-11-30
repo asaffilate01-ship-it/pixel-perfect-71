@@ -173,7 +173,31 @@ export function LaunchBasket({
           <ul className="lmb-list" aria-label="Basket selections">
             {picks.map((pick, index) => {
               const found = findLaunchMenuItem(pick.brandId, pick.itemId, catalogue);
-              if (!found) return null;
+              if (!found) return (
+                <li key={pick.key} className="lmb-item">
+                  <div className="lmb-item-heading">
+                    <div>
+                      <h3>{pick.quantity} × Saved item unavailable</h3>
+                      <p>This item is not in the current menu. Remove it or choose another dish.</p>
+                    </div>
+                  </div>
+                  <div className="lmb-item-actions">
+                    <button type="button" className="lmb-remove"
+                      aria-label={"Remove unavailable selection " + (index + 1)}
+                      ref={(node) => {
+                        if (node) removeButtonRefs.current.set(pick.key, node);
+                        else removeButtonRefs.current.delete(pick.key);
+                      }}
+                      onClick={() => {
+                        const neighbour = picks[index + 1] ?? picks[index - 1];
+                        focusAfterAction.current = { type: "remove", key: neighbour?.key };
+                        onRemove(pick);
+                      }}>
+                      <Trash2 size={18} aria-hidden="true" /> Remove
+                    </button>
+                  </div>
+                </li>
+              );
               const controlName = found.item.name + " from " + found.section.title;
               const price = basketPrice.lines[index]!;
               const groups = launchItemGroups(found.brand, found.item);

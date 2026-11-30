@@ -1,0 +1,134 @@
+name: Product publication browser QA
+on:
+  pull_request:
+    paths:
+      - "src/components/ops/operations-workspace.tsx"
+      - "src/components/ops/menu-workspace.tsx"
+      - "src/components/ops/menu-manager.tsx"
+      - "src/components/ops/menu-publication-panel.tsx"
+      - "src/components/ops/menu-product-creation.tsx"
+      - "src/components/ops/menu-kitchen-route.tsx"
+      - "src/components/menus/launch-menu-browser.tsx"
+      - "src/components/menus/launch-basket.tsx"
+      - "src/components/group-room-menu.tsx"
+      - "src/components/ops/cash-order-panel.tsx"
+      - "src/lib/launch-menu-*.ts"
+      - "src/lib/mealdeck-public-menu*.ts"
+      - "src/lib/mealdeck-simple-products*.ts"
+      - "src/lib/mealdeck-menu-publication.ts"
+      - "src/lib/mealdeck-menu-create-recovery.ts"
+      - "src/components/ops/menu-categories-panel.tsx"
+      - "src/components/ops/modifier-prices-panel.tsx"
+      - "src/components/ops/menu-manager.css"
+      - "src/components/ops/food-information-panel.tsx"
+      - "src/components/ops/ops-theme.css"
+      - "src/components/ops/operations-mobile.css"
+      - "src/components/ops/staff-mobile-navigation.tsx"
+      - "src/lib/mealdeck-ops-access.ts"
+      - "src/lib/mealdeck-ops-browser.ts"
+      - "src/lib/mealdeck-menu-manager.ts"
+      - "src/lib/mealdeck-menu-master-update.ts"
+      - "src/lib/mealdeck-ops-menu-structure.ts"
+      - "src/lib/mealdeck-menu-publication-*.ts"
+      - "src/lib/mealdeck*food-information*.ts"
+      - "src/styles*.css"
+      - "package.json"
+      - "bun.lock"
+      - "tests/fixtures/menu-publication/**"
+      - "scripts/audit-mealdeck-menu-publication.mjs"
+      - "scripts/qa-mealdeck-simple-product-customer.mjs"
+      - ".github/workflows/menu-publication-qa.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/components/ops/operations-workspace.tsx"
+      - "src/components/ops/menu-workspace.tsx"
+      - "src/components/ops/menu-manager.tsx"
+      - "src/components/ops/menu-publication-panel.tsx"
+      - "src/components/ops/menu-product-creation.tsx"
+      - "src/components/ops/menu-kitchen-route.tsx"
+      - "src/components/menus/launch-menu-browser.tsx"
+      - "src/components/menus/launch-basket.tsx"
+      - "src/components/group-room-menu.tsx"
+      - "src/components/ops/cash-order-panel.tsx"
+      - "src/lib/launch-menu-*.ts"
+      - "src/lib/mealdeck-public-menu*.ts"
+      - "src/lib/mealdeck-simple-products*.ts"
+      - "src/lib/mealdeck-menu-publication.ts"
+      - "src/lib/mealdeck-menu-create-recovery.ts"
+      - "src/components/ops/menu-categories-panel.tsx"
+      - "src/components/ops/modifier-prices-panel.tsx"
+      - "src/components/ops/menu-manager.css"
+      - "src/components/ops/food-information-panel.tsx"
+      - "src/components/ops/ops-theme.css"
+      - "src/components/ops/operations-mobile.css"
+      - "src/components/ops/staff-mobile-navigation.tsx"
+      - "src/lib/mealdeck-ops-access.ts"
+      - "src/lib/mealdeck-ops-browser.ts"
+      - "src/lib/mealdeck-menu-manager.ts"
+      - "src/lib/mealdeck-menu-master-update.ts"
+      - "src/lib/mealdeck-ops-menu-structure.ts"
+      - "src/lib/mealdeck-menu-publication-*.ts"
+      - "src/lib/mealdeck*food-information*.ts"
+      - "src/styles*.css"
+      - "package.json"
+      - "bun.lock"
+      - "tests/fixtures/menu-publication/**"
+      - "scripts/audit-mealdeck-menu-publication.mjs"
+      - "scripts/qa-mealdeck-simple-product-customer.mjs"
+      - ".github/workflows/menu-publication-qa.yml"
+permissions:
+  contents: read
+concurrency:
+  group: mealdeck-menu-publication-qa-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  publication-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install application and isolated browser dependencies
+        run: |
+          npm install --global bun@1.4.4 --no-audit --no-fund
+          bun install --frozen-lockfile
+          echo "MEALDECK_BROWSER_QA_PACKAGES=${RUNNER_TEMP}/mealdeck-ops-browser-tools" >> "$GITHUB_ENV"
+          npm install --prefix "$RUNNER_TEMP/mealdeck-ops-browser-tools" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.58.2 axe-core@4.11.1
+          "$RUNNER_TEMP/mealdeck-ops-browser-tools/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Verify product publication, draft recovery and customer baskets in Chromium and WebKit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p menu-publication-qa-results
+          bunx --no-install vite --config tests/fixtures/menu-publication/vite.config.ts > menu-publication-qa-results/server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 90); do
+            if curl -fsS --max-time 3 http://127.0.0.1:4179/tests/fixtures/menu-publication/__menu-publication-qa.html -o /dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          if test "$ready" != 1; then
+            tail -80 menu-publication-qa-results/server.log
+            exit 1
+          fi
+          node scripts/audit-mealdeck-menu-publication.mjs
+      - name: Publish synthetic keyboard, layout and recovery findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mealdeck-menu-publication-qa
+          path: menu-publication-qa-results/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Add operations QA summary
+        if: always()
+        run: |
+          if test -f menu-publication-qa-results/summary.md; then
+            cat menu-publication-qa-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi

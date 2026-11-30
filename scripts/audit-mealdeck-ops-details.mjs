@@ -59,13 +59,29 @@ async function inspect(page, phase) {
   assert.deepEqual(violations, [], phase + ": accessible labels, statuses and contrast");
 }
 
-for (const [engineName, engine] of [
+const engines = [
   ["chromium", chromium],
   ["webkit", webkit],
-]) {
-  const browser = await engine.launch();
+].filter(
+  ([name]) =>
+    !process.env.MEALDECK_BROWSER_QA_ENGINES ||
+    process.env.MEALDECK_BROWSER_QA_ENGINES.split(",").includes(name),
+);
+assert.ok(engines.length > 0, "Select at least one supported browser engine.");
+const selectedProfiles = profiles.filter(
+  (profile) =>
+    !process.env.MEALDECK_BROWSER_QA_PROFILE ||
+    profile.name === process.env.MEALDECK_BROWSER_QA_PROFILE,
+);
+assert.ok(selectedProfiles.length > 0, "Select at least one supported viewport profile.");
+for (const [engineName, engine] of engines) {
+  const browser = await engine.launch(
+    engineName === "chromium" && process.env.MEALDECK_CHROMIUM_PATH
+      ? { executablePath: process.env.MEALDECK_CHROMIUM_PATH, args: ["--no-sandbox"] }
+      : {},
+  );
   try {
-    for (const profile of profiles) {
+    for (const profile of selectedProfiles) {
       const label = engineName + "-" + profile.name;
       const context = await browser.newContext({
         viewport: { width: profile.width, height: profile.height },
@@ -376,6 +392,6 @@ await writeFile(
 );
 assert.equal(
   results.filter((result) => result.passed).length,
-  8,
-  "Every operations detail profile must pass",
+  engines.length * selectedProfiles.length,
+  "Every selected operations detail profile must pass",
 );

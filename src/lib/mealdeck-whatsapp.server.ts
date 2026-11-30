@@ -1,4 +1,5 @@
-import { CheckoutProblem, normaliseCheckoutSelection } from "./mealdeck-checkout-selection";
+import { CheckoutProblem } from "./mealdeck-checkout-selection";
+import { normalisePublishedCheckoutSelectionFromEnv } from "./mealdeck-simple-products.server";
 import { guestTokenHash } from "./mealdeck-guest-session.server";
 import { handlePublicMenuRequest } from "./mealdeck-public-menu.server";
 import { parseMealDeckPublicMenu, type MealDeckPublicMenuSnapshot } from "./mealdeck-public-menu";
@@ -264,7 +265,7 @@ export async function handleWhatsAppWorker(
           if (result.requestCheckout) {
             if (!config.orderingEnabled || !status?.available)
               throw new Error("New checkout is unavailable.");
-            normaliseCheckoutSelection(
+            await normalisePublishedCheckoutSelectionFromEnv(
               {
                 action: "quote",
                 fulfilment: draft.fulfilment,
@@ -273,7 +274,7 @@ export async function handleWhatsAppWorker(
                 packing: draft.packingPlan,
                 ...(draft.notes ? { notes: draft.notes } : {}),
               },
-              scope.tenantId,
+              env, fetcher,
             );
             token = newWhatsAppCapability();
             replies.push(

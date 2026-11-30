@@ -4,8 +4,8 @@ import { cashOrderSchema, cashQuoteSchema } from "./mealdeck-cash-orders";
 import {
   CheckoutProblem,
   checkoutQuoteInput,
-  normaliseCheckoutSelection,
 } from "./mealdeck-checkout-selection";
+import { normalisePublishedCheckoutSelection } from "./mealdeck-simple-products.server";
 import { normalizeCustomerName, normalizeCustomerPhone } from "./mealdeck-customer";
 import {
   normaliseOrderNotes,
@@ -192,7 +192,7 @@ export async function handleCashOrdersRequest(
       } catch {
         throw new CheckoutProblem("invalid_notes", ORDER_NOTES_ERROR_MESSAGE);
       }
-      const selection = normaliseCheckoutSelection(
+      const selection = await normalisePublishedCheckoutSelection(
         {
           action: "quote",
           fulfilment: "pickup",
@@ -201,7 +201,7 @@ export async function handleCashOrdersRequest(
           ...(input.vehicle === undefined ? {} : { vehicle: input.vehicle }),
           ...(notes ? { notes } : {}),
         },
-        clients.config.tenantId,
+        clients.config, clients.service,
       );
       const requestHash = createHash("sha256")
         .update(

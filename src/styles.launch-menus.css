@@ -570,7 +570,7 @@
   color: #fff;
 }
 .lm-upsells > .lm-eyebrow {
-  color: var(--lm-bright);
+  color: #f7d976;
   font-size: 11px;
 }
 .lm-upsells h2 {
@@ -1919,6 +1919,7 @@ h2.lm-basket-title-brand {
 }
 .lm-local-guide a {
   color: #951018;
+  text-decoration: underline;
   text-underline-offset: 3px;
 }
 .lm-local-faqs {

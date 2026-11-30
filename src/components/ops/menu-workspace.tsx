@@ -98,6 +98,7 @@ export function MenuWorkspace({
       {view === "products" ? (
         <OpsMenuPanel
           {...menuProps}
+          staffUserId={staffUserId}
           refreshing={refreshing}
           refreshVersion={refreshVersion}
           refreshError={refreshError}

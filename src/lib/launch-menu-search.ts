@@ -123,7 +123,7 @@ export function findOtherBrandMenuMatches(
         if (!matchesLaunchMenuSearch(query, [
           brand.name,
           section.title,
-          section.description,
+          item.publication ? undefined : section.description,
           item.name,
           item.description,
           ...optionLabels,

@@ -159,6 +159,8 @@ export function LaunchMenuBrowser({
   const favourites = useMenuFavourites();
   const { catalogue } = publicMenu;
   const brand = getLaunchMenuBrand(requestedBrandId ?? "skorch-burgers", catalogue);
+  const hasSimpleProducts = brand?.sections.some((section) => section.items.some((item) => item.publication)) ?? false;
+  const hasAnySimpleProducts = catalogue.some((entry) => entry.sections.some((section) => section.items.some((item) => item.publication)));
   const menuPage = getMealDeckMenuPage(brand?.id);
   const pendingBrand = marketingBrands.find((entry) => entry.id === requestedBrandId);
   const [search, setSearch] = useState("");
@@ -409,7 +411,7 @@ export function LaunchMenuBrowser({
     // Products with choices retain their complete customisation and validation.
     if (!existing && canQuickAddLaunchItem(entry.item)) {
       const livePicks = expireTimedLaunchBasket(basketRef.current).picks;
-      const next = addLaunchPick(livePicks, entry.brand.id, entry.item.id, {}, 1);
+      const next = addLaunchPick(livePicks, entry.brand.id, entry.item.id, {}, 1, [], catalogue);
       if (next !== livePicks) {
         updatePicks(next);
         setNotice({ message: entry.item.name + " added to your basket." });
@@ -436,13 +438,13 @@ export function LaunchMenuBrowser({
       !menuReady ||
       !draft ||
       !publicMenu.ready ||
-      findLaunchMenuItem(draft.brand.id, draft.item.id, catalogue)?.item.available === false
+      findLaunchMenuItem(draft.brand.id, draft.item.id, catalogue)?.item.available !== true
     )
       return;
     const livePicks = expireTimedLaunchBasket(basketRef.current).picks;
     const next = draft.existing
-      ? updateLaunchPick(livePicks, draft.existing.key, selections, quantity, crossSelections)
-      : addLaunchPick(livePicks, draft.brand.id, draft.item.id, selections, quantity, crossSelections);
+      ? updateLaunchPick(livePicks, draft.existing.key, selections, quantity, crossSelections, catalogue)
+      : addLaunchPick(livePicks, draft.brand.id, draft.item.id, selections, quantity, crossSelections, catalogue);
     if (next === livePicks) {
       setSaveError(
         "Your basket can hold up to 20 of a dish and 60 selections in total. Check your choices or reduce a quantity to continue.",
@@ -474,7 +476,7 @@ export function LaunchMenuBrowser({
     );
     if (!current) return;
     const livePicks = expireTimedLaunchBasket(basketRef.current).picks;
-    const next = addLaunchPick(livePicks, current.brand.id, current.item.id, {}, 1);
+    const next = addLaunchPick(livePicks, current.brand.id, current.item.id, {}, 1, [], catalogue);
     if (next === livePicks) return;
     updatePicks(next);
     setNotice({ message: current.item.name + " added to your basket." });
@@ -565,7 +567,7 @@ export function LaunchMenuBrowser({
               item.name,
               item.description,
               section.title,
-              section.description,
+              item.publication ? undefined : section.description,
               ...(brand
                 ? launchItemGroups(brand, item).flatMap((group) =>
                     group.options
@@ -652,13 +654,13 @@ export function LaunchMenuBrowser({
               Luton ·{" "}
               {deliveryLive ? "Free delivery, collection & kerbside" : "Collection & kerbside"}
             </span>
-            <img
+            {!hasAnySimpleProducts && <img
               className="lm-halal-mark"
               src="/halal-mark.svg"
               alt="All food is halal"
               width="40"
               height="40"
-            />
+            />}
           </span>
         </div>
         <section
@@ -772,13 +774,17 @@ export function LaunchMenuBrowser({
               <div>
                 <span className="lm-eyebrow">{brand.name} by MealDeck / Luton menu</span>
                 <h2 className="lm-brand-title">{menuPage?.heading ?? brand.name}</h2>
-                <p>{menuPage?.intro ?? brand.description}</p>
+                <p>{hasSimpleProducts
+                  ? "Read each product’s description and food information for what is included, then combine your choices in one MealDeck basket."
+                  : menuPage?.intro ?? brand.description}</p>
               </div>
               <div className="lm-heading-note">
                 <Layers3 aria-hidden="true" />
                 <strong>Build your own hand.</strong>
                 <p>
-                  {brand.id === "moktl"
+                  {hasSimpleProducts
+                    ? "Choose the products you’d like."
+                    : brand.id === "moktl"
                     ? "Find your favourite flavour."
                     : brand.id === "loadd"
                       ? "Fries, mac or the Full House."
@@ -878,7 +884,7 @@ export function LaunchMenuBrowser({
                           <span>{section.title}</span>
                         </h2>
                         {section.description && (
-                          <p className="lm-section-description">{section.description}</p>
+                          <p className="lm-section-description">{section.items.some((item) => item.publication) && "Original menu dishes: "}{section.description}</p>
                         )}
                         <ul>
                           {section.items.map((item) => (
@@ -1102,6 +1108,7 @@ export function LaunchMenuBrowser({
               <Link to="/luton">See the Luton kitchen and opening hours</Link>.
             </p>
             <div className="lm-local-faqs">
+              {hasSimpleProducts && <p>These menu notes describe the original dishes. Check each product’s own description and food information for its ingredients and what is included.</p>}
               {menuPage.faqs.map((faq) => (
                 <details key={faq.q}>
                   <summary>{faq.q}</summary>

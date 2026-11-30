@@ -1610,6 +1610,7 @@ export function advanceWhatsAppConversation(
             editing.selections,
             editing.quantity,
             editing.crossSelections,
+            catalogue.brands,
           )
         : draft.picks[editing.editingIndex]
           ? updateLaunchPick(
@@ -1618,6 +1619,7 @@ export function advanceWhatsAppConversation(
               editing.selections,
               editing.quantity,
               editing.crossSelections,
+              catalogue.brands,
             )
           : draft.picks;
     if (next === draft.picks)

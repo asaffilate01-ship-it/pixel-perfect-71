@@ -1,4 +1,4 @@
-// These four browser-safe source modules are the only shared repository imports.
+// Shared repository modules stay free of browser/server and third-party runtime dependencies.
 export {
   LAUNCH_MENU_PRICE_REVISION,
   type LaunchMenuBrand,
@@ -25,4 +25,17 @@ export {
   setLaunchCrossChoice,
   type LaunchCrossSelection,
 } from "../../../src/lib/launch-menu-upsells";
-export { launchMenuPickDisplayPrice } from "../../../src/lib/launch-menu-display-prices";
+export {
+  launchMenuPickDisplayPrice,
+  launchMenuCrossChoicePrice,
+} from "../../../src/lib/launch-menu-display-prices";
+export {
+  isSimpleProductSku,
+  parseSimpleProductPublication,
+  type SimpleProductPublication,
+} from "../../../src/lib/mealdeck-simple-products";
+export {
+  isMealDeckMilkcakePromotion,
+  type MealDeckMilkcakePromotion,
+} from "../../../src/lib/mealdeck-milkcake-promotion";
+export { FOOD_ALLERGENS } from "../../../src/lib/mealdeck-food-information-types";
