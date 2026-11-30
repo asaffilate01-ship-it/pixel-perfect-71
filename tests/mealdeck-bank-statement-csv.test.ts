@@ -78,7 +78,7 @@ describe("untrusted bank statement CSV intake", () => {
       header,
       row(),
       row({ amount: "1.239", reference: "bad duplicate" }),
-    ].join("\\n"));
+    ].join("\n"));
     expect(result.accepted).toHaveLength(0);
     expect(result.duplicateTransactionIds).toEqual(["bank-001"]);
     expect(result.rejected.filter((item) => item.reason === "duplicate_transaction_id")).toHaveLength(1);
