@@ -89,6 +89,10 @@ describe("untrusted bank statement CSV intake", () => {
       .toBe("unsupported_header");
     const malformed = parseUntrustedBankStatementCsv(`${header}\n"bank-1,2026-11-30,1.00,GBP,debit,payee,ref,false`);
     expect(malformed.rejected[0]?.reason).toBe("malformed_csv_row");
+    const trailing = parseUntrustedBankStatementCsv(
+      `${header}\n"bank-2"x,2026-11-30,1.00,GBP,debit,payee,ref,false`,
+    );
+    expect(trailing.rejected[0]?.reason).toBe("malformed_csv_row");
   });
 
   test("rejects empty and oversized input without partial acceptance", () => {
