@@ -31,13 +31,34 @@ async function chooseBrand(page, id) {
   else await page.locator(`#launch-brand-selector a[href^="/menus/${id}"]`).click();
 }
 async function openBasket(page) {
-  await (await visible(page.getByRole("button", { name: /^View basket,/ }))).click();
+  const trigger = await visible(page.getByRole("button", { name: /^View basket,/ }));
+  await trigger.scrollIntoViewIfNeeded();
+  await waitFor(
+    () =>
+      trigger.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          bounds.left + bounds.width / 2,
+          bounds.top + bounds.height / 2,
+        );
+        return !!hit && (hit === element || element.contains(hit));
+      }),
+    "The visible basket control must receive pointer input without an overlapping header.",
+  );
+  await trigger.click();
   const dialog = page.getByRole("dialog");
   await dialog.waitFor({ state: "visible" });
   return dialog;
 }
 async function refresh(page) {
   await page.getByRole("button", { name: "Refresh customer menu fixture", exact: true }).click();
+  // External controls sit above the real page; restore its normal header position
+  // before testing fixed navigation, as on the production customer route.
+  const customer = page.locator(".lm-shell");
+  if (await customer.count())
+    await customer.evaluate((element) =>
+      element.scrollIntoView({ block: "start", behavior: "instant" }),
+    );
 }
 async function verifyGroupBrandKeyboard(page, group) {
   const navigation = group.getByRole("navigation", { name: "Choose a menu", exact: true });

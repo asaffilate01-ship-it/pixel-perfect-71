@@ -1,5 +1,5 @@
 import type { LaunchMenuBrand, LaunchMenuItem, LaunchMenuSection } from "./launch-menu-catalogue";
-import { isSimpleProductSku } from "./mealdeck-simple-products";
+import { isSimpleProductSku } from "./mealdeck-simple-products.ts";
 
 /** Preserve the publishing branch's existing, product-specific subtitle copy. */
 const ownerDishLines: Readonly<Record<string, string>> = {

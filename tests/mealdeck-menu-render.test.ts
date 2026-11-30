@@ -48,7 +48,7 @@ function renderMenu(client: QueryClient, initial: MealDeckPublicMenuSnapshot | n
 }
 
 describe("server-rendered current public menu", () => {
-  test("uses the no-argument public food-information read and strips private provider fields", async () => {
+  test("uses the no-argument reviewed publication read and strips private provider fields", async () => {
     const calls: {
       url: string;
       body: unknown;
@@ -76,7 +76,7 @@ describe("server-rendered current public menu", () => {
     expect(result).toEqual(initialMenu);
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe(
-      "https://menufixture.supabase.co/rest/v1/rpc/mealdeck_public_menu_with_food_information",
+      "https://menufixture.supabase.co/rest/v1/rpc/mealdeck_public_menu_with_publications",
     );
     expect(calls[0]!.body).toEqual({});
     expect(calls[0]!.headers.get("apikey")).toBe(env.MEALDECK_SUPABASE_PUBLISHABLE_KEY);

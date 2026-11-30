@@ -10,7 +10,7 @@ import {
   trustedOrigin,
 } from "../src/api/types";
 import { catalogueSchema } from "../src/api/catalogue";
-import { hydrateMealDeckPublicMenu } from "../../../src/lib/mealdeck-public-menu";
+import { unavailableCatalogueBrands } from "./catalogue-fixture";
 import {
   launchMenuBrands,
   LAUNCH_MENU_PRICE_REVISION,
@@ -116,11 +116,7 @@ test("invalid or inconsistent server totals and live simulation configuration fa
 test("the native composer consumes all current menu brands and blocks unknown source revisions", () => {
   const catalogue = {
     catalogueVersion: 2,
-    brands: hydrateMealDeckPublicMenu({
-      available: true,
-      checkedAt: "2026-11-30T12:00:00Z",
-      items: [],
-    }),
+    brands: unavailableCatalogueBrands(),
     priceRevision: LAUNCH_MENU_PRICE_REVISION,
     notice: "Review the kitchen total.",
   };

@@ -8,44 +8,46 @@ import {
   launchMenuPickDisplayPrice,
   LAUNCH_MENU_PRICE_REVISION,
 } from "../src/menu";
-import { hydrateMealDeckPublicMenu } from "../../../src/lib/mealdeck-public-menu";
+import { unavailableCatalogueBrands } from "./catalogue-fixture";
 
 const sku = "md-simple-11111111-1111-4111-8111-111111111111";
 function currentCatalogue() {
+  const brands = unavailableCatalogueBrands();
+  const desserts = brands
+    .find((brand) => brand.id === "tavo-chicken")!
+    .sections.find((section) => section.id === "desserts")!;
+  desserts.items.push({
+    id: sku,
+    name: "Fixture simple dessert",
+    description: "Reviewed fixture description",
+    pricePence: 525,
+    available: true,
+    optionGroupIds: [],
+    availableOptionIds: [],
+    replacementPricePence: null,
+    sourceRefs: [],
+    publication: {
+      version: 1,
+      kind: "simple",
+      brandId: "tavo-chicken",
+      sectionId: "desserts",
+      revision: 2,
+    },
+    foodInformation: {
+      status: "reviewed",
+      serving: "One fixture portion",
+      ingredients: "Fixture ingredient",
+      contains: [],
+      mayContain: [],
+      crossContact: "Ask staff for individual advice",
+      reviewedAt: "2026-11-30T11:00:00Z",
+    },
+  });
   return {
     catalogueVersion: 2 as const,
     priceRevision: LAUNCH_MENU_PRICE_REVISION,
     notice: "Review the canonical kitchen total before collecting payment.",
-    brands: hydrateMealDeckPublicMenu({
-      available: true,
-      checkedAt: "2026-11-30T12:00:00Z",
-      items: [
-        {
-          sku,
-          name: "Fixture simple dessert",
-          description: "Reviewed fixture description",
-          pricePence: 525,
-          options: {},
-          replacementPricePence: null,
-          publication: {
-            version: 1,
-            kind: "simple",
-            brandId: "tavo-chicken",
-            sectionId: "desserts",
-            revision: 2,
-          },
-          foodInformation: {
-            status: "reviewed",
-            serving: "One fixture portion",
-            ingredients: "Fixture ingredient",
-            contains: [],
-            mayContain: [],
-            crossContact: "Ask staff for individual advice",
-            reviewedAt: "2026-11-30T11:00:00Z",
-          },
-        },
-      ],
-    }),
+    brands,
   };
 }
 
