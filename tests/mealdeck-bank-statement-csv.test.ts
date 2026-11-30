@@ -16,7 +16,7 @@ const row = (overrides: Partial<Record<string, string>> = {}) => {
   };
   return [
     values.transaction_id, values.booked_on, values.amount, values.currency,
-    values.direction, `"${values.payee}"`, `"${values.reference}"`, values.reversed,
+    values.direction, `"${values.payee.replaceAll('"', '""')}"`, `"${values.reference.replaceAll('"', '""')}"`, values.reversed,
   ].join(",");
 };
 
