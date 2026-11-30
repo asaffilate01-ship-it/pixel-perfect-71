@@ -47,10 +47,14 @@ async function verifyGroupBrandKeyboard(page, group) {
   for (const [index, button] of buttons.entries()) {
     if (index) await page.keyboard.press("Tab");
     assert.equal(await button.evaluate((element) => document.activeElement === element), true);
-    const bounds = await button.boundingBox();
-    assert.ok(
-      bounds && bounds.x >= -1 && bounds.x + bounds.width <= page.viewportSize().width + 1,
-      "Tab navigation must scroll each approved brand fully into view.",
+    await waitFor(
+      async () => {
+        const bounds = await button.boundingBox();
+        return (
+          !!bounds && bounds.x >= -1 && bounds.x + bounds.width <= page.viewportSize().width + 1
+        );
+      },
+      "Tab navigation must scroll " + (await button.innerText()) + " fully into view.",
     );
   }
 }

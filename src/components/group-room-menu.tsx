@@ -297,6 +297,7 @@ export function GroupRoomMenu({
             type="button"
             key={id}
             aria-pressed={brandId === id}
+            onFocus={(event) => event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })}
             onClick={() => {
               setBrandId(id);
               setSearch("");
