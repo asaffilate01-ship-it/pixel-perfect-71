@@ -73,6 +73,17 @@ describe("untrusted bank statement CSV intake", () => {
     expect(result.rejected.filter((item) => item.reason === "duplicate_transaction_id")).toHaveLength(2);
   });
 
+  test("a malformed duplicate ID also blocks the otherwise valid row", () => {
+    const result = parseUntrustedBankStatementCsv([
+      header,
+      row(),
+      row({ amount: "1.239", reference: "bad duplicate" }),
+    ].join("\\n"));
+    expect(result.accepted).toHaveLength(0);
+    expect(result.duplicateTransactionIds).toEqual(["bank-001"]);
+    expect(result.rejected.filter((item) => item.reason === "duplicate_transaction_id")).toHaveLength(1);
+  });
+
   test("rejects unsupported headers and malformed CSV quoting", () => {
     expect(parseUntrustedBankStatementCsv("id,date,amount").rejected[0]?.reason)
       .toBe("unsupported_header");
