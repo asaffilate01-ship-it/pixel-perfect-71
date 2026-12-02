@@ -5,6 +5,7 @@ import { readPublicDeliveryAvailability } from "@/lib/mealdeck-public-delivery-s
 import { Gift, Smartphone, X } from "lucide-react";
 import { useCustomerEntryPolicy } from "@/components/use-customer-entry-policy";
 import { isMealDeckSundayDeliveryPreopen, isMealDeckSundayDeliveryService } from "@/lib/mealdeck-launch-schedule";
+import { MUNCHBOX_CINEMA_SCHEDULE } from "@/lib/mealdeck-cinema-promotion";
 import "@/styles.member-banner.css";
 
 /**
@@ -14,23 +15,47 @@ import "@/styles.member-banner.css";
  */
 const MEMBER_NOTICE_SESSION_KEY = "mealdeck-promo-notice-seen-20261114";
 
+const pauseAt = Date.parse(MUNCHBOX_CINEMA_SCHEDULE.advertiseAt);
+const resumeAt = Date.parse(MUNCHBOX_CINEMA_SCHEDULE.endsAt);
+
 function TimedMarketingNotice({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [visible, setVisible] = useState(false);
   const showOnThisPage = pathname === "/" || pathname === "/luton" || pathname === "/offers";
 
+  const [sessionKey, setSessionKey] = useState<string | null>(null);
+  useEffect(() => {
+    let timer: number | undefined;
+    function update() {
+      window.clearTimeout(timer);
+      const now = Date.now();
+      setSessionKey(now < pauseAt ? MEMBER_NOTICE_SESSION_KEY :
+        now < resumeAt ? null : MEMBER_NOTICE_SESSION_KEY + "-after-cinema");
+      const next = now < pauseAt ? pauseAt : resumeAt;
+      if (now < next) timer = window.setTimeout(update, Math.min(next - now, 2_000_000_000));
+    }
+    update();
+    window.addEventListener("pageshow", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+
   useEffect(() => {
     setVisible(false);
-    if (!showOnThisPage) return;
+    if (!showOnThisPage || !sessionKey) return;
     try {
-      if (window.sessionStorage.getItem(MEMBER_NOTICE_SESSION_KEY)) return;
+      if (window.sessionStorage.getItem(sessionKey)) return;
     } catch {
       // Storage can be blocked; the notice still closes automatically.
     }
     let hideTimer: number | undefined;
     const showTimer = window.setTimeout(() => {
       try {
-        window.sessionStorage.setItem(MEMBER_NOTICE_SESSION_KEY, "shown");
+        window.sessionStorage.setItem(sessionKey, "shown");
       } catch {
         // No persistent tracking or cookies are needed for a notice.
       }
@@ -41,9 +66,9 @@ function TimedMarketingNotice({ children }: { children: ReactNode }) {
       window.clearTimeout(showTimer);
       if (hideTimer !== undefined) window.clearTimeout(hideTimer);
     };
-  }, [showOnThisPage]);
+  }, [showOnThisPage, sessionKey]);
 
-  if (!visible || !showOnThisPage) return null;
+  if (!visible || !showOnThisPage || !sessionKey) return null;
   return (
     <aside className="md-member-popup" role="status" aria-label="MealDeck member benefits and delivery">
       <button
@@ -53,7 +78,7 @@ function TimedMarketingNotice({ children }: { children: ReactNode }) {
         onClick={() => {
           setVisible(false);
           try {
-            window.sessionStorage.setItem(MEMBER_NOTICE_SESSION_KEY, "dismissed");
+            window.sessionStorage.setItem(sessionKey, "dismissed");
           } catch {
             // Closing must work when browser storage is unavailable.
           }
