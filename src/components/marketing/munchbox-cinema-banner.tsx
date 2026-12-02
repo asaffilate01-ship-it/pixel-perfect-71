@@ -5,6 +5,8 @@ import "@/styles.mealdeck-cinema-banner.css";
 
 const entryHeadline = "Buy either LOAD’D Munch Box as part of your order";
 
+const orderChannelNotice = "Only orders placed directly on mealdeck.co.uk qualify. Orders through third-party delivery apps are excluded.";
+
 let shownInDocument = false;
 
 function PromotionSocialLinks() {
@@ -56,6 +58,7 @@ function CinemaPopup({ teaser }: { teaser: boolean }) {
       <div className="md-cinema-modal-header">
         <div>
           <strong className="block">{entryHeadline}</strong>
+          <p>{orderChannelNotice}</p>
           <span>{teaser ? "Entries open at midnight on 3 December" : "Enter 3–6 December"}</span>
         </div>
         <button type="button" autoFocus aria-label="Close promotion" className="md-cinema-dismiss"
@@ -111,7 +114,11 @@ export function MunchboxCinemaBanner({ compact = false }: { compact?: boolean })
       {compact ? (
         <aside className="md-cinema-strip">
           <CinemaArtwork />
-          <div className="md-cinema-strip-copy"><strong>{entryHeadline}</strong><p>Sign in and order 3–6 December for a chance to win two Avengers: Doomsday tickets. Cineworld Luton · 16 December, 7:20pm.</p></div>
+          <div className="md-cinema-strip-copy">
+            <strong>{entryHeadline}</strong>
+            <p>Sign in and order 3–6 December for a chance to win two Avengers: Doomsday tickets. Cineworld Luton · 16 December, 7:20pm.</p>
+            <p>{orderChannelNotice}</p>
+          </div>
           <div className="md-cinema-strip-actions"><Link to="/menus" search={{ brand: "loadd", section: "munch-boxes" }}>
             Order a Munchbox →
           </Link>
@@ -132,6 +139,7 @@ export function MunchboxCinemaBanner({ compact = false }: { compact?: boolean })
                 Sign in and order from 3–6 December for a chance to win two tickets. Each
                 qualifying paid order gets one entry. Add anything else you like.
               </p>
+              <p>{orderChannelNotice}</p>
               <div className="md-cinema-promo__actions">
                 <Link
                   to="/menus"
