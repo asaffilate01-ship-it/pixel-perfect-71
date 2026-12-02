@@ -1,3 +1,4 @@
+import { PromoPanel } from "./promo-panel";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
@@ -109,6 +110,7 @@ const btn = "md-ops-button md-ops-primary";
 const columns = "md-ops-card p-5";
 const sectionIcons: Record<OpsSection, LucideIcon> = {
   overview: House,
+  promos: ReceiptText,
   cashier: Banknote,
   kitchen: ChefHat,
   menu: UtensilsCrossed,
@@ -429,7 +431,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
     () => effectiveOpsPermissions(accesses, tenant, null),
     [accesses, tenant],
   );
-  const accessibleSections = accessibleOpsSections(permissions);
+  const accessibleSections = accessibleOpsSections(permissions).filter(entry => entry.id !== "promos" || accesses.some(a => a.tenant_id === tenant && (!a.location_id || a.location_id === location) && (a.role === "owner" || a.role === "admin")));
   const mobilePrimarySections = primaryOpsSections(permissions);
   const selectedSection: OpsSection = kitchenMode
     ? "kitchen"
@@ -448,6 +450,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
       const next: WorkspaceData = blank();
       const row = <T,>(raw: unknown): T[] => opsRows<T>(raw);
       switch (selectedSection) {
+        case "promos":
         case "cashier":
           // The cash panel owns its scoped quote/recovery requests. Do not load
           // order history or unrelated financial data for a cashier-only grant.
@@ -1224,6 +1227,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                       Your staff role does not have access to the kitchen display.
                     </p>
                   ))}
+                {selectedSection === "promos" && <PromoPanel key={tenant + location + user.id} tenant={tenant} location={location} />}
                 {selectedSection === "overview" && (
                   <div className="space-y-5">
                     {!!location &&

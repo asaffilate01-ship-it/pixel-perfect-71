@@ -14,8 +14,8 @@ export type CinemaPromoSnapshot = {
   serverNow: string;
   nextTransitionAt: string | null;
   approved: boolean;
-  catalogueState: "not-checked" | "available" | "unavailable" | "unverified";
-  terms: string | null;
+  claimBy: string | null;
+  winner: string | null;
   eligibleProducts: string[];
 };
 
@@ -30,7 +30,7 @@ export function cinemaPromoPhase(now: number, approved: boolean): CinemaPromoPha
 export function cinemaPromoNextTransition(now: number, approved: boolean): string | null {
   if (!approved || !Number.isFinite(now)) return null;
   return [MUNCHBOX_CINEMA_SCHEDULE.advertiseAt, MUNCHBOX_CINEMA_SCHEDULE.startsAt,
-    MUNCHBOX_CINEMA_SCHEDULE.endsAt].find(at => Date.parse(at) > now) ?? null;
+    MUNCHBOX_CINEMA_SCHEDULE.endsAt, MUNCHBOX_CINEMA_SCHEDULE.screeningAt].find(at => Date.parse(at) > now) ?? null;
 }
 
 /** Schedule polling from the server clock; clients never promote themselves to a new phase. */

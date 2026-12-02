@@ -82,6 +82,7 @@ export const OPS_SECTIONS = [
   { id: "purchasing", label: "Purchasing", permission: "inventory.read" },
   { id: "batches", label: "Stock batches", permission: "inventory.read" },
   { id: "costs", label: "Food costs", permission: "costs.read" },
+  { id: "promos", label: "Promos", permission: "finance.manage" },
   { id: "finance", label: "Financials", permission: "finance.read" },
   { id: "invoices", label: "Supplier invoices", permission: "finance.read" },
   { id: "team", label: "Staff access", permission: "staff.read" },

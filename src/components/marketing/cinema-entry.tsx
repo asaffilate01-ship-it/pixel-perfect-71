@@ -1,0 +1,33 @@
+import { useEffect, useState } from "react";
+import { initializeMealDeckCustomerClient } from "@/lib/mealdeck-customer-browser";
+
+export function CinemaEntry({ orderId }: { orderId: string }) {
+  const [entry, setEntry] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    const read = async () => {
+      try {
+        const client = await initializeMealDeckCustomerClient();
+        const { data } = await client.rpc("mealdeck_my_cinema_entry", { p_order: orderId });
+        if (current) setEntry(typeof data === "string" ? data : null);
+      } catch {
+        if (current) setEntry(null);
+      }
+    };
+    void read();
+    const timer = window.setInterval(read, 60000);
+    return () => {
+      current = false;
+      window.clearInterval(timer);
+    };
+  }, [orderId]);
+  return entry ? (
+    <aside className="rounded-xl border border-amber-500 p-4">
+      <strong>You’re entered into the Avengers ticket draw!</strong>
+      <p>
+        Your unique raffle reference is <b>{entry}</b> (order number and handover code). Keep it for
+        the live draw on 7 December at 7pm on TikTok @mealdeckofficial.
+      </p>
+    </aside>
+  ) : null;
+}
