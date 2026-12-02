@@ -1,4 +1,3 @@
-/* Independent MealDeck cinema promotion; no third-party artwork or flashing effects. */
 .md-cinema-promo {
   color-scheme: light;
   color: #fff8eb;
@@ -9,7 +8,7 @@
   max-width: 1240px;
   margin-inline: auto;
   display: grid;
-  grid-template-columns: minmax(150px, 0.65fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
   align-items: center;
   gap: clamp(18px, 4vw, 46px);
   padding: clamp(20px, 4vw, 40px);
@@ -70,15 +69,14 @@
 }
 
 .md-cinema-promo__availability { border: 1px solid #c49b48; border-radius: 8px; padding: 10px 12px; color: #fff8eb; background: #391d24; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
-.md-cinema-visual { align-self:stretch; min-height:180px; background: url("./assets/hero-burger.png") center bottom / contain no-repeat; }
-.md-cinema-visual .md-cinema-promo__logo { width:85px; }
 .md-cinema-modal { margin:auto; width:min(92vw,600px); max-height:88dvh; overflow:auto; padding:0; border:1px solid #e4b961; border-radius:20px; color:#fff8eb; background:radial-gradient(at top right,#721327,#190c11 70%); }
 .md-cinema-modal::backdrop { background:rgb(10 5 8 / .78); }
 .md-cinema-dismiss { position:sticky; top:8px; display:block; margin:8px 8px 0 auto; min-height:44px; padding:0 18px; border-radius:24px; background:#fff6e3; color:#35151c; font-weight:800; z-index:1; }
 .md-cinema-feature { padding:0 clamp(18px,4vw,42px) 28px; display:grid; gap:12px; }
 .md-cinema-feature .md-cinema-promo__logo { width:90px; }
 .md-cinema-feature h2 { font:900 clamp(29px,5vw,48px)/1.03 Outfit,sans-serif; color:#ffdc86; }
-@media(max-width:760px) { .md-cinema-visual {min-height:64px;background-position:right center;} }
 .md-cinema-strip { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:0 16px; padding:6px 14px; background:#361018; color:#fff8eb; font-weight:700; text-align:center; }
 .md-cinema-strip a { display:inline-flex; align-items:center; min-height:44px; color:#ffdc86; text-decoration:underline; }
-.md-cinema-feature { background:url("./assets/hero-burger.png") top right / auto 88px no-repeat; }
+.md-cinema-art { display:block; width:100%; height:auto; border-radius:12px; }
+.md-cinema-modal > .md-cinema-art { width:min(100%, 52dvh); margin:0 auto 12px; }
+.md-cinema-strip > .md-cinema-art { width:108px; flex:none; border-radius:6px; }

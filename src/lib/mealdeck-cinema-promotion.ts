@@ -1,7 +1,7 @@
 /** Fixed owner-confirmed GMT schedule. Presentation only; never authorises a prize entry. */
 export const MUNCHBOX_CINEMA_SCHEDULE = {
   campaign: "munchbox-cinema-20261203",
-  advertiseAt: "2026-12-02T21:00:00.000Z",
+  advertiseAt: "2026-12-02T20:00:00.000Z",
   startsAt: "2026-12-03T00:00:00.000Z",
   endsAt: "2026-12-07T00:00:00.000Z",
   screeningAt: "2026-12-16T19:20:00.000Z",

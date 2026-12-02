@@ -22,7 +22,12 @@ function PromotionSocialLinks() {
   );
 }
 
-function CinemaPopup() {
+function CinemaArtwork() {
+  return <img className="md-cinema-art" src="/promos/munchbox-doomsday.webp"
+    width={960} height={640} alt="Avengers: Doomsday above both LOAD’D Munch Boxes, including the lamb chop box." />;
+}
+
+function CinemaPopup({ teaser }: { teaser: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = dialog.current;
@@ -56,12 +61,13 @@ function CinemaPopup() {
       >
         Close ×
       </button>
+      <CinemaArtwork />
       <div className="md-cinema-feature">
         <MealDeckLogo className="md-cinema-promo__logo" />
-        <p className="md-cinema-promo__dates">3–6 DECEMBER · LUTON</p>
+        <p className="md-cinema-promo__dates">{teaser ? "ENTRIES OPEN AT MIDNIGHT · 3 DECEMBER" : "3–6 DECEMBER · LUTON"}</p>
         <h2 id="cinema-popup-title">Win a pair of Avengers: Doomsday tickets</h2>
         <p>
-          Sign in and order either qualifying Munchbox for a chance to see the preview at Cineworld
+          Sign in and order either qualifying Munchbox from 3–6 December for a chance to see the preview at Cineworld
           Luton on 16 December at 7:20pm.
         </p>
         <p>Live draw 7 December, 7pm on TikTok @mealdeckofficial. Claim within 48 hours.</p>
@@ -114,9 +120,11 @@ export function MunchboxCinemaBanner({ compact = false }: { compact?: boolean })
     );
   return (
     <>
-      {promo.phase === "active" && <CinemaPopup />}
+      <CinemaPopup teaser={promo.phase === "teaser"} />
       {compact ? (
         <aside className="md-cinema-strip">
+          <CinemaArtwork />
+          {promo.phase === "teaser" && <strong>Entries open at midnight on 3 December.</strong>}
           Win two Avengers: Doomsday tickets · 3–6 Dec{" "}
           <Link to="/menus" search={{ brand: "loadd", section: "munch-boxes" }}>
             Order a Munchbox →
@@ -127,11 +135,9 @@ export function MunchboxCinemaBanner({ compact = false }: { compact?: boolean })
       ) : (
         <section className="md-cinema-promo" aria-label="Munchbox cinema draw">
           <div className="md-cinema-promo__inner">
-            <div className="md-cinema-visual">
-              <MealDeckLogo className="md-cinema-promo__logo" />
-            </div>
+            <CinemaArtwork />
             <div className="md-cinema-promo__copy">
-              <p className="md-cinema-promo__dates">3–6 DECEMBER 2026 · LUTON</p>
+              <p className="md-cinema-promo__dates">{promo.phase === "teaser" ? "ENTRIES OPEN AT MIDNIGHT · 3 DECEMBER" : "3–6 DECEMBER 2026 · LUTON"}</p>
               <h2>Buy a Munchbox. Win a pair of cinema tickets.</h2>
               <p className="md-cinema-promo__prize">
                 <strong>Avengers: Doomsday</strong> preview · Cineworld Luton · 16 December, 7:20pm

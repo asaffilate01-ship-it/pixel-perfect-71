@@ -10,9 +10,11 @@ const status = (at: string, data: unknown) =>
     Response.json(data)) as typeof fetch);
 const campaign = { products: ["Box A", "Box B"], winner: null };
 test("only the configured pair opens the offer, at UK campaign boundaries", async () => {
-  expect((await status("2026-12-02T20:59:59Z", campaign)).phase).toBe("hidden");
-  expect((await status("2026-12-02T21:00Z", campaign)).phase).toBe("teaser");
+  expect((await status("2026-12-02T19:59:59Z", campaign)).phase).toBe("hidden");
+  expect((await status("2026-12-02T20:00Z", campaign)).phase).toBe("teaser");
   expect((await status("2026-12-03T00:00Z", { products: ["Box A"] })).phase).toBe("hidden");
+  expect((await status("2026-12-02T23:59:59Z", campaign)).phase).toBe("teaser");
+  expect((await status("2026-12-03T00:00Z", campaign)).phase).toBe("active");
   const last = await status("2026-12-06T23:59:59Z", campaign);
   expect(last.phase).toBe("active");
   expect(cinemaPromoRefreshDelay(last)).toBe(1000);
