@@ -16,8 +16,9 @@ begin
  select id into strict brand from public.tenant_brands where tenant_id=tenant and slug='loadd' and active;
  select id into strict station from public.kitchen_stations where tenant_id=tenant and location_id=kitchen and code='SHARED' and active;
  lock table public.menu_items in share row exclusive mode;
- insert into public.menu_categories(tenant_id,brand_id,slug,name,active)
- values(tenant,brand,'munch-boxes','Munch Boxes',true) returning id into category;
+ insert into public.menu_categories(tenant_id,brand_id,slug,name,active,sort_order)
+ values(tenant,brand,'munch-boxes','Munch Boxes',true,
+  (select coalesce(min(c.sort_order),1)-1 from public.menu_categories c where c.tenant_id=tenant and c.brand_id=brand)) returning id into category;
 
  for g in select * from (values
  ('burger','Burger',array['The Ace','The Cruncher','Big Flame']),

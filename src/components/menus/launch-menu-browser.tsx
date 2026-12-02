@@ -582,6 +582,8 @@ export function LaunchMenuBrowser({
         ),
     }))
     .filter((section) => section.items.length > 0);
+  const boxesFirst = brand?.id === "loadd" && sections[0]?.id === "munch-boxes";
+  const favouritesPanel = <MenuFavourites favourites={favourites} catalogue={catalogue} liveReady={publicMenu.ready} onChoose={openItem} />;
   const visibleCount = sections.reduce((total, section) => total + section.items.length, 0);
   const currentBrandId = brand?.id;
   const otherMatches = useMemo(
@@ -868,7 +870,7 @@ export function LaunchMenuBrowser({
 
             <div className="lm-layout">
               <div id="launch-menu-items" className="lm-menu-content">
-                <MenuFavourites favourites={favourites} catalogue={catalogue} liveReady={publicMenu.ready} onChoose={openItem} />
+                {!boxesFirst && favouritesPanel}
                 {sections.length ? (
                   <div className="lm-section-grid">
                     {sections.map((section) => (
@@ -878,6 +880,7 @@ export function LaunchMenuBrowser({
                           "lm-menu-section " +
                           (section.id === "cans-drinks" ? "lm-drinks-section" : "")
                         }
+                        data-section={section.id}
                         aria-labelledby={"section-" + section.id}
                       >
                         <h2 id={"section-" + section.id}>
@@ -974,6 +977,8 @@ export function LaunchMenuBrowser({
                     </button>
                   </div>
                 )}
+
+                {boxesFirst && favouritesPanel}
 
                 {discoveryEntries.length > 0 && (
                 <section className="lm-pairings" aria-labelledby="pairing-title">

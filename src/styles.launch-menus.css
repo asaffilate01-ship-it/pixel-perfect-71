@@ -355,6 +355,10 @@
   columns: 2;
   column-gap: 19px;
 }
+.lm-menu-section[data-section="munch-boxes"] {
+  column-span: all;
+  grid-column: 1 / -1;
+}
 .lm-menu-section {
   break-inside: avoid;
   margin-bottom: 19px;
