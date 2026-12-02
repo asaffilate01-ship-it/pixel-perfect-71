@@ -3,6 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { useCinemaPromotion } from "./use-cinema-promotion";
 import "@/styles.mealdeck-cinema-banner.css";
 
+const entryHeadline = "Buy either LOAD’D Munch Box as part of your order";
+
 let shownInDocument = false;
 
 function PromotionSocialLinks() {
@@ -52,12 +54,15 @@ function CinemaPopup({ teaser }: { teaser: boolean }) {
   return (
     <dialog ref={dialog} className="md-cinema-modal" aria-labelledby="cinema-popup-title">
       <div className="md-cinema-modal-header">
-        <span>{teaser ? "Entries open at midnight on 3 December" : "Enter 3–6 December"}</span>
+        <div>
+          <strong className="block">{entryHeadline}</strong>
+          <span>{teaser ? "Entries open at midnight on 3 December" : "Enter 3–6 December"}</span>
+        </div>
         <button type="button" autoFocus aria-label="Close promotion" className="md-cinema-dismiss"
           onClick={() => dialog.current?.close()}>×</button>
       </div>
       <h2 id="cinema-popup-title" className="sr-only">Win two Avengers: Doomsday tickets</h2>
-      <p className="sr-only">Buy either LOAD’D Munch Box as part of your order while signed in.
+      <p className="sr-only">Sign in to enter.
         Cineworld Luton, 16 December at 7:20pm. Live draw on TikTok @mealdeckofficial on 7 December at 7pm.</p>
       <Link to="/menus" search={{ brand: "loadd", section: "munch-boxes" }}
         className="md-cinema-poster-link" aria-label="Order a LOAD’D Munch Box"
@@ -106,7 +111,7 @@ export function MunchboxCinemaBanner({ compact = false }: { compact?: boolean })
       {compact ? (
         <aside className="md-cinema-strip">
           <CinemaArtwork />
-          <div className="md-cinema-strip-copy"><strong>Buy either LOAD’D Munch Box as part of your order</strong><p>Sign in and order 3–6 December for a chance to win two Avengers: Doomsday tickets. Cineworld Luton · 16 December, 7:20pm.</p></div>
+          <div className="md-cinema-strip-copy"><strong>{entryHeadline}</strong><p>Sign in and order 3–6 December for a chance to win two Avengers: Doomsday tickets. Cineworld Luton · 16 December, 7:20pm.</p></div>
           <div className="md-cinema-strip-actions"><Link to="/menus" search={{ brand: "loadd", section: "munch-boxes" }}>
             Order a Munchbox →
           </Link>
@@ -119,7 +124,7 @@ export function MunchboxCinemaBanner({ compact = false }: { compact?: boolean })
             <CinemaArtwork />
             <div className="md-cinema-promo__copy">
               <p className="md-cinema-promo__dates">{promo.phase === "teaser" ? "ENTRIES OPEN AT MIDNIGHT · 3 DECEMBER" : "3–6 DECEMBER 2026 · LUTON"}</p>
-              <h2>Buy either LOAD’D Munch Box as part of your order</h2>
+              <h2>{entryHeadline}</h2>
               <p className="md-cinema-promo__prize">
                 <strong>Avengers: Doomsday</strong> · Cineworld Luton · Wednesday 16 December 2026, 7:20pm
               </p>
