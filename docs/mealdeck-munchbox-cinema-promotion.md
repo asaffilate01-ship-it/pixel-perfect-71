@@ -4,7 +4,7 @@ MealDeck is giving away a pair of tickets for the 7:20pm Avengers: Doomsday prev
 
 ## Production setup
 
-Install `deploy/mealdeck/operations/20261202_order_promos.sql` on the independent MealDeck database. Run `20261202_activate_order_promo.sql` with the confirmed product SKUs in the psql variables `sku_a` and `sku_b`. A missing or ambiguous SKU aborts activation. The web build reads the resulting private campaign through a public projection exposing only product names and published result. Publish the matching website version. The earlier environment-variable banner and per-member export are superseded.
+Install `deploy/mealdeck/operations/20261202_order_promos.sql` on the independent MealDeck database. Install `20261202_loadd_munch_boxes.sql` to publish the £20 and £25 LOAD’D boxes. Run `20261202_activate_order_promo.sql` to bind the draw to those exact products. A missing or ambiguous SKU aborts activation. The web build reads the resulting private campaign through a public projection exposing only product names and published result. Publish the matching website version. The earlier environment-variable banner and per-member export are superseded.
 
 The homepage and Offers show the full banner. Other customer pages show the compact order link. From 3 December the initial dialog closes after 15 seconds and can also be closed with the Close button or Escape. The persistent banner and its order link remain available after dismissal.
 

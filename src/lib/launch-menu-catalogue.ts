@@ -989,6 +989,29 @@ for (const brand of launchMenuBrands) {
   });
 }
 
+/** Frozen November imports are also used to reproduce historical database revisions. */
+export const novemberLaunchMenuBrands = launchMenuBrands.map(brand => ({
+  ...brand, sections: [...brand.sections], optionGroups: [...brand.optionGroups],
+}));
+
+export const munchBoxSource = "owner-munch-boxes-20261202#loadd";
+const munchBoxRefs = [munchBoxSource];
+const boxChoice = (id: string, label: string, rows: readonly MenuRow[]) =>
+  group("loadd-munch-" + id, label, "single", true, rows, munchBoxRefs);
+const boxGroups = [
+  boxChoice("burger", "Burger", [["The Ace", 0], ["The Cruncher", 0], ["Big Flame", 0]]),
+  boxChoice("donner", "Stir-fry donner flavour", [["Plain", 0], ["Fiery Sweet Chilli", 0], ["Dynamite", 0], ["Korean BBQ", 0]]),
+  boxChoice("chicken", "Wings or tenders", [["2 wings", 0], ["2 tenders", 0]]),
+  boxChoice("flavour", "Wings or tenders flavour", tavoFriedPriceMatrix.map(([name]) => [name, 0])),
+  boxChoice("fries", "Fries", [["Standard fries", 0], ["Loaded Chicken Fries", 299], ["Loaded Smash Fries", 299]]),
+  boxChoice("drink", "Included drink", [["Coke", 0], ["Pepsi Max", 0], ["Tango Apple", 0], ["Water Bottle", 0]]),
+];
+loadd.optionGroups.push(...boxGroups);
+loadd.sections.unshift(section("loadd", "munch-boxes", "Munch Boxes", [
+  ["Munch Box 1", 2000, "Burger, stir-fry donner, mac & cheese, 2 wings or 2 tenders, fries and a drink."],
+  ["Munch Box 2", 2500, "Burger, stir-fry donner, mac & cheese, 2 wings or 2 tenders, lamb chops, fries and a drink."],
+], munchBoxRefs, "Delivered by MealDeck.", boxGroups.map(g => g.id)));
+
 export function getLaunchMenuBrand(
   id: string,
   catalogue = launchMenuBrands,

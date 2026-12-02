@@ -68,6 +68,7 @@ function CinemaPopup() {
         <div className="md-cinema-promo__actions">
           <Link
             to="/menus"
+            search={{ brand: "loadd", section: "munch-boxes" }}
             onClick={() => dialog.current?.close()}
             className="md-cinema-promo__primary"
           >
@@ -116,7 +117,10 @@ export function MunchboxCinemaBanner({ compact = false }: { compact?: boolean })
       {promo.phase === "active" && <CinemaPopup />}
       {compact ? (
         <aside className="md-cinema-strip">
-          Win two Avengers: Doomsday tickets · 3–6 Dec <Link to="/menus">Order a Munchbox →</Link>
+          Win two Avengers: Doomsday tickets · 3–6 Dec{" "}
+          <Link to="/menus" search={{ brand: "loadd", section: "munch-boxes" }}>
+            Order a Munchbox →
+          </Link>
           <Link to="/offers">Draw details</Link>
           <PromotionSocialLinks />
         </aside>
@@ -137,7 +141,11 @@ export function MunchboxCinemaBanner({ compact = false }: { compact?: boolean })
                 qualifying paid order gets one entry. Add anything else you like.
               </p>
               <div className="md-cinema-promo__actions">
-                <Link to="/menus" className="md-cinema-promo__primary">
+                <Link
+                  to="/menus"
+                  search={{ brand: "loadd", section: "munch-boxes" }}
+                  className="md-cinema-promo__primary"
+                >
                   Order a Munchbox →
                 </Link>
                 <Link to="/account" className="md-cinema-promo__secondary">

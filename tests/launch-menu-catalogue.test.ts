@@ -3,6 +3,7 @@ import {
   getLaunchMenuBrand,
   launchMenuBrands,
   launchMenuSources,
+  munchBoxSource,
   isLaunchBrandPriceApproved,
   launchMenuPriceApproval,
   launchMenuDessertApproval,
@@ -25,7 +26,7 @@ function group(brandId: string, groupId: string): LaunchMenuOptionGroup {
 }
 
 describe("Supplied launch menu transcription", () => {
-  it("retains the five approved brands with 91 products in 25 sections", () => {
+  it("retains the five approved brands with 93 products in 26 sections", () => {
     expect(
       launchMenuBrands.map((entry) => ({
         id: entry.id,
@@ -35,7 +36,7 @@ describe("Supplied launch menu transcription", () => {
     ).toEqual([
       { id: "tavo-chicken", sections: 8, items: 24 },
       { id: "moktl", sections: 2, items: 10 },
-      { id: "loadd", sections: 6, items: 30 },
+      { id: "loadd", sections: 7, items: 32 },
       { id: "skorch-burgers", sections: 5, items: 22 },
       { id: "souvano", sections: 4, items: 5 },
     ]);
@@ -98,6 +99,7 @@ describe("Supplied launch menu transcription", () => {
         ],
       },
       loadd: {
+        "munch-boxes": [["Munch Box 1", 2000], ["Munch Box 2", 2500]],
         "loaded-fries": [
           ["Royal Flush", 550],
           ["Double Deck", 550],
@@ -392,6 +394,7 @@ describe("Supplied launch menu transcription", () => {
 
   it("resolves source evidence, dependencies and browse targets without ID collisions", () => {
     const references = new Set([
+      munchBoxSource,
       ...launchMenuSources.flatMap((source) => [
         source.id,
         ...source.regions.map((region) => source.id + "#" + region.id),

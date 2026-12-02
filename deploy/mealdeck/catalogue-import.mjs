@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  launchMenuBrands,
+  novemberLaunchMenuBrands,
   LAUNCH_MENU_PRICE_REVISION,
   isLaunchBrandPriceApproved,
   launchCrossReplacementPricePence,
@@ -53,7 +53,7 @@ export function launchModifierDatabaseId(tenantId, kind, sourceId) {
 /** All names, item prices and source modifiers come from the website catalogue. */
 export function buildLaunchCatalogueData() {
   const source = structuredClone(
-    launchMenuBrands.filter((brand) => isLaunchBrandPriceApproved(brand.id)),
+    novemberLaunchMenuBrands.filter((brand) => isLaunchBrandPriceApproved(brand.id)),
   );
   requireValue(
     JSON.stringify(source.map((brand) => brand.id).sort()) === JSON.stringify(expectedBrands),
