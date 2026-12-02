@@ -339,6 +339,7 @@ export function Feast2048({ suspended = false }: { suspended?: boolean }) {
     }
     try {
       localStorage.setItem(FEAST_SAVE_KEY, JSON.stringify(snapshot));
+      window.dispatchEvent(new Event("mealdeck:arcade-save-change"));
       setSaved(snapshot);
       pointerStart.current = null;
       setRound(null);
@@ -357,6 +358,7 @@ export function Feast2048({ suspended = false }: { suspended?: boolean }) {
         return;
       }
       localStorage.removeItem(FEAST_SAVE_KEY);
+      window.dispatchEvent(new Event("mealdeck:arcade-save-change"));
       setSaved(null);
       beginRound(current.roundId);
       setRound({ state: current.state, history: current.history, message: "Saved feast loaded. Make your next move." });

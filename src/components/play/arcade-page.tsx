@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { Feast2048, FourToFeast, OrderEcho, KitchenShuffle } from "@/components/play/arcade-games";
+import { SavedGameShelf } from "./saved-game-shelf";
 import { GamePanelBoundary } from "@/components/play/game-panel-boundary";
 import { ArcadePlaybook, useArcadeProgress, useArcadeRoundTracker } from "@/components/play/arcade-progress";
 import { ArcadeShareDialog } from "@/components/play/arcade-share";
@@ -1011,6 +1012,7 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
               </div>
             </div>
           </header>}
+          {page === "library" && <SavedGameShelf />}
           {page === "library" && (
             <section className="md-play-recommendations md-play-recommendations--library" aria-label="Quick game picks">
               <div className="md-play-recommendations-heading">
