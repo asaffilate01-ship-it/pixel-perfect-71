@@ -203,6 +203,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const internal = isMealDeckStaffPath(pathname);
+  const offersPage = pathname === "/offers" || pathname === "/offers/";
   const basketPage = isLaunchMenuRoute(pathname);
 
   return (
@@ -215,7 +216,7 @@ function RootComponent() {
           {/* The URL can change before the outgoing route unmounts. Keep its
               context in place throughout navigation, including delayed loads. */}
           <ArcadeProgressProvider>
-            {!internal && <MunchboxCinemaBanner compact={pathname !== "/" && pathname !== "/offers"} />}
+            {!internal && !offersPage && <MunchboxCinemaBanner compact={pathname !== "/"} />}
             <Outlet />
           </ArcadeProgressProvider>
         </div>

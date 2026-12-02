@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Bike, CarFront, Gift, MapPin, ShoppingBag } from "lucide-react";
+import { MunchboxCinemaBanner } from "@/components/marketing/munchbox-cinema-banner";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { seo } from "@/lib/seo";
@@ -22,6 +23,7 @@ function OffersPage() {
       <SiteHeader />
       <main className="md-offers-page">
         <div className="md-offers-page-inner">
+          <MunchboxCinemaBanner />
           <header className="md-offers-page-heading">
             <p className="md-current-offers-kicker">MealDeck · Member benefits</p>
             <h1>

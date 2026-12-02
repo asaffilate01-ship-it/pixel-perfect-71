@@ -60,6 +60,9 @@ export function PromoPanel({ tenant, location }: { tenant: string; location: str
   return (
     <section className="md-ops-card p-5">
       <h2 className="text-xl font-black">Promos · Munchbox cinema draw</h2>
+      <img src="/promos/munchbox-tickets.webp" width={1200} height={800}
+        className="my-3 block h-auto w-full max-w-lg rounded-xl"
+        alt="MealDeck Avengers: Doomsday ticket draw at Cineworld Luton, 16 December 2026 at 7:20pm" />
       <p>3–6 December 2026 · One entry per qualifying paid order</p>
       <button className="md-ops-button" onClick={() => refresh((n) => n + 1)}>
         Refresh entries
