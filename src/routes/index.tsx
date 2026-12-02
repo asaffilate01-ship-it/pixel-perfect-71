@@ -21,6 +21,7 @@ import {
   Users,
   WalletCards,
 } from "lucide-react";
+import { MunchboxCinemaBanner } from "@/components/marketing/munchbox-cinema-banner";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { BrandLogoGrid } from "@/components/marketing/brand-logo-grid";
@@ -136,6 +137,7 @@ function LandingPage() {
     <div className="md-marketing-shell">
       <SiteHeader />
       <main>
+        <MunchboxCinemaBanner />
         <section className="md-hero">
           <div className="md-hero-pattern" aria-hidden="true" />
           <div className="md-hero-inner">

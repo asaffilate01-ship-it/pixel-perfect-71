@@ -216,7 +216,7 @@ function RootComponent() {
           {/* The URL can change before the outgoing route unmounts. Keep its
               context in place throughout navigation, including delayed loads. */}
           <ArcadeProgressProvider>
-            {!internal && !offersPage && <MunchboxCinemaBanner compact={pathname !== "/"} />}
+            {!internal && pathname !== "/" && !offersPage && <MunchboxCinemaBanner compact />}
             <Outlet />
           </ArcadeProgressProvider>
         </div>

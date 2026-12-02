@@ -88,3 +88,16 @@
   .md-cinema-strip { grid-template-columns:minmax(72px,22%) 1fr; gap:6px 12px; }
   .md-cinema-strip-actions, .md-cinema-strip > p { grid-column:1 / -1; }
 }
+
+@media (max-width: 760px), (max-height: 500px) {
+  .md-cinema-modal {
+    --cinema-top: max(8px, env(safe-area-inset-top, 0px));
+    --cinema-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    inset-block: var(--cinema-top) var(--cinema-bottom);
+    max-height: calc(100dvh - var(--cinema-top) - var(--cinema-bottom));
+    overscroll-behavior: contain;
+  }
+  .md-cinema-art { object-fit: contain; object-position: center top; }
+  #mealdeck-main:has(.md-cinema-modal[open]) { overflow-anchor: none; }
+  .md-cinema-strip { padding-top: max(12px, env(safe-area-inset-top, 0px)); }
+}
