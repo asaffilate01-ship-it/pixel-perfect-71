@@ -13,7 +13,7 @@ try {
   const f = await setupStripeCheckoutFixture(db);
   await installSimpleMenuPublicationDependencies(db);
   const sql = await readFile(
-    new URL("../../deploy/mealdeck/operations/20261202_loadd_munch_boxes.sql", import.meta.url),
+    new URL("../../drizzle/migrations/0001_publish_loadd_munch_boxes.sql", import.meta.url),
     "utf8",
   );
   await db.exec(sql);

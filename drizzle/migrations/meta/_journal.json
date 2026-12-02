@@ -8,6 +8,13 @@
       "when": 1793957960740,
       "tag": "0000_allow_server_read_tenant_ids",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796238000000,
+      "tag": "0001_publish_loadd_munch_boxes",
+      "breakpoints": true
     }
   ]
 }
