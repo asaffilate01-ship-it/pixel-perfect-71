@@ -1,3 +1,4 @@
+import { MunchboxCinemaBanner } from "@/components/marketing/munchbox-cinema-banner";
 import { MobileTabBar } from "@/components/mobile-tab-bar";
 import { MealDeckCookieChoices } from "@/components/mealdeck-cookie-choices";
 import { BackToTop } from "@/components/back-to-top";
@@ -214,6 +215,7 @@ function RootComponent() {
           {/* The URL can change before the outgoing route unmounts. Keep its
               context in place throughout navigation, including delayed loads. */}
           <ArcadeProgressProvider>
+            {!internal && <MunchboxCinemaBanner compact={pathname !== "/" && pathname !== "/offers"} />}
             <Outlet />
           </ArcadeProgressProvider>
         </div>

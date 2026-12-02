@@ -1,3 +1,4 @@
+import { CinemaEntry } from "@/components/marketing/cinema-entry";
 import "@/styles.mealdeck-staff-vouchers.css";
 import { ORDER_CONTEXT_KEY } from "@/lib/mealdeck-order-session";
 import { usePublicMenu } from "@/components/menus/use-public-menu";
@@ -1978,6 +1979,7 @@ function LaunchCheckoutView({
                         </small>
                       </div>
                     )}
+                    {checkoutMode === "member" && receipt.verifiedPaid && !receipt.held && receipt.handoffCode && <CinemaEntry key={receipt.orderId} orderId={receipt.orderId} />}
                     {receipt.verifiedPaid && orderDisplayNumber(receipt.orderNumber, "") && (
                       <div className="md-checkout-order-code">
                         <span>Your order number</span>

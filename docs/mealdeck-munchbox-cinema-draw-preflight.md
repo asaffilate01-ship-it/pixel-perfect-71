@@ -1,3 +1,5 @@
+> **Archived 2 December 2026.** The per-member export and ledger below were a draft. Use the [per-order promotion and Ops draw](mealdeck-munchbox-cinema-promotion.md) for the December campaign.
+
 # Munchbox cinema draw — private reconciliation preflight (not activated)
 
 The approved banner component has been merged. Scheduled public presentation is tracked separately; the campaign must remain disabled until operational approval. This operator kit does not publish the campaign, change prices, alter orders, add a customer endpoint, or send messages.

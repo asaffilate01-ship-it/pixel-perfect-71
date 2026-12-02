@@ -1,3 +1,4 @@
+import { CinemaEntry } from "@/components/marketing/cinema-entry";
 import { CheckCircle2, Clock3, Package } from "lucide-react";
 import type { GroupOrderRoom } from "@/lib/mealdeck-group-rooms";
 import type { SharedPaymentRoom } from "@/lib/mealdeck-shared-payments";
@@ -79,6 +80,7 @@ export function GroupRoomBilling({
             {payment.orderNumber && (
               <p className="md-room-handoff">Order <strong>{payment.orderNumber}</strong></p>
             )}
+                    {payment.handoffCode && <CinemaEntry key={payment.orderId} orderId={payment.orderId} />}
             {payment.handoffCode && (
               <p className="md-room-handoff">
                 Collection code <strong>{payment.handoffCode}</strong>

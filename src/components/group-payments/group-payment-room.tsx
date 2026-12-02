@@ -1,3 +1,4 @@
+import { CinemaEntry } from "@/components/marketing/cinema-entry";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -820,6 +821,7 @@ export function GroupPaymentRoom({ routeRoomId }: { routeRoomId?: string }) {
                   {room.orderNumber && (
                     <p>Order <strong className="md-shared-handoff">{room.orderNumber}</strong></p>
                   )}
+                    {room.handoffCode && <CinemaEntry key={room.orderId} orderId={room.orderId} />}
                   {room.handoffCode && (
                     <p>
                       Collection code{" "}
