@@ -115,7 +115,7 @@ export const foodReviewComparisonSchema = z
   });
 export type FoodReviewComparison = z.infer<typeof foodReviewComparisonSchema>;
 
-export const foodReviewContextSchema = z
+const foodReviewContextBase = z
   .object({
     version: z.literal(1),
     tenantId: z.uuid(),
@@ -131,8 +131,12 @@ export const foodReviewContextSchema = z
       .strict(),
     comparison: foodReviewComparisonSchema,
   })
-  .strict()
-  .refine((value) => {
+  .strict();
+
+export type FoodReviewContext = z.infer<typeof foodReviewContextBase>;
+
+export const foodReviewContextSchema = foodReviewContextBase.refine(
+  (value: FoodReviewContext) => {
     const reviewed = value.reviewedSource;
     const knownIngredients = new Set([
       ...value.currentSource.ingredients.map((entry) => entry.ingredientId),
@@ -155,8 +159,8 @@ export const foodReviewContextSchema = z
       (value.record.status !== "reviewed" ||
         (!value.comparison.changed && reviewed.revision === value.record.revision))
     );
-  });
-export type FoodReviewContext = z.infer<typeof foodReviewContextSchema>;
+  },
+);
 
 export const foodReviewHistoryEntrySchema = z
   .object({
