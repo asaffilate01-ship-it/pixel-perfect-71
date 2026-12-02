@@ -22,6 +22,21 @@ const uniqueIds = (values: readonly { ingredientId: string }[]) =>
     (value, index) => index === 0 || values[index - 1]!.ingredientId < value.ingredientId,
   );
 
+/**
+ * JSON metadata typed as a plain recursive alias. `z.json()`'s own inferred record
+ * internals make inference of schemas that embed it infinitely circular under the
+ * stricter checker, so the runtime validator is kept and only its type is narrowed.
+ */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: JsonValue }
+  | JsonValue[];
+
+const jsonMetadata = z.json() as unknown as z.ZodType<JsonValue>;
+
 /** Canonical operational inputs, never a public allergen declaration. */
 export const foodReviewSourceSchema = z
   .object({
@@ -32,7 +47,7 @@ export const foodReviewSourceSchema = z
         name: z.string().min(1).max(140),
         description: z.string().max(2000).nullable(),
         allergens: labels,
-        dietary: z.json().refine((value) => JSON.stringify(value).length <= 16000),
+        dietary: jsonMetadata.refine((value) => JSON.stringify(value).length <= 16000),
         productVersion: revision,
       })
       .strict(),
