@@ -4,6 +4,7 @@
  * Live pricing and availability are database-owned.
  */
 
+import { munchBoxContents } from "./mealdeck-munch-boxes.ts";
 import type { MealDeckMilkcakePromotion } from "./mealdeck-milkcake-promotion";
 import type { PublicFoodInformation } from "./mealdeck-food-information-types";
 import type { SimpleProductPublication } from "./mealdeck-simple-products";
@@ -1008,8 +1009,8 @@ const boxGroups = [
 ];
 loadd.optionGroups.push(...boxGroups);
 loadd.sections.unshift(section("loadd", "munch-boxes", "Munch Boxes", [
-  ["Munch Box 1", 2000, "Burger, stir-fry donner, mac & cheese, 2 wings or 2 tenders, fries and a drink."],
-  ["Munch Box 2", 2500, "Burger, stir-fry donner, mac & cheese, 2 wings or 2 tenders, lamb chops, fries and a drink."],
+  ["Munch Box 1", 2000, munchBoxContents["Munch Box 1"]],
+  ["Munch Box 2", 2500, munchBoxContents["Munch Box 2"]],
 ], munchBoxRefs, "Delivered by MealDeck.", boxGroups.map(g => g.id)));
 
 export function getLaunchMenuBrand(

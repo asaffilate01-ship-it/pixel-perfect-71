@@ -1,3 +1,4 @@
+import { purchasedMunchBoxContents } from "@/lib/mealdeck-munch-boxes";
 import type { MealComponent } from "@/lib/mealdeck-meal-components";
 
 /** Display only the canonical kitchen projection; names never imply a meal. */
@@ -30,4 +31,9 @@ export function KdsMealComponents({
       </ul>
     </section>
   );
+}
+
+export function KdsMunchBoxContents({ item }: { item: { brand_name: string; item_name: string } }) {
+  const contents = purchasedMunchBoxContents(item.brand_name, item.item_name);
+  return contents ? <p className="md-kds-tavo-preparation"><strong>In each box</strong> · {contents}</p> : null;
 }

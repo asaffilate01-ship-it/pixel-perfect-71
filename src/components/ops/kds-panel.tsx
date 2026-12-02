@@ -36,7 +36,7 @@ import {
 import { KdsCompletedCard } from "./kds-completed-card";
 import { KdsPickupDetails } from "./kds-pickup-details";
 import { KdsOrderComms } from "./kds-order-comms";
-import { KdsMealComponents } from "./kds-meal-components";
+import { KdsMealComponents, KdsMunchBoxContents } from "./kds-meal-components";
 import { KdsTicketGrid } from "./kds-ticket-grid";
 import { KdsOrderNavigator } from "./kds-order-navigator";
 import { OpsDriverDispatchPanel } from "./driver-dispatch-panel";
@@ -1627,6 +1627,7 @@ export function KitchenOrderCard({
                         </p>
                       </div>
                       <div className="md-kds-line-details">
+                        <KdsMunchBoxContents item={item} />
                         {kdsTavoChickenPreparation(item) && (
                           <p className="md-kds-tavo-preparation">
                             {kdsTavoChickenPreparation(item)}

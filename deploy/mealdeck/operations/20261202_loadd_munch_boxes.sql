@@ -52,7 +52,7 @@ begin
   if exists(select 1 from public.menu_items m where m.tenant_id=tenant and m.sku='loadd-munch-boxes-munch-box-'||b.n)
   then raise exception 'Existing box requires reconciliation'; end if;
   insert into public.menu_items(tenant_id,brand_id,category_id,name,description,price_pence,sku,active)
-  values(tenant,brand,category,'Munch Box '||b.n,'Burger, stir-fry donner, mac & cheese, 2 wings or 2 tenders'||b.extra||', fries and a drink.',b.price,sku,true)
+  values(tenant,brand,category,'Munch Box '||b.n,'Your choice of burger, stir-fry donner, mac & cheese, 2 wings or 2 tenders'||b.extra||', fries and a drink.',b.price,sku,true)
   returning id into item;
   insert into public.menu_item_modifier_groups(tenant_id,item_id,group_id,sort_order)
   select tenant,item,extensions.uuid_generate_v5(tenant,'mealdeck-launch-v1:group:'||k),pos-1 from unnest(group_keys) with ordinality as x(k,pos);

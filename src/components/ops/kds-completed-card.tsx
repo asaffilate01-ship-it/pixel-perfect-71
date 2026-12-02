@@ -4,7 +4,7 @@ import { formatPackingBagName } from "@/lib/mealdeck-packing-name";
 import { KDS_FULFILMENT_LABELS, kdsClockTime } from "@/lib/mealdeck-kds-view";
 import { isOrderNumber, orderDisplayNumber } from "@/lib/mealdeck-order-number";
 import { KdsPickupDetails } from "./kds-pickup-details";
-import { KdsMealComponents } from "./kds-meal-components";
+import { KdsMealComponents, KdsMunchBoxContents } from "./kds-meal-components";
 import { kdsModifierChoiceText, kdsSouvanoMainState } from "@/lib/mealdeck-kds-dish-clarity";
 import { kdsFlavourHighlight, kdsTavoChickenPreparation } from "@/lib/mealdeck-kds-flavour";
 
@@ -141,7 +141,8 @@ export function KdsCompletedCard({ order }: { order: KdsCompletedOrder }) {
                   </span>
                 </p>
               </div>
-              {kdsTavoChickenPreparation(item) && (
+              <KdsMunchBoxContents item={item} />
+                        {kdsTavoChickenPreparation(item) && (
                 <p className="md-kds-tavo-preparation">{kdsTavoChickenPreparation(item)}</p>
               )}
               {!!item.modifiers.length && (
