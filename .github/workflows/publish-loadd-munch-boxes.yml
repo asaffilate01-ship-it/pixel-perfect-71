@@ -1,0 +1,72 @@
+name: Publish LOAD’D Munch Boxes
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-loadd-munch-boxes.yml"
+      - "drizzle/migrations/0001_publish_loadd_munch_boxes.sql"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-production-loadd-munch-boxes
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply the registered MealDeck migration
+        env:
+          PGDATABASE: ${{ secrets.LOVABLE_DB_MIGRATION_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$PGDATABASE" ]]; then
+            echo "::error::Set the repository Actions secret LOVABLE_DB_MIGRATION_URL to the independent MealDeck production PostgreSQL migration connection, then rerun this job."
+            exit 1
+          fi
+          migration=drizzle/migrations/0001_publish_loadd_munch_boxes.sql
+          migration_time=$(jq -er '.entries[] | select(.tag == "0001_publish_loadd_munch_boxes") | .when' drizzle/migrations/meta/_journal.json)
+          migration_hash=$(sha256sum "$migration" | cut -d' ' -f1)
+          psql --dbname="$PGDATABASE" -X --no-password --set=ON_ERROR_STOP=1 --set=stamp="$migration_time" --set=digest="$migration_hash" <<'SQL'
+          BEGIN;
+          SET LOCAL lock_timeout = '5s';
+          LOCK TABLE drizzle.__drizzle_migrations IN SHARE ROW EXCLUSIVE MODE;
+          SELECT EXISTS(SELECT 1 FROM drizzle.__drizzle_migrations WHERE created_at = :stamp AND hash = :'digest') AS installed,
+                 EXISTS(SELECT 1 FROM drizzle.__drizzle_migrations WHERE created_at = :stamp AND hash <> :'digest') AS hash_conflict
+          \gset
+          \if :hash_conflict
+            DO $$ BEGIN RAISE EXCEPTION 'Conflicting migration already recorded'; END $$;
+          \endif
+          \if :installed
+            \echo Munch Box migration already applied.
+          \else
+            \i drizzle/migrations/0001_publish_loadd_munch_boxes.sql
+            INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES (:'digest', :stamp);
+          \endif
+          COMMIT;
+          SQL
+      - name: Confirm both products on the live storefront
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..6}; do
+            if curl --fail --silent --show-error --max-time 12 "https://mealdeck.co.uk/api/public/menu?readback=$GITHUB_RUN_ID-$attempt" |
+               jq -e '.available == true and ([.items[] | select(.sku == "loadd-munch-boxes-munch-box-1" and .pricePence == 2000 or .sku == "loadd-munch-boxes-munch-box-2" and .pricePence == 2500) | .sku] | unique | length == 2)' >/dev/null; then
+              echo 'Verified Munch Box 1 (£20) and Munch Box 2 (£25) on mealdeck.co.uk.'
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The live MealDeck menu has not returned both expected products."
+          exit 1
