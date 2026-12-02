@@ -1011,7 +1011,7 @@ loadd.optionGroups.push(...boxGroups);
 loadd.sections.unshift(section("loadd", "munch-boxes", "Munch Boxes", [
   ["Munch Box 1", 2000, munchBoxContents["Munch Box 1"]],
   ["Munch Box 2", 2500, munchBoxContents["Munch Box 2"]],
-], munchBoxRefs, "Delivered by MealDeck.", boxGroups.map(g => g.id)));
+], munchBoxRefs, "by MealDeck.", boxGroups.map(g => g.id)));
 
 export function getLaunchMenuBrand(
   id: string,
