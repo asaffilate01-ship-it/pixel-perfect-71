@@ -73,8 +73,8 @@ const resultFixtures = [
 ] as const;
 
 describe("Public game invites", () => {
-  test("all 19 catalogue games have a truthful, bounded invite and a canonical link", () => {
-    expect(GAME_CATALOGUE).toHaveLength(19);
+  test("all catalogue games have a truthful, bounded invite and a canonical link", () => {
+    expect(GAME_CATALOGUE).toHaveLength(21);
     for (const game of GAME_CATALOGUE) {
       const content = buildArcadeShareContent({ game: game.id });
       const url = new URL(content.url);

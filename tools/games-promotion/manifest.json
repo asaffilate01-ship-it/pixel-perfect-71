@@ -2,6 +2,20 @@
   "schema": 1,
   "games": [
     {
+      "id": "food-ludo",
+      "name": "Food Ludo",
+      "description": "Race four pieces from your kitchen to the serving plate. Invite a friend to play online.",
+      "art": "burger",
+      "category": "Strategy"
+    },
+    {
+      "id": "order-total",
+      "name": "Order Total",
+      "description": "Build three-item trays to match five order totals.",
+      "art": "fries",
+      "category": "Puzzles"
+    },
+    {
       "id": "snack-trail",
       "name": "Snack Trail",
       "description": "Collect bites, avoid your tail and choose moving or step-by-step play.",

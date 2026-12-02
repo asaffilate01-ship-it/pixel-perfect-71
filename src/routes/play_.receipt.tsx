@@ -62,7 +62,7 @@ function ReceiptPlayPage() {
           <div className="md-arcade-entry-heading">
             <h2 id="receipt-quick-games">Pick a quick game</h2>
             <Link to="/play">
-              See all 19 games <ArrowRight size={16} aria-hidden="true" />
+              See all games <ArrowRight size={16} aria-hidden="true" />
             </Link>
           </div>
           <div className="md-arcade-entry-games">

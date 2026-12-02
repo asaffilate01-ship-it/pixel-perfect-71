@@ -23,6 +23,9 @@ export const FOOD_SUITS = [
 ] as const;
 
 export const GAME_CATALOGUE = [
+  { id: "food-ludo", name: "Food Ludo", description: "Race four pieces from your kitchen to the serving plate. Invite a friend to play online.", state: "playable" },
+  { id: "order-total", name: "Order Total", description: "Build three-item trays to match five order totals.", state: "playable" },
+
   { id: "snack-trail", name: "Snack Trail", description: "Collect bites, avoid your tail and choose moving or step-by-step play.", state: "playable" },
   { id: "skewer-sort", name: "Skewer Sort", description: "Move one bite at a time until every skewer holds a matching food.", state: "playable" },
   { id: "pantry-sweep", name: "Pantry Sweep", description: "Follow the number clues, flag hidden chillies and uncover the safe pantry shelves.", state: "playable" },

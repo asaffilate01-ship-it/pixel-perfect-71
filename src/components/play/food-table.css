@@ -1,0 +1,118 @@
+.food-table {
+  padding: clamp(0.85rem, 2.8vw, 2rem);
+  background: #fff9eb;
+  color: #322315;
+  border: 1px solid #d8c6a9;
+  border-radius: 1.25rem;
+  min-width: 0;
+  text-align: left;
+}
+.food-table h2 {
+  font-size: clamp(1.15rem, 3vw, 1.8rem);
+  font-weight: 800;
+}
+.food-table p,
+.food-table details {
+  margin: 0.7rem 0;
+  line-height: 1.5;
+}
+.food-table label,
+.food-table small {
+  display: block;
+  margin: 0.8rem 0;
+}
+.food-table input {
+  display: block;
+  width: 100%;
+  max-width: 30rem;
+  padding: 0.65rem;
+  background: white;
+  border: 1px solid #947e67;
+  border-radius: 0.55rem;
+}
+.food-table button {
+  min-height: 44px;
+  padding: 0.55rem 0.9rem;
+  background: #853020;
+  color: white;
+  border-radius: 0.65rem;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+.food-table button:disabled {
+  background: #e9dfd1;
+  color: #685b50;
+}
+.food-table button.secondary {
+  margin-top: 1rem;
+  background: #eee2cf;
+  color: #402f22;
+}
+.food-table :focus-visible {
+  outline: 3px solid #075ba4;
+  outline-offset: 2px;
+}
+.food-ludo-layout {
+  display: grid;
+  gap: 1rem;
+  align-items: center;
+}
+.food-ludo-board {
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  aspect-ratio: 1;
+  width: 100%;
+  max-width: 33rem;
+  border: 2px solid #523d31;
+  background: #523d31;
+  gap: 1px;
+  container-type: inline-size;
+}
+.food-ludo-board span {
+  display: grid;
+  place-items: center;
+  position: relative;
+  line-height: 1;
+  font-size: 3cqw;
+  color: #554330;
+}
+.food-ludo-board b {
+  font-size: 2.5cqw;
+  white-space: nowrap;
+  color: #21170f;
+  background: #fff;
+  border-radius: 0.3em;
+}
+.food-ludo-board sup {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  font-size: 1.8cqw;
+  background: white;
+}
+.food-ludo-board .track {
+  background: #fffdf5;
+}
+.food-ludo-board .burger {
+  background: #f8ba6f;
+}
+.food-ludo-board .pizza {
+  background: #8ecbc1;
+}
+.food-ludo-board .neutral {
+  background: #e2d8c7;
+}
+.food-ludo-board .centre {
+  background: #f7d342;
+}
+.food-piece-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin: 0.7rem 0;
+}
+@media (min-width: 760px) {
+  .food-ludo-layout {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}

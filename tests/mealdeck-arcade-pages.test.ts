@@ -31,10 +31,10 @@ function metaValue(meta: readonly unknown[], key: string): string | undefined {
 
 describe("Genuine public game pages", () => {
   test("every game has a unique allowlisted page, title, description and canonical", () => {
-    expect(ARCADE_GAME_PAGES).toHaveLength(19);
+    expect(ARCADE_GAME_PAGES).toHaveLength(21);
     expect(new Set(ARCADE_GAME_PAGES.map((page) => page.id)).size).toBe(GAME_CATALOGUE.length);
     for (const key of ["title", "description", "path", "canonical", "image"] as const)
-      expect(new Set(ARCADE_GAME_PAGES.map((page) => page[key])).size).toBe(19);
+      expect(new Set(ARCADE_GAME_PAGES.map((page) => page[key])).size).toBe(21);
     for (const game of GAME_CATALOGUE) {
       const page = getArcadeGamePage(game.id)!;
       expect(page.id).toBe(game.id);

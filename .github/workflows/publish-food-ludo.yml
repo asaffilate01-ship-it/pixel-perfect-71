@@ -1,0 +1,58 @@
+name: Publish Food Ludo rooms
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-food-ludo.yml"
+      - "drizzle/migrations/0002_food_ludo.sql"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-production-food-ludo
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply the registered MealDeck migration
+        env:
+          PGDATABASE: ${{ secrets.LOVABLE_DB_MIGRATION_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$PGDATABASE" ]]; then
+            echo "::error::Set the repository Actions secret LOVABLE_DB_MIGRATION_URL to the independent MealDeck production PostgreSQL migration connection, then rerun this job."
+            exit 1
+          fi
+          migration=drizzle/migrations/0002_food_ludo.sql
+          migration_time=$(jq -er '.entries[] | select(.tag == "0002_food_ludo") | .when' drizzle/migrations/meta/_journal.json)
+          migration_hash=$(sha256sum "$migration" | cut -d' ' -f1)
+          psql --dbname="$PGDATABASE" -X --no-password --set=ON_ERROR_STOP=1 --set=stamp="$migration_time" --set=digest="$migration_hash" <<'SQL'
+          BEGIN;
+          SET LOCAL lock_timeout = '5s';
+          LOCK TABLE drizzle.__drizzle_migrations IN SHARE ROW EXCLUSIVE MODE;
+          SELECT EXISTS(SELECT 1 FROM drizzle.__drizzle_migrations WHERE created_at = :stamp AND hash = :'digest') AS installed,
+                 EXISTS(SELECT 1 FROM drizzle.__drizzle_migrations WHERE created_at = :stamp AND hash <> :'digest') AS hash_conflict
+          \gset
+          \if :hash_conflict
+            DO $$ BEGIN RAISE EXCEPTION 'Conflicting migration already recorded'; END $$;
+          \endif
+          \if :installed
+            \echo Food Ludo migration already applied.
+          \else
+            \i drizzle/migrations/0002_food_ludo.sql
+            INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES (:'digest', :stamp);
+          \endif
+          COMMIT;
+          SQL

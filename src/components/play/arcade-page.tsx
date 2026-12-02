@@ -108,6 +108,8 @@ const BentoSudoku = lazy(() =>
 const TrayLines = lazy(() =>
   import("@/components/play/tray-lines").then((module) => ({ default: module.TrayLines })),
 );
+const FoodLudo = lazy(() => import("./food-ludo").then(m => ({default:m.FoodLudo})));
+const OrderTotal = lazy(() => import("./order-total").then(m => ({default:m.OrderTotal})));
 const SnackTrail = lazy(() =>
   import("@/components/play/snack-trail").then((module) => ({ default: module.SnackTrail })),
 );
@@ -928,6 +930,8 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
   }
 
   const panels: Record<ArcadeGameId, ReactNode> = {
+    "food-ludo": <FoodLudo />,
+    "order-total": <OrderTotal />,
     "snack-trail": <SnackTrail suspended={gameInterrupted} />,
     "skewer-sort": <SkewerSort />,
     "pantry-sweep": <PantrySweep />,

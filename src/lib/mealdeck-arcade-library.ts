@@ -20,11 +20,12 @@ export const ARCADE_COLLECTIONS = [
 ] as const;
 export type ArcadeCollection = (typeof ARCADE_COLLECTIONS)[number]["id"];
 export const NEW_ARCADE_GAMES: readonly ArcadeGameId[] = [
+  "food-ludo", "order-total",
   "snack-trail",
   "skewer-sort",
   "pantry-sweep",
 ];
-const TWO_PLAYER_GAMES: readonly ArcadeGameId[] = ["four-to-feast", "tray-tactics", "tray-lines"];
+const TWO_PLAYER_GAMES: readonly ArcadeGameId[] = ["food-ludo", "four-to-feast", "tray-tactics", "tray-lines"];
 const DAILY_GAMES: readonly ArcadeGameId[] = [
   "kitchen-shuffle",
   "sauce-switch",
@@ -41,6 +42,8 @@ const gameDetails: Record<
     art: SuitArt;
   }
 > = {
+  "food-ludo": { category: "Strategy", players: "2 online players", art: "burger" },
+  "order-total": { category: "Puzzles", players: "Solo", art: "fries" },
   "snack-trail": { category: "Quick play", players: "Solo", art: "burger" },
   "skewer-sort": { category: "Puzzles", players: "Solo", art: "chicken" },
   "pantry-sweep": { category: "Puzzles", players: "Solo", art: "fries" },
@@ -198,10 +201,12 @@ export function getArcadeSuggestions(
 export type ArcadeHelpEntry = { id: string; game?: ArcadeGameId; question: string; answer: string };
 /** Reviewed, local help. No generative output or customer/account data is needed. */
 export const ARCADE_HELP: readonly ArcadeHelpEntry[] = [
+  {id:"ludo",game:"food-ludo",question:"How do online Ludo rooms work?",answer:"Create a room and send its invite to a friend. Roll a six to leave your kitchen, capture on unstarred spaces and serve all four pieces with an exact roll."},
+  {id:"total",game:"order-total",question:"How do I match an order total?",answer:"Choose three items whose prices add up to the ticket. Tap a selected item to remove it. Serve five tickets to finish."},
   { id: "free", question: "Are the games free? Do I need an account?", answer: "All MealDeck Play games are free entertainment. You can play without signing in or placing an order." },
   { id: "rewards", question: "Can games earn loyalty points, food or prizes?", answer: "No. Games never award food, money, discounts or loyalty points. Eligible paid orders have a separate loyalty system." },
   { id: "save", question: "Can I save a game and finish later?", answer: "Snack Trail, Feast 2048 and Kitchen Shuffle have explicit Save and exit controls. Saves stay in this browser and loading consumes those three games’ save slots. Kitchen Stacks also has a reusable local snapshot until cleared or replaced. Other unfinished boards are not saved unless the game explicitly offers it." },
-  { id: "friends", question: "Can I play with a friend?", answer: "Four to Feast, Tray Tactics and Tray Lines support two players on the same device. Share a game link to invite friends to try it on their own device; this is not online multiplayer." },
+  { id: "friends", question: "Can I play with a friend?", answer: "Four to Feast, Tray Tactics and Tray Lines support two players on the same device. For players on different phones, open Food Ludo, create an online room and send the room invite." },
   { id: "daily", question: "Where are the daily puzzles?", answer: "Open Daily challenge or My playbook for supported daily puzzles. The puzzle date is based on UTC and stays fixed during your attempt." },
   { id: "keyboard", question: "Can I play with a keyboard or without sound?", answer: "Games provide labelled buttons and keyboard controls. Open the individual game guide for shortcuts. Order Echo also has a step-by-step pace and does not require sound." },
   { id: "privacy", question: "Where are favourites and scores stored?", answer: "Favourites and supported personal statistics are stored locally when browser storage is available. They are not synced to a customer account. My playbook records supported finished rounds." },
@@ -240,7 +245,7 @@ export const ARCADE_HELP: readonly ArcadeHelpEntry[] = [
   {"id":"lines-expert","game":"tray-lines","question":"How does Expert Tray Lines choose a move?","answer":"Expert considers box captures and immediate chain giveaways, then solves the final twelve open edges exactly. A hint highlights a legal line and describes the immediate effect."},
   {"id":"sauce-minimum","game":"sauce-switch","question":"How does Sauce Switch calculate minimum moves left?","answer":"The solver checks all first-row choices and calculates a shortest valid route. A hint describes its next tile and the effect of that tap. Fresh levels aim for shorter or longer solutions; daily layouts stay unchanged."},
   {"id":"quest-levels","game":"menu-quest","question":"Can I choose how many Menu Quest words to find?","answer":"Fresh puzzles support 4, 6 or 8 words. Daily puzzles keep their six-word layout. Select a word to target a hint, then request the direction for further help."},
-  {"id":"playbook-stats","question":"Which games appear in my playbook statistics?","answer":"All nineteen games record finished rounds. You can filter the latest 100 retained rounds by game and see how many different games you have explored."},
+  {"id":"playbook-stats","question":"Which games appear in my playbook statistics?","answer":"All games record finished rounds. You can filter the latest 100 retained rounds by game and see how many different games you have explored."},
   {"id":"milestones","question":"Do arcade milestones earn rewards or prizes?","answer":"No. Personal milestones are calculated from the retained local device history, not server-verified achievements. They never award money, food, discounts, loyalty points or prize draw entries."},
   {"id":"playbook-clear","question":"Can I clear my playbook without losing saved games?","answer":"Yes. Clear playbook removes finished-round history, not favourites or separate saved boards. Reusable snapshots keep their round identity so a completed board does not normally duplicate a retained result."},
 ];

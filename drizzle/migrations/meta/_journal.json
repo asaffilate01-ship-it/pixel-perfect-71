@@ -15,6 +15,13 @@
       "when": 1796238000000,
       "tag": "0001_publish_loadd_munch_boxes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796256000000,
+      "tag": "0002_food_ludo",
+      "breakpoints": true
     }
   ]
 }

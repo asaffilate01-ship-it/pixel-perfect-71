@@ -444,9 +444,9 @@ describe("optional device storage and cross-tab changes", () => {
 });
 
 
-describe("All nineteen games in the unified local playbook", () => {
+describe("All catalogue games in the unified local playbook", () => {
   test("tracked IDs match the playable catalogue exactly", () => {
-    expect(ARCADE_TRACKED_GAMES.length).toBe(19);
+    expect(ARCADE_TRACKED_GAMES.length).toBe(21);
     expect(new Set(ARCADE_TRACKED_GAMES.map(game=>game.id))).toEqual(new Set(GAME_CATALOGUE.map(game=>game.id)));
     let progress=emptyArcadeProgress();
     for (const [index, game] of ARCADE_TRACKED_GAMES.entries()) {
@@ -457,10 +457,10 @@ describe("All nineteen games in the unified local playbook", () => {
     }
     expect(parseArcadeProgress(JSON.stringify(progress),NOW+20)).toEqual(progress);
     const summary=summarizeArcadeProgress(progress);
-    expect(summary.finished).toBe(19);
-    expect(summary.explored).toBe(19);
+    expect(summary.finished).toBe(21);
+    expect(summary.explored).toBe(21);
     expect(summary.wins).toBe(5);
-    expect(summary.milestones.find(item=>item.id==="all-games")?.current).toBe(19);
+    expect(summary.milestones.find(item=>item.id==="all-games")?.current).toBe(21);
     expect(summarizeArcadeProgress(emptyArcadeProgress()).explored).toBe(0);
   });
   test("scores and checks use only the approved games and units", () => {

@@ -98,7 +98,7 @@ export function arcadeReceiptSeo() {
   return seo({
     title: "A Little Play with Your Meal | MealDeck Games",
     description:
-      "Discover free MealDeck games from your receipt. Try today's daily puzzle, a quick food game or browse all 19 games. No sign-in needed.",
+      "Discover free MealDeck games from your receipt. Try today's daily puzzle, a quick food game or browse the full arcade. No sign-in needed.",
     path: "/play/receipt",
   });
 }

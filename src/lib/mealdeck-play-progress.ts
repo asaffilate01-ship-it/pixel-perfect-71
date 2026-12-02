@@ -7,6 +7,9 @@ const MAX_TIMESTAMP = 8_640_000_000_000_000 - 1;
 const MAX_FUTURE_CLOCK_SKEW = 24 * 60 * 60 * 1_000;
 
 export const ARCADE_TRACKED_GAMES = [
+  { id: "food-ludo", name: "Food Ludo" },
+  { id: "order-total", name: "Order Total" },
+
   { id: "sauce-switch", name: "Sauce Switch" },
   { id: "menu-quest", name: "Menu Quest" },
   { id: "tray-tactics", name: "Tray Tactics" },

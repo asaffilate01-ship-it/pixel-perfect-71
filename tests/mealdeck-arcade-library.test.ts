@@ -15,13 +15,13 @@ import {
 describe("Arcade discovery and device preferences", () => {
   test("combines collection, category and all search words", () => {
     expect(findArcadeGames("", "All games", "new").map((game) => game.id)).toEqual([
-      "snack-trail",
+      "food-ludo", "order-total", "snack-trail",
       "skewer-sort",
       "pantry-sweep",
     ]);
     expect(findArcadeGames("", "Quick play").map((game) => game.id)).toEqual(["snack-trail"]);
     expect(findArcadeGames("", "Puzzles", "new").map((game) => game.id)).toEqual([
-      "skewer-sort",
+      "order-total", "skewer-sort",
       "pantry-sweep",
     ]);
     expect(findArcadeGames("chef friend", "Strategy", "two-player").map((game) => game.id)).toEqual(
@@ -91,9 +91,9 @@ describe("Arcade discovery and device preferences", () => {
 
   test("pick-for-me stays within the filtered collection and offers another game", () => {
     const games = findArcadeGames("", "All games", "new");
-    expect(pickArcadeGame(games, "snack-trail", () => 0)).toBe("skewer-sort");
+    expect(pickArcadeGame(games, "snack-trail", () => 0)).toBe("food-ludo");
     expect(pickArcadeGame(games, "skewer-sort", () => 0.99)).toBe("pantry-sweep");
-    expect(pickArcadeGame(games, "pairs", () => 0)).toBe("snack-trail");
+    expect(pickArcadeGame(games, "pairs", () => 0)).toBe("food-ludo");
     expect(pickArcadeGame(games, "pairs", () => 1)).toBe("pantry-sweep");
     expect(pickArcadeGame([], "pairs")).toBeNull();
     expect(pickArcadeGame([{ id: "pairs" }], "pairs")).toBe("pairs");
@@ -257,8 +257,8 @@ describe("Responsive arcade quick picks", () => {
 
 describe("Reviewed arcade help", () => {
   test("all games have help and every question has a unique ID", () => {
-    expect(ARCADE_HELP).toHaveLength(45);
-    expect(new Set(ARCADE_HELP.map(entry => entry.id)).size).toBe(45);
+    expect(ARCADE_HELP).toHaveLength(47);
+    expect(new Set(ARCADE_HELP.map(entry => entry.id)).size).toBe(47);
     for (const game of ARCADE_GAMES) expect(ARCADE_HELP.some(entry => entry.game === game.id)).toBe(true);
   });
   test("search is case-insensitive, matches every term, and promotes the active game", () => {
