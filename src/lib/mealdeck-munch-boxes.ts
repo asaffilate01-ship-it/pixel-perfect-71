@@ -1,7 +1,7 @@
-const included = "Your choice of burger, stir-fry donner, mac & cheese, 2 wings or 2 tenders, ";
+const included = "Your choice of burger, stir-fry donner, mac & cheese, 3 wings or 3 tenders, 2 chilli bites, ";
 export const munchBoxContents = {
-  "Munch Box 1": included + "fries and a drink.",
-  "Munch Box 2": included + "lamb chops, fries and a drink.",
+  "Munch Box 1": included + "beef or chicken Load’d fries and a drink.",
+  "Munch Box 2": included + "lamb chops, beef or chicken Load’d fries and a drink.",
 } as const;
 
 /** KDS receives the purchased brand and dish labels on both current and completed tickets. */

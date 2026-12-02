@@ -1002,9 +1002,9 @@ const boxChoice = (id: string, label: string, rows: readonly MenuRow[]) =>
 const boxGroups = [
   boxChoice("burger", "Burger", [["The Ace", 0], ["The Cruncher", 0], ["Big Flame", 0]]),
   boxChoice("donner", "Stir-fry donner flavour", [["Plain", 0], ["Fiery Sweet Chilli", 0], ["Dynamite", 0], ["Korean BBQ", 0]]),
-  boxChoice("chicken", "Wings or tenders", [["2 wings", 0], ["2 tenders", 0]]),
+  boxChoice("chicken", "Wings or tenders", [["3 wings", 0], ["3 tenders", 0]]),
   boxChoice("flavour", "Wings or tenders flavour", tavoFriedPriceMatrix.map(([name]) => [name, 0])),
-  boxChoice("fries", "Fries", [["Standard fries", 0], ["Loaded Chicken Fries", 299], ["Loaded Smash Fries", 299]]),
+  boxChoice("fries", "Load’d fries", [["Beef Load’d Fries", 0], ["Chicken Load’d Fries", 0]]),
   boxChoice("drink", "Included drink", [["Coke", 0], ["Pepsi Max", 0], ["Tango Apple", 0], ["Water Bottle", 0]]),
 ];
 loadd.optionGroups.push(...boxGroups);

@@ -23,9 +23,9 @@ begin
  for g in select * from (values
  ('burger','Burger',array['The Ace','The Cruncher','Big Flame']),
  ('donner','Stir-fry donner flavour',array['Plain','Fiery Sweet Chilli','Dynamite','Korean BBQ']),
- ('chicken','Wings or tenders',array['2 wings','2 tenders']),
+ ('chicken','Wings or tenders',array['3 wings','3 tenders']),
  ('flavour','Wings or tenders flavour',array['Plain Flavour','Korean BBQ','Dynamite','Fiery Sweet Chilli']),
- ('fries','Fries',array['Standard fries','Loaded Chicken Fries','Loaded Smash Fries']),
+ ('fries','Load’d fries',array['Beef Load’d Fries','Chicken Load’d Fries']),
  ('drink','Included drink',array['Coke','Pepsi Max','Tango Apple','Water Bottle'])
  ) x(key,label,choices) loop
   group_key:='loadd-munch-'||g.key;
@@ -34,11 +34,11 @@ begin
   insert into public.modifier_groups(id,tenant_id,name,min_select,max_select)
   values(grp,tenant,'Munch Box · '||g.label,1,1);
   options:='[]';
-  for o in select label,lower(replace(label,' ','-')) as slug from unnest(g.choices) label loop
+  for o in select label,lower(replace(replace(label,'’',''),' ','-')) as slug from unnest(g.choices) label loop
    option_key:=group_key||'-'||o.slug;
    insert into public.modifier_options(id,tenant_id,group_id,name,price_delta_pence,active)
    values(extensions.uuid_generate_v5(tenant,'mealdeck-launch-v1:option:'||option_key),tenant,grp,o.label,
-    case when g.key='fries' and o.slug<>'standard-fries' then 299 else 0 end,true);
+    0,true);
    options:=options||jsonb_build_object('id',option_key,'allowed',true);
    if g.key='drink' then
     bindings:=bindings||jsonb_build_object('option',option_key,'group',group_key,'brand','loadd','sku','loadd-cans-drinks-'||o.slug);
@@ -52,7 +52,7 @@ begin
   if exists(select 1 from public.menu_items m where m.tenant_id=tenant and m.sku='loadd-munch-boxes-munch-box-'||b.n)
   then raise exception 'Existing box requires reconciliation'; end if;
   insert into public.menu_items(tenant_id,brand_id,category_id,name,description,price_pence,sku,active)
-  values(tenant,brand,category,'Munch Box '||b.n,'Your choice of burger, stir-fry donner, mac & cheese, 2 wings or 2 tenders'||b.extra||', fries and a drink.',b.price,sku,true)
+  values(tenant,brand,category,'Munch Box '||b.n,'Your choice of burger, stir-fry donner, mac & cheese, 3 wings or 3 tenders, 2 chilli bites'||b.extra||', beef or chicken Load’d fries and a drink.',b.price,sku,true)
   returning id into item;
   insert into public.menu_item_modifier_groups(tenant_id,item_id,group_id,sort_order)
   select tenant,item,extensions.uuid_generate_v5(tenant,'mealdeck-launch-v1:group:'||k),pos-1 from unnest(group_keys) with ordinality as x(k,pos);
@@ -73,7 +73,7 @@ begin
  execute replace(def,'"bindings":[','"bindings":['||substr(bindings::text,2,length(bindings::text)-2)||',');
  if (select count(*) from jsonb_array_elements(public.mealdeck_public_menu()->'items') row
  where row->>'sku' in ('loadd-munch-boxes-munch-box-1','loadd-munch-boxes-munch-box-2')
- and (select count(*) from jsonb_object_keys(row->'options'))=20)<>2 then raise exception 'Munch Box menu verification failed'; end if;
+ and (select count(*) from jsonb_object_keys(row->'options'))=19)<>2 then raise exception 'Munch Box menu verification failed'; end if;
  insert into public.mealdeck_ops_audit_log(tenant_id,location_id,action,entity_type,entity_id,next_value)
  values(tenant,kitchen,'catalogue.loadd_munch_boxes_20261202','catalogue',brand,jsonb_build_object('items',items));
 end $boxes$;

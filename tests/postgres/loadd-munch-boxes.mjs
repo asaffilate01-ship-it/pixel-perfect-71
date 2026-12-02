@@ -27,41 +27,47 @@ try {
     const sku = "loadd-munch-boxes-munch-box-" + num;
     const box = menu.items.find((x) => x.sku === sku);
     assert.equal(box.pricePence, price);
-    for (const [fries, extra] of [
-      ["standard-fries", 0],
-      ["loaded-chicken-fries", 299],
-      ["loaded-smash-fries", 299],
-    ]) {
-      const modifiers = Object.entries({
-        burger: "the-ace",
-        donner: "plain",
-        chicken: "2-wings",
-        flavour: "plain-flavour",
-        fries,
-        drink: "pepsi-max",
-      }).map(([key, value]) =>
-        f.mkOption("loadd-munch-" + key, "loadd-munch-" + key + "-" + value),
-      );
-      const line = { ...f.line, sku, modifiers };
-      const result = await db.query(
-        "select mealdeck_private.price_checkout_lines($1,$2,$3::jsonb) priced",
-        [f.tenantId, f.locationId, JSON.stringify([line])],
-      );
-      assert.ok(
-        JSON.stringify(result.rows).includes('"unit_pence":' + (price + extra)),
-        JSON.stringify(result.rows),
-      );
-      await assert.rejects(() =>
-        db.query("select mealdeck_private.price_checkout_lines($1,$2,$3::jsonb)", [
-          f.tenantId,
-          f.locationId,
-          JSON.stringify([{ ...line, modifiers: modifiers.slice(1) }]),
-        ]),
-      );
+    assert.match(box.description, /3 wings or 3 tenders, 2 chilli bites/);
+    assert.equal(box.description.includes("lamb chops"), num === 2);
+    assert.deepEqual(
+      Object.keys(box.options)
+        .filter((key) => key.startsWith("loadd-munch-fries-"))
+        .sort(),
+      ["loadd-munch-fries-beef-loadd-fries", "loadd-munch-fries-chicken-loadd-fries"],
+    );
+    for (const fries of ["beef-loadd-fries", "chicken-loadd-fries"]) {
+      for (const chicken of ["3-wings", "3-tenders"]) {
+        const modifiers = Object.entries({
+          burger: "the-ace",
+          donner: "plain",
+          chicken,
+          flavour: "plain-flavour",
+          fries,
+          drink: "pepsi-max",
+        }).map(([key, value]) =>
+          f.mkOption("loadd-munch-" + key, "loadd-munch-" + key + "-" + value),
+        );
+        const line = { ...f.line, sku, modifiers };
+        const result = await db.query(
+          "select mealdeck_private.price_checkout_lines($1,$2,$3::jsonb) priced",
+          [f.tenantId, f.locationId, JSON.stringify([line])],
+        );
+        assert.ok(
+          JSON.stringify(result.rows).includes('"unit_pence":' + price),
+          JSON.stringify(result.rows),
+        );
+        await assert.rejects(() =>
+          db.query("select mealdeck_private.price_checkout_lines($1,$2,$3::jsonb)", [
+            f.tenantId,
+            f.locationId,
+            JSON.stringify([{ ...line, modifiers: modifiers.slice(1) }]),
+          ]),
+        );
+      }
     }
   }
   console.log(
-    "Both boxes project on the live-menu RPC. All six base/upgrade prices and required-choice checks passed.",
+    "Both boxes project on the live-menu RPC. All eight box, chicken and included-fries price combinations and required-choice checks passed.",
   );
 } catch (e) {
   console.error(e.message, e.where);
