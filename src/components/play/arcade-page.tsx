@@ -970,39 +970,15 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
       <SiteHeader />
       <main className="dp-main md-play-main">
         <div className="md-play-layout">
-          <header className="md-play-intro">
+          {page === "library" && <header className="md-play-intro">
             <div>
               <p className="md-play-eyebrow">
                 <Gamepad2 size={20} aria-hidden="true" /> MEALDECK PLAY
               </p>
               <h1>
-                {page === "library" ? (
-                  <>
-                    Your next game,
-                    <br />
-                    <em>served up.</em>
-                  </>
-                ) : page === "daily" ? (
-                  "Your daily food puzzle"
-                ) : (
-                  activeGame.name
-                )}
+                Your next game,<br /><em>served up.</em>
               </h1>
-              <p>
-                {page === "library" ? (
-                  <>
-                    {ARCADE_GAMES.length} food-themed games. Play solo, challenge the chef or share
-                    a round with a friend.
-                  </>
-                ) : page === "daily" ? (
-                  <>
-                    {activeGame.name} for <time dateTime={daily}>{daily}</time> UTC. This puzzle
-                    keeps its date while you play.
-                  </>
-                ) : (
-                  activeGame.description
-                )}
-              </p>
+              <p>{ARCADE_GAMES.length} food-themed games. Play solo, challenge the chef or share a round with a friend.</p>
               <div className="md-play-hero-actions">
                 <button type="button" className="md-play-button" onClick={showLibrary}>
                   <Grid2X2 size={18} aria-hidden="true" /> Choose a game
@@ -1020,25 +996,9 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
                   Try {NEW_ARCADE_GAMES.length} new games{" "}
                   <ArrowRight size={17} aria-hidden="true" />
                 </button>
-                {page === "daily" ? (
-                  <button
-                    type="button"
-                    className="md-play-button md-play-button--quiet"
-                    disabled={!today}
-                    onClick={() => selectDailyGame(resolveArcadeDailyPage().game)}
-                  >
-                    <CalendarDays size={17} aria-hidden="true" />{" "}
-                    {daily === today ? "New daily attempt" : "Play today's challenge"}
-                  </button>
-                ) : (
-                  <Link
-                    to="/play/daily"
-                    preload={false}
-                    className="md-play-button md-play-button--quiet"
-                  >
-                    <CalendarDays size={17} aria-hidden="true" /> Daily challenge
-                  </Link>
-                )}
+                <Link to="/play/daily" preload={false} className="md-play-button md-play-button--quiet">
+                  <CalendarDays size={17} aria-hidden="true" /> Daily challenge
+                </Link>
                 <span>Always free. No sign-in needed.</span>
               </div>
             </div>
@@ -1050,7 +1010,7 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
                 <strong>ONE MORE ROUND</strong>
               </div>
             </div>
-          </header>
+          </header>}
           {page === "library" && (
             <section className="md-play-recommendations md-play-recommendations--library" aria-label="Quick game picks">
               <div className="md-play-recommendations-heading">
@@ -1102,20 +1062,24 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
               <GameLibrary {...libraryProps} searchInputRef={desktopSearchRef} />
             </aside>
             <div className="md-play-player">
+              {page !== "library" && <header className="md-game-masthead">
+                <div>
+                  <Link to="/play" className="md-game-library-link"><Grid2X2 size={16} aria-hidden="true" /> Game library</Link>
+                  <h1>{activeGame.name}</h1>
+                  <p>{activeGame.category} · {activeGame.players}</p>
+                  {page === "daily" && <p>Daily puzzle · <time dateTime={daily}>{daily}</time> UTC</p>}
+                </div>
+                <img src={gameFoodArtwork[activeGame.art]} alt="" width={80} height={80} />
+              </header>}
               <div className="md-play-toolbar">
-                <p>
+                {page === "library" && <p>
                   <Gamepad2 size={18} aria-hidden="true" />
                   <span>
                     {activeGame.category}
                     <small>{activeGame.players}</small>
                   </span>
-                </p>
+                </p>}
                 <div>
-                  {page !== "library" && (
-                    <Link to="/play" className="md-play-button md-play-button--quiet md-play-all-games">
-                      <Grid2X2 size={17} aria-hidden="true" /> All games
-                    </Link>
-                  )}
                   <button
                     type="button"
                     className="md-play-button md-play-button--quiet md-play-save-button"
@@ -1216,6 +1180,12 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
                 </GamePanelBoundary>
               </div>
               <nav className="md-play-game-links" aria-label="More from MealDeck">
+                {page === "daily" ? (
+                  <button type="button" className="md-play-button md-play-button--quiet" disabled={!today}
+                    onClick={() => selectDailyGame(resolveArcadeDailyPage().game)}>
+                    <CalendarDays size={17} aria-hidden="true" /> {daily === today ? "New daily attempt" : "Play today's challenge"}
+                  </button>
+                ) : page === "game" && <Link to="/play/daily" preload={false}>Daily challenge <CalendarDays size={17} aria-hidden="true" /></Link>}
                 <Link to="/menus">
                   Explore the menus <ArrowRight size={16} aria-hidden="true" />
                 </Link>

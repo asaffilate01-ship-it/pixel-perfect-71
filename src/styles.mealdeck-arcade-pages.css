@@ -476,3 +476,23 @@
 }
 .md-play-library-star[aria-pressed="true"] { background: #fff2cf; color: #82500b; }
 .md-play-library-star:focus-visible { outline: 3px solid #b31924; outline-offset: -3px; }
+
+.md-game-masthead {
+  display:flex; justify-content:space-between; align-items:center; gap:16px;
+  padding:12px clamp(16px,3vw,32px) 22px; border-radius:18px 18px 0 0;
+  color:#fff9ea; background:linear-gradient(115deg,#342018,#541d23);
+}
+.md-game-masthead h1 { margin:0; font:800 clamp(26px,4vw,42px)/1.05 Outfit,sans-serif; letter-spacing:-.035em; }
+.md-game-masthead p { margin:6px 0 0; color:#f6dfc5; font-size:14px; }
+.md-game-masthead img { flex:none; width:clamp(50px,9vw,84px); height:auto; max-height:84px; object-fit:contain; }
+.md-game-library-link { display:inline-flex; align-items:center; gap:8px; min-height:44px; color:#ffe095; font-weight:700; font-size:13px; }
+.md-game-masthead + .md-play-toolbar { border-radius:0 0 14px 14px; }
+.md-arcade-shell[data-focus="on"] .md-game-masthead { display:none; }
+@media (max-width:580px) {
+  .md-game-masthead { padding:3px 14px 12px; }
+  .md-game-masthead + .md-play-toolbar { padding:5px; }
+  .md-game-masthead + .md-play-toolbar > div { display:flex; flex-wrap:wrap; gap:3px; }
+  .md-game-masthead + .md-play-toolbar .md-play-button {
+    flex:1 1 54px; flex-direction:column; gap:3px; padding:5px 3px; min-height:48px;
+  }
+}

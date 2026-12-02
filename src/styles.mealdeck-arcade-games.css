@@ -928,3 +928,11 @@
 .md-arcade-game .md-shuffle-tile.is-solution-hint:not(:disabled) { outline:3px solid #315c3c; outline-offset:-4px; background:#e3f2de; }
 .md-shuffle-tile { touch-action:manipulation; }
 @media(max-width:580px) { .md-shuffle-stats .md-game-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+@media (min-width:360px) and (max-width:580px) {
+  .md-feast-stats .md-game-stats, .md-shuffle-stats .md-game-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .md-arcade-game .md-game-stats > div { min-width:0; padding:8px 5px; }
+  .md-arcade-game .md-game-stats dd { overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+  .md-arcade-game .md-game-start { grid-template-columns:56px minmax(0,1fr); text-align:left; gap:12px; padding:14px; }
+  .md-arcade-game .md-game-start-art img { width:56px; height:64px; }
+}
