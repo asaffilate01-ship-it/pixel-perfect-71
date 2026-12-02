@@ -1,4 +1,4 @@
-const included = "Your choice of burger, stir-fry donner, mac & cheese, 3 wings or 3 tenders, 2 chilli bites, ";
+const included = "Choose The Ace, The Cruncher or Big Flame as your burger. Includes stir-fry donner, mac & cheese, 3 wings or 3 tenders, 2 chilli bites, ";
 export const munchBoxContents = {
   "Munch Box 1": included + "beef or chicken Load’d fries and a drink.",
   "Munch Box 2": included + "lamb chops, beef or chicken Load’d fries and a drink.",
