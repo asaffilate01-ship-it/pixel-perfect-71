@@ -33,13 +33,6 @@ import { GamePanelBoundary } from "@/components/play/game-panel-boundary";
 import { ArcadePlaybook, useArcadeProgress, useArcadeRoundTracker } from "@/components/play/arcade-progress";
 import { ArcadeShareDialog } from "@/components/play/arcade-share";
 import type { ArcadeShareRequest } from "@/lib/mealdeck-arcade-sharing";
-import {
-  KitchenChaos,
-  BrandSnap,
-  GoDish,
-  FullHouse,
-  KitchenStacks,
-} from "@/components/play/premium-games";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
@@ -80,10 +73,25 @@ import {
 } from "@/lib/mealdeck-arcade-library";
 import { gameFoodArtwork } from "@/lib/game-food-artwork";
 import { resolveArcadeDailyPage } from "@/lib/mealdeck-arcade-pages";
-import cardBack from "@/assets/mealdeck-card-back.png";
+import cardBack from "@/assets/arcade-card-back.webp";
 import "@/styles.mealdeck-arcade-shell.css";
 import "@/styles.mealdeck-arcade-pages.css";
 
+const KitchenChaos = lazy(() =>
+  import("@/components/play/premium-games").then((module) => ({ default: module.KitchenChaos })),
+);
+const BrandSnap = lazy(() =>
+  import("@/components/play/premium-games").then((module) => ({ default: module.BrandSnap })),
+);
+const GoDish = lazy(() =>
+  import("@/components/play/premium-games").then((module) => ({ default: module.GoDish })),
+);
+const FullHouse = lazy(() =>
+  import("@/components/play/premium-games").then((module) => ({ default: module.FullHouse })),
+);
+const KitchenStacks = lazy(() =>
+  import("@/components/play/premium-games").then((module) => ({ default: module.KitchenStacks })),
+);
 const SauceSwitch = lazy(() =>
   import("@/components/play/puzzle-games").then((module) => ({ default: module.SauceSwitch })),
 );
@@ -545,6 +553,8 @@ type LibraryProps = {
   setFilter: (filter: ArcadeFilter) => void;
   setCollection: (collection: ArcadeCollection) => void;
   onSelect: (game: ArcadeGameId) => void;
+  onFavourite: (game: ArcadeGameId) => void;
+  preferenceReady: boolean;
   searchInputRef?: RefObject<HTMLInputElement | null>;
 };
 
@@ -558,6 +568,8 @@ function GameLibrary({
   setFilter,
   setCollection,
   onSelect,
+  onFavourite,
+  preferenceReady,
   searchInputRef,
 }: LibraryProps) {
   const searchId = useId();
@@ -647,7 +659,7 @@ function GameLibrary({
       {games.length ? (
         <ul className="md-play-game-list">
           {games.map((item) => (
-            <li key={item.id}>
+            <li key={item.id} className="md-play-library-row">
               <Link
                 to="/play/$gameId"
                 params={{ gameId: item.id }}
@@ -693,6 +705,11 @@ function GameLibrary({
                 </span>
                 {game === item.id && <span className="md-play-playing">At your table</span>}
               </Link>
+              <button className="md-play-library-star" type="button"
+                aria-label={`Favourite ${item.name}`} aria-pressed={favourites.includes(item.id)}
+                disabled={!preferenceReady} onClick={() => onFavourite(item.id)}>
+                <Star size={18} fill={favourites.includes(item.id) ? "currentColor" : "none"} aria-hidden="true" />
+              </button>
             </li>
           ))}
         </ul>
@@ -706,7 +723,7 @@ function GameLibrary({
           </h3>
           <p>
             {collection === "favourites" && favourites.length === 0
-              ? "Open a game and tap Save favourite above the board. Your choices stay on this device."
+              ? "Tap the star beside a game to save it here. Your choices stay on this device."
               : "Try another name, collection or category."}
           </p>
           <button type="button" className="md-play-button md-play-button--quiet" onClick={clear}>
@@ -754,7 +771,14 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
   const activeGame = ARCADE_GAMES.find((item) => item.id === game) ?? ARCADE_GAMES[0]!;
   const favourite = favourites.includes(game);
   const latestRound = progress.rounds.find((round) => round.game === game);
-  const gameInterrupted = pickerOpen || shareRequest !== null;
+  const [pageHidden, setPageHidden] = useState(false);
+  useEffect(() => {
+    const syncVisibility = () => setPageHidden(document.hidden);
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => document.removeEventListener("visibilitychange", syncVisibility);
+  }, []);
+  const gameInterrupted = pageHidden || pickerOpen || shareRequest !== null;
   const suggestions = getArcadeSuggestions(
     page === "library" ? null : game,
     progress.rounds.map((round) => round.game),
@@ -804,19 +828,21 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
     setShareRequest(null);
   }, [game, brand, daily, size]);
 
-  function toggleFavourite() {
-    const next = favourite ? favourites.filter((id) => id !== game) : [...favourites, game];
+  function toggleFavourite(id: ArcadeGameId) {
+    const wasSaved = favourites.includes(id);
+    const name = ARCADE_GAMES.find((item) => item.id === id)!.name;
+    const next = wasSaved ? favourites.filter((saved) => saved !== id) : [...favourites, id];
     setFavourites(next);
     try {
       localStorage.setItem(FAVOURITES_KEY, JSON.stringify(next));
       setToolbarMessage(
-        favourite
-          ? `${activeGame.name} removed from favourites.`
-          : `${activeGame.name} saved to favourites on this device.`,
+        wasSaved
+          ? `${name} removed from favourites.`
+          : `${name} saved to favourites on this device.`,
       );
     } catch {
       setToolbarMessage(
-        favourite
+        wasSaved
           ? "Favourite removed for this visit."
           : "Favourite saved for this visit. Device storage is unavailable.",
       );
@@ -851,7 +877,7 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
   function selectGame(id: ArcadeGameId) {
     selectedInPicker.current = pickerOpen;
     setPickerOpen(false);
-    if (id === game) {
+    if (id === game && page !== "library") {
       requestAnimationFrame(focusGame);
       return;
     }
@@ -931,6 +957,8 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
     setFilter,
     setCollection,
     onSelect: selectGame,
+    onFavourite: toggleFavourite,
+    preferenceReady,
   };
 
   return (
@@ -1094,7 +1122,7 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
                     aria-pressed={favourite}
                     aria-label={favourite ? "Remove favourite" : "Save favourite"}
                     disabled={!preferenceReady}
-                    onClick={toggleFavourite}
+                    onClick={() => toggleFavourite(game)}
                   >
                     <Star size={17} fill={favourite ? "currentColor" : "none"} aria-hidden="true" />
                     <span>{favourite ? "Saved" : "Save"}</span>

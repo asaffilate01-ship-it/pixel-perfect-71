@@ -456,3 +456,23 @@
 @media (max-width: 580px) {
   .md-play-help-topics .md-play-button { flex: 1 1 110px; }
 }
+
+.md-play-library-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 4px;
+}
+.md-play-library-star {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #d9cbb8;
+  border-radius: 12px;
+  background: #fffdf7;
+  color: #675447;
+  cursor: pointer;
+}
+.md-play-library-star[aria-pressed="true"] { background: #fff2cf; color: #82500b; }
+.md-play-library-star:focus-visible { outline: 3px solid #b31924; outline-offset: -3px; }

@@ -15,7 +15,7 @@ import { suitArtwork } from "@/lib/food-suit-artwork";
 import { useArcadeRoundTracker } from "@/components/play/arcade-progress";
 import { createArcadeRoundId } from "@/lib/mealdeck-play-progress";
 import { marketingBrands, cafe1Brand } from "@/lib/marketing-brands";
-import cardBack from "@/assets/mealdeck-card-back.png";
+import cardBack from "@/assets/arcade-card-back.webp";
 import {
   CHAOS_SUITS,
   CHAOS_COLOURS,
