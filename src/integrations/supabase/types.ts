@@ -25,6 +25,7 @@ export type Database = {
           status: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           delivery_pence?: number
@@ -85,6 +86,7 @@ export type Database = {
           tenant_id: string
           ticket_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           location_id: string
@@ -163,6 +165,7 @@ export type Database = {
           status: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -219,6 +222,7 @@ export type Database = {
           sort_order: number
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           code: string
@@ -269,6 +273,7 @@ export type Database = {
           total_pence: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           currency: string
@@ -319,6 +324,7 @@ export type Database = {
           status: string
           token_hash: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           amount_pence: number
@@ -368,6 +374,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cost_pence: number
           created_at?: string
@@ -437,6 +444,7 @@ export type Database = {
           received_at: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           event_kind: string
           id?: string
@@ -484,6 +492,7 @@ export type Database = {
           tenant_id: string
           verified_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           expires_at: string
@@ -545,6 +554,7 @@ export type Database = {
           previous_value: Json | null
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -606,6 +616,7 @@ export type Database = {
           reason: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           base_quantity: number
           batch_id: string
@@ -673,6 +684,7 @@ export type Database = {
           recorded_by: string | null
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           amount_pence: number
           category: string
@@ -731,6 +743,7 @@ export type Database = {
           supplier: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           cost_per_unit_pence: number
           created_at?: string
@@ -797,6 +810,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           allergens?: string[]
@@ -845,6 +859,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           base_units_per_pack: number
           created_at?: string
@@ -924,6 +939,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -995,6 +1011,7 @@ export type Database = {
           received_by: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           base_quantity: number
           batch_id: string
@@ -1061,16 +1078,17 @@ export type Database = {
           archived_by: string | null
           id: string
           recipe_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
           tenant_id: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           archived_at?: string
           archived_by?: string | null
           id?: string
           recipe_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
           tenant_id: string
           version: number
         }
@@ -1079,7 +1097,7 @@ export type Database = {
           archived_by?: string | null
           id?: string
           recipe_id?: string
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           tenant_id?: string
           version?: number
         }
@@ -1115,6 +1133,7 @@ export type Database = {
           tenant_id: string
           waste_pct: number
         }
+        ComputedFields: never
         Insert: {
           ingredient_id: string
           quantity: number
@@ -1166,6 +1185,7 @@ export type Database = {
           version: number
           yield_units: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1229,6 +1249,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1238,7 +1259,7 @@ export type Database = {
           id?: string
           location_id?: string | null
           role: string
-          scope_key?: string | null
+          scope_key?: never
           tenant_id: string
           updated_at?: string
           user_id: string
@@ -1252,7 +1273,7 @@ export type Database = {
           id?: string
           location_id?: string | null
           role?: string
-          scope_key?: string | null
+          scope_key?: never
           tenant_id?: string
           updated_at?: string
           user_id?: string
@@ -1297,6 +1318,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           batch_code: string
           created_at?: string
@@ -1384,6 +1406,7 @@ export type Database = {
           recorded_by: string | null
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           delta_qty: number
@@ -1458,14 +1481,15 @@ export type Database = {
           updated_at: string
           vat_pence: number
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
           created_at?: string
           created_by: string
           credit_number: string
-          credit_number_key?: string | null
-          gross_pence?: number | null
+          credit_number_key?: never
+          gross_pence?: never
           id?: string
           invoice_id: string
           issued_on: string
@@ -1484,8 +1508,8 @@ export type Database = {
           created_at?: string
           created_by?: string
           credit_number?: string
-          credit_number_key?: string | null
-          gross_pence?: number | null
+          credit_number_key?: never
+          gross_pence?: never
           id?: string
           invoice_id?: string
           issued_on?: string
@@ -1550,6 +1574,7 @@ export type Database = {
           updated_at: string
           vat_pence: number
         }
+        ComputedFields: never
         Insert: {
           base_quantity: number
           created_at?: string
@@ -1640,20 +1665,21 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
           created_at?: string
           created_by: string
           currency?: string
-          declared_gross_pence?: number | null
+          declared_gross_pence?: never
           declared_net_pence: number
           declared_vat_pence: number
           due_date?: string | null
           id?: string
           invoice_date: string
           invoice_number: string
-          invoice_number_key?: string | null
+          invoice_number_key?: never
           location_id: string
           note?: string
           purchase_order_id: string
@@ -1671,14 +1697,14 @@ export type Database = {
           created_at?: string
           created_by?: string
           currency?: string
-          declared_gross_pence?: number | null
+          declared_gross_pence?: never
           declared_net_pence?: number
           declared_vat_pence?: number
           due_date?: string | null
           id?: string
           invoice_date?: string
           invoice_number?: string
-          invoice_number_key?: string | null
+          invoice_number_key?: never
           location_id?: string
           note?: string
           purchase_order_id?: string
@@ -1740,6 +1766,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           contact_email?: string | null
           created_at?: string
@@ -1787,6 +1814,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           handed_off_at?: string | null
@@ -1836,6 +1864,7 @@ export type Database = {
           status: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           amount_pence: number
           created_at?: string
@@ -1876,6 +1905,7 @@ export type Database = {
           sort_order: number
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           brand_id: string
@@ -1921,6 +1951,7 @@ export type Database = {
           updated_at: string
           visible: boolean
         }
+        ComputedFields: never
         Insert: {
           channel_key: string
           location_id: string
@@ -1970,6 +2001,7 @@ export type Database = {
           sort_order: number
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           group_id: string
           item_id: string
@@ -2015,6 +2047,7 @@ export type Database = {
           station_id: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           item_id: string
           location_id: string
@@ -2063,7 +2096,7 @@ export type Database = {
           category_id: string
           created_at: string
           description: string
-          dietary: Json
+          dietary: NonNullable<Json>
           id: string
           image_url: string | null
           name: string
@@ -2071,6 +2104,7 @@ export type Database = {
           sku: string | null
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           allergens?: string[]
@@ -2078,7 +2112,7 @@ export type Database = {
           category_id: string
           created_at?: string
           description?: string
-          dietary?: Json
+          dietary?: NonNullable<Json>
           id?: string
           image_url?: string | null
           name: string
@@ -2093,7 +2127,7 @@ export type Database = {
           category_id?: string
           created_at?: string
           description?: string
-          dietary?: Json
+          dietary?: NonNullable<Json>
           id?: string
           image_url?: string | null
           name?: string
@@ -2126,6 +2160,7 @@ export type Database = {
           name: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           max_select?: number
@@ -2159,6 +2194,7 @@ export type Database = {
           price_delta_pence: number
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           group_id: string
@@ -2202,7 +2238,7 @@ export type Database = {
           id: string
           item_name: string
           menu_item_id: string
-          modifiers: Json
+          modifiers: NonNullable<Json>
           notes: string | null
           order_id: string
           parent_checkout_line_id: string | null
@@ -2210,6 +2246,7 @@ export type Database = {
           tenant_id: string
           unit_price_pence: number
         }
+        ComputedFields: never
         Insert: {
           base_unit_price_pence?: number | null
           brand_id: string
@@ -2219,7 +2256,7 @@ export type Database = {
           id?: string
           item_name: string
           menu_item_id: string
-          modifiers?: Json
+          modifiers?: NonNullable<Json>
           notes?: string | null
           order_id: string
           parent_checkout_line_id?: string | null
@@ -2236,7 +2273,7 @@ export type Database = {
           id?: string
           item_name?: string
           menu_item_id?: string
-          modifiers?: Json
+          modifiers?: NonNullable<Json>
           notes?: string | null
           order_id?: string
           parent_checkout_line_id?: string | null
@@ -2277,6 +2314,7 @@ export type Database = {
           tenant_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           channel_key: string
           enabled?: boolean
@@ -2345,6 +2383,7 @@ export type Database = {
           vehicle: Json | null
           vehicle_registration: string | null
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           created_at?: string
@@ -2447,6 +2486,7 @@ export type Database = {
           slug: string
           tenant_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -2485,6 +2525,7 @@ export type Database = {
           tenant_id: string
           timezone: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -2523,6 +2564,7 @@ export type Database = {
           name: string
           slug: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -2555,6 +2597,7 @@ export type Database = {
           status: string | null
           tenant_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount_pence?: number | null
           created_at?: string | null
@@ -2689,6 +2732,10 @@ export type Database = {
         Args: { p_customer: string; p_location: string; p_tenant: string }
         Returns: Json
       }
+      mealdeck_cinema_public: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       mealdeck_close_ordering_invitations: {
         Args: { p_actor_hash: string; p_room: string }
         Returns: Json
@@ -2817,25 +2864,46 @@ export type Database = {
         }
         Returns: Json
       }
-      mealdeck_customer_capabilities: { Args: never; Returns: Json }
+      mealdeck_customer_capabilities: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       mealdeck_customer_claim_one_use_offer: {
         Args: { p_campaign: string }
         Returns: Json
       }
-      mealdeck_customer_export: { Args: never; Returns: Json }
-      mealdeck_customer_export_with_messages: { Args: never; Returns: Json }
+      mealdeck_customer_export: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      mealdeck_customer_export_with_messages: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       mealdeck_customer_has_push: {
         Args: { p_endpoint: string }
         Returns: Json
       }
-      mealdeck_customer_message_preferences: { Args: never; Returns: Json }
+      mealdeck_customer_message_preferences: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       mealdeck_customer_order_receipt: {
         Args: { p_customer: string; p_order: string }
         Returns: Json
       }
-      mealdeck_customer_orders: { Args: never; Returns: Json }
-      mealdeck_customer_profile: { Args: never; Returns: Json }
-      mealdeck_customer_profile_with_messages: { Args: never; Returns: Json }
+      mealdeck_customer_orders: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      mealdeck_customer_profile: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      mealdeck_customer_profile_with_messages: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       mealdeck_customer_register: {
         Args: {
           p_consent_version: string
@@ -2914,7 +2982,10 @@ export type Database = {
         }
         Returns: Json
       }
-      mealdeck_driver_portal: { Args: never; Returns: Json }
+      mealdeck_driver_portal: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       mealdeck_driver_shift: { Args: { p_on_shift: boolean }; Returns: Json }
       mealdeck_end_guest_session: {
         Args: { p_location: string; p_tenant: string; p_token_hash: string }
@@ -2976,6 +3047,7 @@ export type Database = {
         Args: { p_location: string; p_tenant: string }
         Returns: boolean
       }
+      mealdeck_my_cinema_entry: { Args: { p_order: string }; Returns: string }
       mealdeck_online_checkout_status: {
         Args: { p_location: string; p_tenant: string }
         Returns: Json
@@ -3068,6 +3140,10 @@ export type Database = {
         }[]
       }
       mealdeck_ops_checkout_settings: {
+        Args: { p_location: string; p_tenant: string }
+        Returns: Json
+      }
+      mealdeck_ops_cinema_entries: {
         Args: { p_location: string; p_tenant: string }
         Returns: Json
       }
@@ -3170,6 +3246,10 @@ export type Database = {
           status: string
           vat_pence: number
         }[]
+      }
+      mealdeck_ops_draw_cinema: {
+        Args: { p_location: string; p_tenant: string }
+        Returns: string
       }
       mealdeck_ops_driver_dispatch_board: {
         Args: { p_location: string; p_tenant: string }
@@ -3469,7 +3549,7 @@ export type Database = {
         Returns: Json
       }
       mealdeck_ops_my_access: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           access_id: string
           deny_permissions: string[]
@@ -3942,7 +4022,10 @@ export type Database = {
         }
         Returns: Json
       }
-      mealdeck_printer_my_access: { Args: never; Returns: Json }
+      mealdeck_printer_my_access: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       mealdeck_printer_reprint: {
         Args: {
           p_job: string
@@ -3972,7 +4055,7 @@ export type Database = {
         }
         Returns: Json
       }
-      mealdeck_public_menu: { Args: never; Returns: Json }
+      mealdeck_public_menu: { Args: Record<PropertyKey, never>; Returns: Json }
       mealdeck_push_campaign_cancel: {
         Args: { p_campaign: string; p_location: string; p_tenant: string }
         Returns: Json
