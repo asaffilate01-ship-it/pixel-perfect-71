@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, RefreshCw, ShoppingBag } from "lucide-react";
+import { CinemaEntry } from "@/components/marketing/cinema-entry";
+import { cinemaPromoPhase } from "@/lib/mealdeck-cinema-promotion";
 import { CustomerDriverPosition } from "@/components/customer-driver-position";
 import { customerRpc } from "@/lib/mealdeck-customer-browser";
 import { orderDisplayNumber } from "@/lib/mealdeck-order-number";
@@ -138,6 +140,9 @@ export function CustomerOrders() {
                     <span className="md-account-confirmation-code">
                       Confirmation code <strong>{visibleCustomerConfirmationCode(order)}</strong>
                     </span>
+                  )}
+                  {order.verifiedPaid && order.paidAt && cinemaPromoPhase(Date.parse(order.paidAt), true) === "active" && (
+                    <CinemaEntry orderId={order.orderId} historyLine />
                   )}
                   <b
                     data-ready={

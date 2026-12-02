@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { initializeMealDeckCustomerClient } from "@/lib/mealdeck-customer-browser";
 
-export function CinemaEntry({ orderId }: { orderId: string }) {
+export function CinemaEntry({ orderId, historyLine = false }: { orderId: string; historyLine?: boolean }) {
   const [entry, setEntry] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
@@ -21,7 +21,11 @@ export function CinemaEntry({ orderId }: { orderId: string }) {
       window.clearInterval(timer);
     };
   }, [orderId]);
-  return entry ? (
+  if (!entry) return null;
+  if (historyLine) return (
+    <span>This order is entered into the draw for Avengers: Doomsday tickets. Raffle reference <strong>{entry}</strong>.</span>
+  );
+  return (
     <aside className="rounded-xl border border-amber-500 p-4">
       <strong>You’re entered into the Avengers ticket draw!</strong>
       <p>
@@ -29,5 +33,5 @@ export function CinemaEntry({ orderId }: { orderId: string }) {
         the live draw on 7 December at 7pm on TikTok @mealdeckofficial.
       </p>
     </aside>
-  ) : null;
+  );
 }
