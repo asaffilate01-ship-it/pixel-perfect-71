@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/publish-food-ludo.yml"
-      - "drizzle/migrations/0002_food_ludo.sql"
+      - "drizzle/migrations/*food_ludo*.sql"
   workflow_dispatch:
 
 permissions:
@@ -35,10 +35,11 @@ jobs:
             echo "::error::Set the repository Actions secret LOVABLE_DB_MIGRATION_URL to the independent MealDeck production PostgreSQL migration connection, then rerun this job."
             exit 1
           fi
-          migration=drizzle/migrations/0002_food_ludo.sql
-          migration_time=$(jq -er '.entries[] | select(.tag == "0002_food_ludo") | .when' drizzle/migrations/meta/_journal.json)
+          for tag in 0002_food_ludo 0003_food_ludo_four; do
+          migration=drizzle/migrations/$tag.sql
+          migration_time=$(jq -er --arg tag "$tag" '.entries[] | select(.tag == $tag) | .when' drizzle/migrations/meta/_journal.json)
           migration_hash=$(sha256sum "$migration" | cut -d' ' -f1)
-          psql --dbname="$PGDATABASE" -X --no-password --set=ON_ERROR_STOP=1 --set=stamp="$migration_time" --set=digest="$migration_hash" <<'SQL'
+          psql --dbname="$PGDATABASE" -X --no-password --set=ON_ERROR_STOP=1 --set=migration="$migration" --set=stamp="$migration_time" --set=digest="$migration_hash" <<'SQL'
           BEGIN;
           SET LOCAL lock_timeout = '5s';
           LOCK TABLE drizzle.__drizzle_migrations IN SHARE ROW EXCLUSIVE MODE;
@@ -51,8 +52,10 @@ jobs:
           \if :installed
             \echo Food Ludo migration already applied.
           \else
-            \i drizzle/migrations/0002_food_ludo.sql
+            \i :migration
             INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES (:'digest', :stamp);
           \endif
           COMMIT;
           SQL
+          done
+          psql --dbname="$PGDATABASE" -X --no-password --set=ON_ERROR_STOP=1 --file=tests/food-ludo-four.sql

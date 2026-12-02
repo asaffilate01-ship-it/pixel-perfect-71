@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ludoAction, type LudoSnapshot } from "@/lib/food-ludo.functions";
-import { canMove, pieceCell, safeTiles, track } from "@/lib/food-ludo-board";
+import { pieceCell, safeTiles, track } from "@/lib/food-ludo-board";
 import { useArcadeProgress } from "./arcade-progress";
 import "./food-table.css";
 
-const teams = ["Burger", "Pizza"];
-const icons = ["🍔", "🍕"];
+const teams = ["Burger", "Pizza", "Fries", "Taco"];
+const icons = ["🍔", "🍕", "🍟", "🌮"];
 const roomPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function boardCell(r: number, c: number) {
   return r * 15 + c;
@@ -15,7 +15,7 @@ function Table({ board }: { board: LudoSnapshot }) {
   const cells = new Map<number, string[]>();
   board.pieces.forEach((pos, i) => {
     const seat = Math.floor(i / 4),
-      [r, c] = pieceCell(seat, i % 4, pos),
+      [r, c] = pieceCell(seat, i % 4, pos, board.capacity),
       key = boardCell(r!, c!);
     cells.set(key, [...(cells.get(key) ?? []), icons[seat] + String((i % 4) + 1)]);
   });
@@ -38,8 +38,14 @@ function Table({ board }: { board: LudoSnapshot }) {
               : (r < 6 && c < 6) || (r === 7 && c < 7)
                 ? "burger"
                 : (r > 8 && c > 8) || (r === 7 && c > 7)
-                  ? "pizza"
-                  : "neutral";
+                  ? board.capacity === 2
+                    ? "pizza"
+                    : "fries"
+                  : board.capacity >= 3 && ((r < 6 && c > 8) || (c === 7 && r < 7))
+                    ? "pizza"
+                    : board.capacity === 4 && ((r > 8 && c < 6) || (c === 7 && r > 7))
+                      ? "taco"
+                      : "neutral";
         return (
           <span key={i} className={style} title={tokens?.join(", ")}>
             {tokens ? (
@@ -72,10 +78,14 @@ function position(pos: number) {
 type Session = { room: string; key: string };
 function readRoom(room: string): Session {
   const name = "mealdeck-food-ludo:" + room;
-  const saved = sessionStorage.getItem(name);
-  if (saved && roomPattern.test(saved)) return { room, key: saved };
+  // The invite contains only the table ID. This browser keeps its own seat credential.
+  const saved = localStorage.getItem(name) ?? sessionStorage.getItem(name);
+  if (saved && roomPattern.test(saved)) {
+    localStorage.setItem(name, saved);
+    return { room, key: saved };
+  }
   const key = crypto.randomUUID();
-  sessionStorage.setItem(name, key);
+  localStorage.setItem(name, key);
   return { room, key };
 }
 export function FoodLudo() {
@@ -84,7 +94,9 @@ export function FoodLudo() {
   const [invite, setInvite] = useState(""),
     [error, setError] = useState(""),
     [pending, setPending] = useState(false);
+  const [size, setSize] = useState<2 | 3 | 4>(4);
   const [copied, setCopied] = useState(false);
+  const createId = useRef<string | null>(null);
   const lock = useRef(false),
     active = useRef<Session | null>(null);
   const { recordCompletion } = useArcadeProgress();
@@ -98,14 +110,20 @@ export function FoodLudo() {
     setError("");
     try {
       const identity = readRoom(room);
-      const result = await ludoAction({ data: { ...identity, action } });
+      const result = await ludoAction({ data: { ...identity, action, size } });
       if (!result.board) throw new Error(result.error);
       active.current = identity;
       setSession(identity);
       setBoard(result.board);
       history.replaceState(history.state, "", "#room=" + room);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not open the room.");
+      setError(
+        e instanceof Error && e.name === "SecurityError"
+          ? "Enable browser storage to keep your seat in this room."
+          : e instanceof Error
+            ? e.message
+            : "Could not open the room.",
+      );
     } finally {
       lock.current = false;
       setPending(false);
@@ -184,22 +202,58 @@ export function FoodLudo() {
     <section className="food-table" aria-label="Food Ludo table">
       {!board ? (
         <>
-          <h2>Meet at the Ludo table</h2>
-          <p>Create a table and send the invite to someone on another phone.</p>
-          <button disabled={pending} onClick={() => enter(crypto.randomUUID(), "create")}>
-            Create online room
-          </button>
-          <label>
-            Room link or ID
-            <input
-              value={invite}
-              onChange={(e) => setInvite(e.target.value)}
-              placeholder="Paste your invite"
-            />
-          </label>
-          <button disabled={pending || !invite.trim()} onClick={join}>
-            Join room
-          </button>
+          <header className="ludo-welcome">
+            <div>
+              <h2>Meet at the Ludo table</h2>
+              <p>Race four pieces from your kitchen to the serving plate.</p>
+            </div>
+            <div className="ludo-dice" aria-hidden="true">
+              ⚄
+            </div>
+          </header>
+          <div className="ludo-lobby">
+            <div>
+              <p>
+                Choose your table size and send the same invite to everyone. Each player joins from
+                their own device.
+              </p>
+              <fieldset>
+                <legend>Players at the table</legend>
+                <div className="ludo-size-options">
+                  {([2, 3, 4] as const).map((count) => (
+                    <button
+                      key={count}
+                      disabled={pending}
+                      aria-pressed={size === count}
+                      onClick={() => setSize(count)}
+                    >
+                      {count} players
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <button
+                disabled={pending}
+                onClick={() => enter((createId.current ??= crypto.randomUUID()), "create")}
+              >
+                Create online room
+              </button>
+            </div>
+            <div className="ludo-join">
+              <h3>Have an invite?</h3>
+              <label>
+                Room link or ID
+                <input
+                  value={invite}
+                  onChange={(e) => setInvite(e.target.value)}
+                  placeholder="Paste your invite"
+                />
+              </label>
+              <button disabled={pending || !invite.trim()} onClick={join}>
+                Join room
+              </button>
+            </div>
+          </div>
         </>
       ) : (
         <div className="food-ludo-layout">
@@ -208,12 +262,12 @@ export function FoodLudo() {
             <h2>
               {icons[board.seat]} Your kitchen · {teams[board.seat]}
             </h2>
-            <div aria-live="polite">
+            <div className="ludo-turn" aria-live="polite">
               <strong>
                 {board.winner !== null
                   ? teams[board.winner] + " wins!"
                   : !board.ready
-                    ? "Waiting for player two"
+                    ? board.occupied + " of " + board.capacity + " kitchens joined"
                     : mine
                       ? "Your turn"
                       : teams[board.turn] + "’s turn"}
@@ -223,7 +277,7 @@ export function FoodLudo() {
             {!board.ready && (
               <>
                 <label>
-                  Send this link to player two
+                  Room invite link
                   <input readOnly value={url} onFocus={(e) => e.target.select()} />
                 </label>
                 <button
@@ -242,33 +296,42 @@ export function FoodLudo() {
             )}
             {board.ready && board.winner === null && (
               <button disabled={!mine || pending || !!board.die} onClick={() => play("roll")}>
+                <span aria-hidden="true">{["⚄", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][board.die]} </span>
                 {board.die ? "Rolled " + board.die : "Roll dice"}
               </button>
             )}
             {board.die > 0 && mine && <p>Choose a piece to move {board.die}.</p>}
-            <div className="food-piece-list">
+            <div className="food-piece-list ludo-pieces">
               {board.pieces.slice(board.seat * 4, board.seat * 4 + 4).map((pos, i) => (
                 <button
                   key={i}
-                  disabled={!mine || pending || !canMove(pos, board.die)}
+                  disabled={!mine || pending || !board.legal.includes(i)}
                   onClick={() => play("move", i)}
                 >
                   #{i + 1} · {position(pos)}
                 </button>
               ))}
             </div>
-            <small>
-              {teams[1 - board.seat]} ·{" "}
-              {board.pieces
-                .slice((1 - board.seat) * 4, (1 - board.seat) * 4 + 4)
-                .map(position)
-                .join(" / ")}
-            </small>
+            {teams.slice(0, board.capacity).map(
+              (name, seat) =>
+                seat !== board.seat && (
+                  <small key={name}>
+                    {icons[seat]} {name} ·{" "}
+                    {seat >= board.occupied
+                      ? "Open seat"
+                      : board.pieces
+                          .slice(seat * 4, seat * 4 + 4)
+                          .map(position)
+                          .join(" / ")}
+                  </small>
+                ),
+            )}
             <button
               className="secondary"
               disabled={pending}
               onClick={() => {
                 active.current = null;
+                createId.current = null;
                 history.replaceState(history.state, "", location.pathname);
                 setSession(null);
                 setBoard(null);
@@ -285,10 +348,12 @@ export function FoodLudo() {
       <details>
         <summary>How to play</summary>
         <p>
-          Roll a six to bring a piece out of the kitchen and earn another roll. Move clockwise. Land
-          on a rival to send them back, except on starred safe spaces. An exact roll serves a piece.
-          Serve all four first to win. Reopen the invite in the same browser tab to resume within 24
-          hours.
+          Burger rolls first. Roll a six to bring a piece out of the kitchen and earn another roll.
+          Move clockwise. Land on a rival to send them back, except on starred safe spaces. Two
+          rival pieces together block passing and landing on unstarred spaces. A third consecutive
+          six forfeits that roll. If no piece can move, play passes unless you rolled a six. An
+          exact roll serves a piece. Serve all four first to win. Reopen the invite in the same
+          browser to resume within 24 hours.
         </p>
       </details>
     </section>
