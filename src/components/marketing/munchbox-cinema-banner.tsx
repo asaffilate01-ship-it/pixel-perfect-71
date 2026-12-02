@@ -6,6 +6,22 @@ import "@/styles.mealdeck-cinema-banner.css";
 
 let shownInDocument = false;
 
+function PromotionSocialLinks() {
+  return (
+    <p>
+      Follow, like and share <strong>@mealdeckofficial</strong> on{" "}
+      <a className="underline" href="https://www.tiktok.com/@mealdeckofficial">
+        TikTok
+      </a>{" "}
+      and{" "}
+      <a className="underline" href="https://www.instagram.com/mealdeckofficial/">
+        Instagram
+      </a>
+      .
+    </p>
+  );
+}
+
 function CinemaPopup() {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -58,6 +74,7 @@ function CinemaPopup() {
             Order a Munchbox →
           </Link>
         </div>
+        <PromotionSocialLinks />
       </div>
     </dialog>
   );
@@ -101,6 +118,7 @@ export function MunchboxCinemaBanner({ compact = false }: { compact?: boolean })
         <aside className="md-cinema-strip">
           Win two Avengers: Doomsday tickets · 3–6 Dec <Link to="/menus">Order a Munchbox →</Link>
           <Link to="/offers">Draw details</Link>
+          <PromotionSocialLinks />
         </aside>
       ) : (
         <section className="md-cinema-promo" aria-label="Munchbox cinema draw">
@@ -126,6 +144,7 @@ export function MunchboxCinemaBanner({ compact = false }: { compact?: boolean })
                   Register or sign in
                 </Link>
               </div>
+              <PromotionSocialLinks />
               <details className="md-cinema-promo__terms">
                 <summary>Draw details and how to claim</summary>
                 <p>
