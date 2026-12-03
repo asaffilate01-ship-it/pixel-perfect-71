@@ -1,0 +1,72 @@
+name: Install MealDeck staff voucher support
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/install-staff-vouchers.yml"
+      - "deploy/mealdeck/operations/20261127_staff_vouchers.sql"
+
+permissions:
+  contents: read
+concurrency:
+  group: install-mealdeck-staff-vouchers
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: voucher_test_only
+          POSTGRES_DB: mealdeck_kds_test_vouchers
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix tests/postgres
+      - run: node tests/postgres/staff-vouchers-behavior.mjs
+      - run: node tests/postgres/staff-vouchers-behavior.mjs --native
+        env:
+          MEALDECK_KDS_TEST_DATABASE_URL: postgresql://postgres:voucher_test_only@127.0.0.1:5432/mealdeck_kds_test_vouchers
+  install:
+    needs: validate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the guarded voucher operation
+        env:
+          PGDATABASE: ${{ secrets.LOVABLE_DB_MIGRATION_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: 12
+        run: |
+          set -euo pipefail
+          if [[ -z "$PGDATABASE" ]]; then
+            echo "::error::Set LOVABLE_DB_MIGRATION_URL to the independent MealDeck database migration connection and rerun this job."
+            exit 1
+          fi
+          psql -X --no-password --set=ON_ERROR_STOP=1 <<'SQL'
+          SELECT to_regclass('mealdeck_private.staff_voucher_settings') IS NOT NULL AS installed \gset
+          \if :installed
+            \echo Checking existing installation.
+          \else
+            \i deploy/mealdeck/operations/20261127_staff_vouchers.sql
+          \endif
+          DO $verify$
+          BEGIN
+            IF to_regprocedure('public.mealdeck_ops_issue_staff_voucher(uuid,uuid,uuid,integer,uuid)') IS NULL
+               OR to_regprocedure('public.mealdeck_create_staff_voucher_quote(uuid,uuid,uuid,text,jsonb,jsonb,text,jsonb,text,text)') IS NULL
+               OR NOT EXISTS (SELECT FROM pg_proc WHERE oid=to_regprocedure('mealdeck_private.materialize_payment_order(uuid,uuid,uuid,uuid,uuid)')
+                              AND strpos(prosrc,'mealdeck_private.consume_staff_voucher(')>0)
+            THEN RAISE EXCEPTION 'Incomplete MealDeck voucher installation'; END IF;
+          END $verify$;
+          SQL
