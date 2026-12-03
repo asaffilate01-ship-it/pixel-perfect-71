@@ -621,3 +621,15 @@
 .food-table .ludo-move-preview .secondary {
   margin: 0;
 }
+.ludo-resume {
+  border-left: 4px solid #25634e;
+  background: #f0f6e9;
+  padding: 0.8rem 1rem;
+  border-radius: 0.5rem;
+}
+.ludo-resume h3 {
+  font-weight: 750;
+}
+.ludo-resume .secondary {
+  margin: 0 0.3rem;
+}
