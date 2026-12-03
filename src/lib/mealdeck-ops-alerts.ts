@@ -12,6 +12,7 @@ export type OpsOrderAlert = {
   detail: string;
 };
 export type OpsAlertOptions = {
+  confirmedExpired?: ReadonlySet<string>;
   pendingAfterMinutes?: number;
   preparationAfterMinutes?: number;
   limit?: number;
@@ -63,6 +64,7 @@ export function reviewOrderExceptions(
         detail: "A recorded paid order is still in a preparation-stage order status. Actual KDS tickets and kitchen readiness have not been checked.",
       });
     } else if (paid === null && !terminal.has(status) &&
+      !(order.source === "mealdeck" && options.confirmedExpired?.has(order.order_id)) &&
       (status === "payment_pending" || status === "awaiting_payment") &&
       sinceCreated >= pending) {
       alerts.push({

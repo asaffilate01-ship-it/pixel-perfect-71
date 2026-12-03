@@ -32,9 +32,10 @@ begin
   select o.id,
     (o.status='payment_pending'
       and o.paid_at is null
-      and o.payment_status<>'paid'
+      and o.payment_status not in ('paid','refunded','partially_refunded')
       and s.session_id is not null
       and s.captured_pence=0
+      and s.refunded_pence=0
       and s.verified_at is null
       and s.void_reason is null
       and s.expires_at<=now()) as payment_session_expired
