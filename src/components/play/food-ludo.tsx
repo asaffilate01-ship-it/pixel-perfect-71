@@ -3,7 +3,7 @@ import { ludoAction, type LudoSnapshot } from "@/lib/food-ludo.functions";
 import { pieceCell, safeTiles, track } from "@/lib/food-ludo-board";
 import { useArcadeProgress } from "./arcade-progress";
 import { ludoRules } from "@/lib/food-ludo-rules";
-import "./food-table.css";
+import tableCss from "./food-table.css?url";
 
 const teams = ["Burger", "Pizza", "Fries", "Taco"];
 const teamColours = ["Red", "Green", "Yellow", "Blue"];
@@ -324,6 +324,7 @@ export function FoodLudo() {
   }, [selection]); // Polls can refresh the same move without moving keyboard focus.
   return (
     <section className="food-table" aria-label="Food Ludo table">
+      <link rel="stylesheet" href={tableCss} precedence="game" />
       {!board ? (
         <>
           <header className="ludo-welcome">
