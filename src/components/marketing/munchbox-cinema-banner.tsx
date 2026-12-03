@@ -64,9 +64,12 @@ function CinemaPopup({ teaser }: { teaser: boolean }) {
         <button type="button" autoFocus aria-label="Close promotion" className="md-cinema-dismiss"
           onClick={() => dialog.current?.close()}>×</button>
       </div>
-      <h2 id="cinema-popup-title" className="sr-only">Win two Avengers: Doomsday tickets</h2>
-      <p className="sr-only">Sign in to enter.
-        Cineworld Luton, 16 December at 7:20pm. Live draw on TikTok @mealdeckofficial on 7 December at 7pm.</p>
+      <div className="md-cinema-popup-details">
+        <h2 id="cinema-popup-title">Win two Avengers: Doomsday tickets</h2>
+        <p>Cineworld Luton · 16 December 2026 at 7:20pm</p>
+        <p>Sign in before ordering. Each qualifying paid order earns one entry.</p>
+        <p>Live draw on TikTok @mealdeckofficial · 7 December at 7pm UK time</p>
+      </div>
       <Link to="/menus" search={{ brand: "loadd", section: "munch-boxes" }}
         className="md-cinema-poster-link" aria-label="Order a LOAD’D Munch Box"
         onClick={() => dialog.current?.close()}>
