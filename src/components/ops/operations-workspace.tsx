@@ -204,6 +204,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
   const [locationError, setLocationError] = useState("");
   const [locationCycle, setLocationCycle] = useState(0);
   const [section, setSection] = useState<OpsSection>(kitchenMode ? "kitchen" : "overview");
+  const [areaQuery, setAreaQuery] = useState("");
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -705,6 +706,20 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
   const activeLocation = locations.find((x) => x.location_id === location);
   const locationPending = !!tenant && (locationState === "idle" || locationState === "loading");
   const mobileNavigationAvailable = !kitchenMode && !!user && accesses.length > 0;
+  const matchingAreas = accessibleSections.filter(entry =>
+    entry.label.toLowerCase().includes(areaQuery.trim().toLowerCase()),
+  );
+  const areaSearch = accessibleSections.length > 5 && (
+    <label className="md-ops-area-search">
+      <span>Find an operations area</span>
+      <input type="search" placeholder="Search areas" value={areaQuery}
+        onChange={event => setAreaQuery(event.target.value)} />
+    </label>
+  );
+  const visibleAreas = accessibleSections.length > 5 ? matchingAreas : accessibleSections;
+  const noMatchingAreas = visibleAreas.length === 0 && accessibleSections.length > 0 && (
+    <p role="status" className="md-ops-muted">No areas match your search.</p>
+  );
   const activeSectionLabel =
     accessibleSections.find((entry) => entry.id === selectedSection)?.label ?? "Operations";
   function selectArea(next: OpsSection, mobile = false) {
@@ -717,6 +732,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
       setNotice("");
       setError("");
     }
+    setAreaQuery("");
     focusNewSection.current = mobile;
     setMobileMoreOpen(false);
     if (mobile && !mobileMoreOpen) {
@@ -1092,7 +1108,9 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                   aria-label="Operations areas"
                   className="md-ops-nav md-ops-desktop-navigation flex flex-wrap gap-2"
                 >
-                  {accessibleSections.map((x) => (
+                  {areaSearch}
+                  {noMatchingAreas}
+                  {visibleAreas.map((x) => (
                     <button
                       key={x.id}
                       type="button"
@@ -1553,7 +1571,9 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                 </label>
               </div>
               <nav className="md-ops-mobile-areas" aria-label="All authorised operations areas">
-                {accessibleSections.map((entry) => {
+                {areaSearch}
+                {noMatchingAreas}
+                {visibleAreas.map((entry) => {
                   const Icon = sectionIcons[entry.id];
                   return (
                     <button

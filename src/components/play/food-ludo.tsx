@@ -180,6 +180,8 @@ export function FoodLudo() {
     [pending, setPending] = useState(false);
   const [size, setSize] = useState<2 | 3 | 4>(4);
   const [rolling, setRolling] = useState(false);
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => setCanShare(typeof navigator.share === "function"), []);
   const [copied, setCopied] = useState(false);
   const createId = useRef<string | null>(null);
   const lock = useRef(false),
@@ -507,6 +509,16 @@ export function FoodLudo() {
                 >
                   {copied ? "Link copied" : "Copy room invite"}
                 </button>
+                {canShare && (
+                  <button type="button" className="secondary" onClick={async () => {
+                    try {
+                      await navigator.share({ title: "Join my MealDeck Food Ludo table", url });
+                    } catch (error) {
+                      if (!(error instanceof Error && error.name === "AbortError"))
+                        setError("Use Copy room invite to send this table to another player.");
+                    }
+                  }}>Share invite</button>
+                )}
               </>
             )}
             {board.ready && (

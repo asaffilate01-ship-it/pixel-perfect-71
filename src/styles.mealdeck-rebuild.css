@@ -843,6 +843,9 @@ article:hover .md-feature-icon { transform: translateY(-4px) rotate(-3deg); box-
 }
 @media (max-width: 1180px) {
   .md-mobile-nav:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 12px;
     max-height: min(70vh, 620px);
     max-height: min(70dvh, 620px);
     overflow-y: auto;
@@ -850,6 +853,14 @@ article:hover .md-feature-icon { transform: translateY(-4px) rotate(-3deg); box-
     padding-bottom: max(20px, var(--md-mobile-safe-bottom));
   }
 }
+@media (min-width: 640px) and (max-width: 1180px) {
+  .md-mobile-nav:not([hidden]) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-inline: max(24px, calc((100% - 1060px) / 2));
+  }
+}
+.md-mobile-nav > .md-btn { grid-column: 1 / -1; }
+.md-mobile-nav > a:not(.md-btn) { gap: 4px; flex-wrap: wrap; align-content: center; }
 @media (prefers-reduced-motion: reduce) {
   .md-mobile-nav a, .md-mobile-menu-button { transition: none; }
 }

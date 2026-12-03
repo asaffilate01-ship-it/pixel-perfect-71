@@ -81,7 +81,7 @@ describe("Launch menu displayed prices", () => {
         }
       }
     }
-    expect(count).toBe(91);
+    expect(count).toBe(93);
   });
 
   test("reads current catalogue prices instead of amounts attached to saved browser picks", () => {

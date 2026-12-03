@@ -69,7 +69,9 @@ describe("MealDeck low-friction ordering UX regressions", () => {
     expect(banner).toContain('aria-label="Close MealDeck announcement"');
     expect(banner).toContain("window.setTimeout(() => setVisible(false), 8_000)");
     expect(banner).toContain('pathname === "/" || pathname === "/luton" || pathname === "/offers"');
-    expect(banner).toContain("window.sessionStorage.setItem(MEMBER_NOTICE_SESSION_KEY");
+    expect(banner).toContain('window.sessionStorage.setItem(sessionKey, "shown")');
+    expect(banner).toContain('window.sessionStorage.setItem(sessionKey, "dismissed")');
+    expect(banner).toContain('MEMBER_NOTICE_SESSION_KEY + "-after-cinema"');
     expect(banner).toContain("App installation and order alerts are optional");
     expect(banner).not.toContain("delivery launch announcement");
     expect(css).toContain(".md-member-popup {");
