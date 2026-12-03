@@ -122,7 +122,25 @@ function position(pos: number) {
         : "Track " + (pos + 1);
 }
 type Session = { room: string; key: string };
-function readRoom(room: string): Session {
+const lastTableKey = "mealdeck-food-ludo:last-table";
+function lastTable(): string | null {
+  try {
+    const room = localStorage.getItem(lastTableKey);
+    return room && roomPattern.test(room) && localStorage.getItem("mealdeck-food-ludo:" + room)
+      ? room
+      : null;
+  } catch {
+    return null;
+  }
+}
+function forgetTable(room: string) {
+  try {
+    if (localStorage.getItem(lastTableKey) === room) localStorage.removeItem(lastTableKey);
+  } catch {
+    /* The shortcut is optional. */
+  }
+}
+function readRoom(room: string, existingOnly = false): Session {
   const name = "mealdeck-food-ludo:" + room;
   // The invite contains only the table ID. This browser keeps its own seat credential.
   const saved = localStorage.getItem(name) ?? sessionStorage.getItem(name);
@@ -130,6 +148,7 @@ function readRoom(room: string): Session {
     localStorage.setItem(name, saved);
     return { room, key: saved };
   }
+  if (existingOnly) throw new Error("This browser no longer has a saved seat for this table.");
   const key = crypto.randomUUID();
   localStorage.setItem(name, key);
   return { room, key };
@@ -145,6 +164,7 @@ export function FoodLudo() {
   } | null>(null);
   const previewPanel = useRef<HTMLDivElement>(null);
   const previewSource = useRef<HTMLButtonElement>(null);
+  const [recent, setRecent] = useState<string | null>(null);
   const [invite, setInvite] = useState(""),
     [error, setError] = useState(""),
     [pending, setPending] = useState(false);
@@ -158,15 +178,33 @@ export function FoodLudo() {
   function accept(next: LudoSnapshot) {
     setBoard((old) => (old && old.revision > next.revision ? old : next));
   }
-  async function enter(room: string, action: "create" | "join") {
+  async function enter(room: string, action: "create" | "join" | "read") {
     if (lock.current) return;
     lock.current = true;
     setPending(true);
     setError("");
     try {
-      const identity = readRoom(room);
+      const identity = readRoom(room, action === "read");
       const result = await ludoAction({ data: { ...identity, action, size } });
-      if (!result.board) throw new Error(result.error);
+      if (!result.board) {
+        if (
+          action === "read" &&
+          (result.error === "Room expired or unavailable." ||
+            result.error === "This room has no available seat.")
+        ) {
+          forgetTable(room);
+          setRecent(lastTable());
+        }
+        throw new Error(result.error);
+      }
+      if (result.board.winner === null) {
+        try {
+          localStorage.setItem(lastTableKey, room);
+        } catch {
+          /* Joining still succeeds without a shortcut. */
+        }
+        setRecent(lastTable());
+      }
       active.current = identity;
       setSession(identity);
       setBoard(result.board);
@@ -185,9 +223,13 @@ export function FoodLudo() {
     }
   }
   useEffect(() => {
+    const sync = () => setRecent(lastTable());
+    sync();
+    window.addEventListener("storage", sync);
     const room = location.hash.slice(6);
     if (location.hash.startsWith("#room=") && roomPattern.test(room)) void enter(room, "join");
     return () => {
+      window.removeEventListener("storage", sync);
       active.current = null;
     };
   }, []);
@@ -220,12 +262,15 @@ export function FoodLudo() {
     };
   }, [session, board?.winner]);
   useEffect(() => {
-    if (session && board && board.winner !== null)
+    if (session && board && board.winner !== null) {
+      forgetTable(session.room);
+      setRecent(lastTable());
       recordCompletion({
         id: "ludo-" + session.room,
         game: "food-ludo",
         result: board.seat === board.winner ? "win" : "loss",
       });
+    }
   }, [session, board?.winner, recordCompletion]);
   async function play(
     action: "roll" | "move" | "configure" | "agree",
@@ -288,6 +333,25 @@ export function FoodLudo() {
             />
             <div className="ludo-lobby">
               <div>
+                {recent && (
+                  <div className="ludo-resume">
+                    <h3>Your last table</h3>
+                    <p>Return to the seat saved on this device.</p>
+                    <button disabled={pending} onClick={() => enter(recent, "read")}>
+                      Resume my table
+                    </button>
+                    <button
+                      disabled={pending}
+                      className="secondary"
+                      onClick={() => {
+                        forgetTable(recent);
+                        setRecent(lastTable());
+                      }}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
                 <p>
                   Choose your table size and send the same invite to everyone. Each player joins
                   from their own device.
