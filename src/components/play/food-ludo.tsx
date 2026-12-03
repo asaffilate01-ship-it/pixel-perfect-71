@@ -6,6 +6,7 @@ import { ludoRules } from "@/lib/food-ludo-rules";
 import "./food-table.css";
 
 const teams = ["Burger", "Pizza", "Fries", "Taco"];
+const teamColours = ["Red", "Green", "Yellow", "Blue"];
 const pieceNames = [
   ["Burger", "Bun", "Patty", "Lettuce"],
   ["Pizza", "Cheese", "Chicken", "Dip"],
@@ -48,7 +49,7 @@ function Table({ board, preview }: { board: TableState; preview?: LudoMove | und
           data-seat={seat}
           data-corner={seat * (board.capacity === 2 ? 2 : 1)}
         >
-          <strong>{team}</strong>
+          <strong>{team} · {teamColours[seat]}</strong>
         </div>
       ))}
       {Array.from({ length: 225 }, (_, i) => {
@@ -411,6 +412,7 @@ export function FoodLudo() {
             {preview && (
               <div
                 className="ludo-move-preview"
+                data-seat={board.seat}
                 tabIndex={-1}
                 ref={previewPanel}
                 aria-label="Move preview"
@@ -453,7 +455,7 @@ export function FoodLudo() {
                   data-active={board.ready && board.turn === i && board.winner === null}
                 >
                   <strong>
-                    {icons[i]} {team}
+                    {icons[i]} {team} · {teamColours[i]}
                   </strong>
                   <span>
                     {i >= board.occupied
@@ -471,7 +473,7 @@ export function FoodLudo() {
           </div>
           <div>
             <h2>
-              {icons[board.seat]} Your kitchen · {teams[board.seat]}
+              {icons[board.seat]} Your kitchen · {teams[board.seat]} · {teamColours[board.seat]}
             </h2>
             <div className="ludo-turn" aria-live="polite">
               <strong>
@@ -549,7 +551,7 @@ export function FoodLudo() {
               </button>
             )}
             {mine && board.options.length > 0 && (
-              <div className="food-piece-list ludo-pieces">
+              <div className="food-piece-list ludo-pieces" data-seat={board.seat}>
                 {board.options.map((move, index) => {
                   const amount =
                     move.mask === 3
@@ -690,7 +692,7 @@ export function FoodLudo() {
       <details>
         <summary>How to play</summary>
         <p>
-          Each kitchen has four pieces. Agree the release, movement and finishing rules together. In
+          Each kitchen has four pieces in one team colour. All four shapes follow the same rules. Agree the release, movement and finishing rules together. In
           split mode, spend each available die on the same piece or different pieces. Releasing a
           piece uses the matching die or pair. In total mode, one move or release spends the roll. A
           single die may also finish a piece exactly in total mode. Unusable dice are skipped. First
