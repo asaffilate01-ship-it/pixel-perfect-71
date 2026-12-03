@@ -14,7 +14,12 @@ function boardCell(r: number, c: number) {
 const path = new Map(track.map(([r, c], index) => [boardCell(r!, c!), index]));
 type TableState = Pick<LudoSnapshot, "pieces" | "capacity" | "settings"> &
   Partial<Pick<LudoSnapshot, "turn" | "seat" | "options">>;
-function Table({ board }: { board: TableState }) {
+type LudoMove = LudoSnapshot["options"][number];
+function Table({ board, preview }: { board: TableState; preview?: LudoMove | undefined }) {
+  const landing =
+    preview && board.seat !== undefined
+      ? pieceCell(board.seat, preview.piece, preview.dest, board.capacity)
+      : undefined;
   const movable = new Set(
     board.turn === board.seat ? board.options?.map((option) => option.piece) : [],
   );
@@ -68,6 +73,7 @@ function Table({ board }: { board: TableState }) {
             key={i}
             className={kitchen ? "yard" : style}
             data-movable={playable !== undefined}
+            data-landing={landing?.[0] === r && landing?.[1] === c}
             title={tokens
               ?.map((id) => teams[Math.floor(id / 4)] + " #" + ((id % 4) + 1))
               .join(", ")}
@@ -131,6 +137,14 @@ function readRoom(room: string): Session {
 export function FoodLudo() {
   const [session, setSession] = useState<Session | null>(null),
     [board, setBoard] = useState<LudoSnapshot | null>(null);
+  const [selection, setSelection] = useState<{
+    room: string;
+    revision: number;
+    piece: number;
+    choice: number;
+  } | null>(null);
+  const previewPanel = useRef<HTMLDivElement>(null);
+  const previewSource = useRef<HTMLButtonElement>(null);
   const [invite, setInvite] = useState(""),
     [error, setError] = useState(""),
     [pending, setPending] = useState(false);
@@ -244,6 +258,13 @@ export function FoodLudo() {
   }
   const url = session ? location.origin + "/play/food-ludo#room=" + session.room : "";
   const mine = board?.ready && board.turn === board.seat && board.winner === null;
+  const preview =
+    mine && selection?.room === session?.room && selection?.revision === board?.revision
+      ? board?.options.find((m) => m.piece === selection?.piece && m.mask === selection?.choice)
+      : undefined;
+  useEffect(() => {
+    if (preview) previewPanel.current?.focus();
+  }, [selection]); // Polls can refresh the same move without moving keyboard focus.
   return (
     <section className="food-table" aria-label="Food Ludo table">
       {!board ? (
@@ -313,7 +334,44 @@ export function FoodLudo() {
       ) : (
         <div className="food-ludo-layout">
           <div className="ludo-tabletop">
-            <Table board={board} />
+            <Table board={board} preview={preview} />
+            {preview && (
+              <div
+                className="ludo-move-preview"
+                tabIndex={-1}
+                ref={previewPanel}
+                aria-label="Move preview"
+                role="group"
+              >
+                <strong>
+                  Piece {preview.piece + 1} → {position(preview.dest)}
+                </strong>
+                <small>
+                  {preview.mask === 3 ? "Both dice" : "Die " + preview.mask} ·{" "}
+                  {preview.mask === 3
+                    ? board.dice.reduce((total, die) => total + die, 0)
+                    : board.dice[preview.mask - 1]}
+                </small>
+                <div>
+                  <button
+                    disabled={pending}
+                    onClick={() => play("move", { piece: preview.piece, choice: preview.mask })}
+                  >
+                    Confirm move
+                  </button>
+                  <button
+                    disabled={pending}
+                    className="secondary"
+                    onClick={() => {
+                      setSelection(null);
+                      previewSource.current?.focus();
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
             <ul className="ludo-scoreboard" aria-label="Kitchen scores">
               {teams.slice(0, board.capacity).map((team, i) => (
                 <li
@@ -434,11 +492,30 @@ export function FoodLudo() {
                       }
                       key={move.piece + "-" + move.mask}
                       disabled={pending}
-                      onClick={() => play("move", { piece: move.piece, choice: move.mask })}
+                      aria-label={
+                        "Preview piece " +
+                        (move.piece + 1) +
+                        " to " +
+                        position(move.dest) +
+                        " using " +
+                        die
+                      }
+                      onClick={(e) => {
+                        if (!session) return;
+                        previewSource.current = e.currentTarget;
+                        setSelection({
+                          room: session.room,
+                          revision: board.revision,
+                          piece: move.piece,
+                          choice: move.mask,
+                        });
+                      }}
                     >
                       #{move.piece + 1} ·{" "}
                       {move.dest === 0 ? "Release" : move.dest === 56 ? "Serve" : "Move " + amount}
-                      <small>{die}</small>
+                      <small>
+                        {die} → {position(move.dest)}
+                      </small>
                     </button>
                   );
                 })}
@@ -524,6 +601,7 @@ export function FoodLudo() {
                 active.current = null;
                 createId.current = null;
                 history.replaceState(history.state, "", location.pathname);
+                setSelection(null);
                 setSession(null);
                 setBoard(null);
                 setCopied(false);
