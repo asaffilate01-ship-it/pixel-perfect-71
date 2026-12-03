@@ -6,6 +6,15 @@ import { ludoRules } from "@/lib/food-ludo-rules";
 import "./food-table.css";
 
 const teams = ["Burger", "Pizza", "Fries", "Taco"];
+const pieceNames = [
+  ["Burger", "Bun", "Patty", "Lettuce"],
+  ["Pizza", "Cheese", "Chicken", "Dip"],
+  ["Fries", "Drink", "Cake", "Curry"],
+  ["Wrap", "Salsa", "Paratha", "Tacos"],
+];
+function pieceLabel(seat: number, piece: number) {
+  return `#${piece + 1} ${pieceNames[seat]?.[piece]}`;
+}
 const icons = ["🍔", "🍕", "🍟", "🌮"];
 const roomPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function boardCell(r: number, c: number) {
@@ -75,12 +84,12 @@ function Table({ board, preview }: { board: TableState; preview?: LudoMove | und
             data-movable={playable !== undefined}
             data-landing={landing?.[0] === r && landing?.[1] === c}
             title={tokens
-              ?.map((id) => teams[Math.floor(id / 4)] + " #" + ((id % 4) + 1))
+              ?.map((id) => teams[Math.floor(id / 4)] + " · " + pieceLabel(Math.floor(id / 4), id % 4))
               .join(", ")}
           >
             {tokens && top !== undefined ? (
               <>
-                <b className="ludo-counter" data-seat={Math.floor(top / 4)}>
+                <b className="ludo-counter" data-seat={Math.floor(top / 4)} data-piece={top % 4}>
                   <i aria-hidden="true" />
                   <em>{(top % 4) + 1}</em>
                   {tokens.length > 1 && <sup>×{tokens.length}</sup>}
@@ -92,8 +101,8 @@ function Table({ board, preview }: { board: TableState; preview?: LudoMove | und
                     aria-label={
                       "Choose a move for " +
                       teams[Math.floor(playable / 4)] +
-                      " piece " +
-                      ((playable % 4) + 1)
+                      " " +
+                      pieceLabel(Math.floor(playable / 4), playable % 4)
                     }
                     onClick={() => document.getElementById("ludo-move-" + (playable % 4))?.focus()}
                   />
@@ -408,7 +417,7 @@ export function FoodLudo() {
                 role="group"
               >
                 <strong>
-                  Piece {preview.piece + 1} → {position(preview.dest)}
+                  {pieceLabel(board.seat, preview.piece)} → {position(preview.dest)}
                 </strong>
                 <small>
                   {preview.mask === 3 ? "Both dice" : "Die " + preview.mask} ·{" "}
@@ -558,7 +567,7 @@ export function FoodLudo() {
                       disabled={pending}
                       aria-label={
                         "Preview piece " +
-                        (move.piece + 1) +
+                        pieceLabel(board.seat, move.piece) +
                         " to " +
                         position(move.dest) +
                         " using " +
@@ -575,7 +584,7 @@ export function FoodLudo() {
                         });
                       }}
                     >
-                      #{move.piece + 1} ·{" "}
+                      {pieceLabel(board.seat, move.piece)} ·{" "}
                       {move.dest === 0 ? "Release" : move.dest === 56 ? "Serve" : "Move " + amount}
                       <small>
                         {die} → {position(move.dest)}
