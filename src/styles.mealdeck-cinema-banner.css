@@ -101,3 +101,10 @@
   #mealdeck-main:has(.md-cinema-modal[open]) { overflow-anchor: none; }
   .md-cinema-strip { padding-top: max(12px, env(safe-area-inset-top, 0px)); }
 }
+
+.md-cinema-popup-details { padding: 8px 16px 14px; line-height: 1.45; }
+.md-cinema-popup-details h2 { color: #f6d98c; font: 800 clamp(1.15rem, 3vw, 1.6rem)/1.2 Outfit, sans-serif; margin-bottom: 4px; }
+.md-cinema-popup-details p { font-size: .9rem; margin-top: 3px; }
+.md-cinema-modal-header { align-items: flex-start; }
+.md-cinema-modal .md-cinema-dismiss { position: sticky; top: 4px; }
+.md-cinema-poster-link .md-cinema-art { max-height: 46dvh; object-fit: contain; background: #14231d; }

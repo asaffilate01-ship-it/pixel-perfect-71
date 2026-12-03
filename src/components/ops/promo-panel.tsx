@@ -21,6 +21,7 @@ export function PromoPanel({ tenant, location }: { tenant: string; location: str
   const [draw, setDraw] = useState<Draw | null>(null);
   const [message, setMessage] = useState("Loading promotion…");
   const [revision, refresh] = useState(0);
+  const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let current = true;
@@ -57,6 +58,12 @@ export function PromoPanel({ tenant, location }: { tenant: string; location: str
       setBusy(false);
     }
   }
+  const term = query.trim().toLowerCase();
+  const matches = draw?.entries.filter((entry) =>
+    [entry.reference, entry.code, entry.number, entry.name, entry.email, entry.phone].some(
+      (value) => String(value ?? "").toLowerCase().includes(term),
+    ),
+  ) ?? [];
   return (
     <section className="md-ops-card p-5">
       <h2 className="text-xl font-black">Promos · Munchbox cinema draw</h2>
@@ -83,40 +90,44 @@ export function PromoPanel({ tenant, location }: { tenant: string; location: str
               Draw and publish winner
             </button>
           )}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <caption className="sr-only">Registered Munchbox draw entries</caption>
-              <thead>
-                <tr>
-                  {["Order", "Handover code", "Paid (UK time)", "Customer", "Email", "Phone"].map(
-                    (title) => (
-                      <th className="p-2" key={title}>
-                        {title}
-                      </th>
-                    ),
-                  )}
+          <label className="my-4 grid gap-1 text-sm font-semibold">
+            Find an entry
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+              placeholder="Order, raffle reference, code or customer"
+              className="min-h-11 w-full max-w-lg rounded-lg border bg-transparent px-3" />
+          </label>
+          <p role="status" className="mb-3 text-sm">
+            {draw.entries.length === 0 ? "No qualifying paid orders yet." : term
+              ? matches.length + " matching " + (matches.length === 1 ? "entry" : "entries")
+              : ""}
+          </p>
+          {matches.length > 0 && <table className="block w-full text-left text-sm lg:table">
+            <caption className="sr-only">Registered Munchbox draw entries</caption>
+            <thead className="sr-only lg:not-sr-only lg:table-header-group">
+              <tr>{["Order", "Raffle reference", "Handover code", "Paid (UK time)", "Customer"].map((title) =>
+                <th className="p-2" scope="col" key={title}>{title}</th>)}</tr>
+            </thead>
+            <tbody className="grid gap-3 sm:grid-cols-2 lg:table-row-group">
+              {matches.map((e) => (
+                <tr key={e.reference} className="block min-w-0 rounded-xl border p-3 lg:table-row lg:border-x-0">
+                  {[
+                    ["Order", e.number], ["Raffle reference", e.reference], ["Handover code", e.code],
+                    ["Paid (UK time)", ukTime.format(new Date(e.paid))],
+                  ].map(([label, value]) => (
+                    <td className="block break-words py-1 lg:table-cell lg:p-2" key={label}>
+                      <span aria-hidden="true" className="mr-2 font-semibold lg:hidden">{label}</span>
+                      {value}
+                    </td>
+                  ))}
+                  <td className="block break-words pt-2 lg:table-cell lg:p-2">
+                    <strong className="block">{e.name}</strong>
+                    <span className="block [overflow-wrap:anywhere]">{e.email}</span>
+                    <span>{e.phone}</span>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {draw.entries.map((e) => (
-                  <tr key={e.reference}>
-                    {[
-                      e.number,
-                      e.code,
-                      ukTime.format(new Date(e.paid)),
-                      e.name,
-                      e.email,
-                      e.phone,
-                    ].map((value, i) => (
-                      <td className="p-2" key={i}>
-                        {value}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>}
         </>
       )}
     </section>
