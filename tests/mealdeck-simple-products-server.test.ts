@@ -74,10 +74,10 @@ const input = () => ({
 const registry = () => ({ version: 1, ...scope, products: [product] });
 
 describe("simple publication identity and public boundaries", () => {
-  test("version-one sections exactly match the five reviewed source menus", () => {
+  test("simple publication supports the reviewed sections and excludes the configurable Munch Boxes", () => {
     expect(SIMPLE_PRODUCT_SECTIONS).toEqual(
       Object.fromEntries(
-        launchMenuBrands.map((brand) => [brand.id, brand.sections.map((section) => section.id)]),
+        launchMenuBrands.map((brand) => [brand.id, brand.sections.filter(section => !(brand.id === "loadd" && section.id === "munch-boxes")).map(section => section.id)]),
       ),
     );
     expect(isSimpleProductSku(sku)).toBe(true);
