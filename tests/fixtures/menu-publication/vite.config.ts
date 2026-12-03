@@ -8,6 +8,10 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: "@/lib/mealdeck-staff-voucher.functions",
+        replacement: fileURLToPath(new URL("../staff-voucher-readiness.ts", import.meta.url)),
+      },
+      {
         find: /^@\/components\/ops\/(cash-order-panel|staff-password-panel)$/,
         replacement: fileURLToPath(new URL("../food-review/excluded-areas.tsx", import.meta.url)),
       },
