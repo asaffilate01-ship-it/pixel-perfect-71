@@ -3008,6 +3008,41 @@ export type Database = {
         }
         Returns: Json
       }
+      mealdeck_food_ludo: {
+        Args: {
+          action: string
+          expected_revision?: number
+          piece?: number
+          room_id: string
+          seat_key: string
+        }
+        Returns: Json
+      }
+      mealdeck_food_ludo_dice: {
+        Args: {
+          action: string
+          choice?: number
+          expected_revision?: number
+          piece?: number
+          room_id: string
+          seat_key: string
+          selection?: string
+          setting?: string
+          table_size?: number
+        }
+        Returns: Json
+      }
+      mealdeck_food_ludo_table: {
+        Args: {
+          action: string
+          expected_revision?: number
+          piece?: number
+          room_id: string
+          seat_key: string
+          table_size?: number
+        }
+        Returns: Json
+      }
       mealdeck_group_payment_collections: {
         Args: {
           p_customer: string
