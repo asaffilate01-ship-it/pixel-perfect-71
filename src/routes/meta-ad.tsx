@@ -1,3 +1,4 @@
+import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import {
@@ -41,9 +42,10 @@ const collectionMilestones = ["Order placed", "Accepted", "Preparing", "Ready", 
 const deliveryMilestones = ["Order placed", "Accepted", "Preparing", "Packed", "With driver", "Delivered"];
 
 function FirstOrderExplainer() {
+  const hold = useDeliveryHold();
   const [method, setMethod] = useState<"pickup" | "curbside" | "delivery">("pickup");
   const kerbside = method === "curbside";
-  const delivery = method === "delivery";
+  const delivery = !hold && method === "delivery";
   const milestones = delivery ? deliveryMilestones : collectionMilestones;
   return (
     <div className="md-marketing-shell md-first-order-shell">
@@ -83,8 +85,7 @@ function FirstOrderExplainer() {
               ))}
             </dl>
             <p className="md-first-launch-note">
-              Guests and members welcome. Free local delivery within 4 km on £15+ after
-              discounts, subject to live availability at checkout.
+              {hold ? deliveryHoldNotice : "Guests and members welcome. Free local delivery within 4 km on £15+ after discounts, subject to live availability at checkout."}
             </p>
           </div>
           <Link to="/menus" className="md-btn md-btn-red">
@@ -126,7 +127,7 @@ function FirstOrderExplainer() {
               </span>
               {kerbside && <Check size={19} aria-hidden="true" />}
             </button>
-            <button
+            {!hold && <button
               type="button"
               aria-pressed={delivery}
               onClick={() => setMethod("delivery")}
@@ -137,7 +138,7 @@ function FirstOrderExplainer() {
                 <small>Check eligibility</small>
               </span>
               {delivery && <Check size={19} aria-hidden="true" />}
-            </button>
+            </button>}
           </div>
           {delivery && (
             <p className="md-first-delivery-notice" role="status">

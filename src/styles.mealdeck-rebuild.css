@@ -1024,3 +1024,7 @@ article:hover .md-feature-icon { transform: translateY(-4px) rotate(-3deg); box-
   .md-home-order-method small { grid-column: 2; }
   .md-home-order-method .md-home-order-arrow { grid-column: 3; grid-row: 1 / span 2; }
 }
+
+@media (min-width: 481px) {
+  .md-home-order-methods:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

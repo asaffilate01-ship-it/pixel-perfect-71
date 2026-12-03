@@ -383,8 +383,7 @@ export function LaunchBasket({
               </p>
             )}
             <p>
-              Choose collection, kerbside or eligible free local delivery at checkout. Your final
-              total is confirmed before payment.
+              Choose an available order method at checkout. Your final total is confirmed before payment.
             </p>
           </div>
         </>
