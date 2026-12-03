@@ -22,6 +22,7 @@ export function CustomerOrders() {
   const [orders, setOrders] = useState<CustomerOrderSummary[] | null>(null);
   const [issue, setIssue] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<CustomerOrderBucket | "all">("all");
   useEffect(() => {
     let active = true,
@@ -54,7 +55,10 @@ export function CustomerOrders() {
       window.removeEventListener("online", visible);
     };
   }, [retry]);
-  const visibleOrders = filterCustomerOrders(orders ?? [], filter);
+  const numberQuery = query.trim().replace(/^#/, "");
+  const visibleOrders = filterCustomerOrders(orders ?? [], filter).filter(order =>
+    !numberQuery || (order.verifiedPaid && orderDisplayNumber(order.orderNumber, "").includes(numberQuery)),
+  );
   const trackedOrder = !issue && DRIVER_LOCATION_BETA && (filter === "all" || filter === "active")
     ? visibleOrders.find(order => order.verifiedPaid && !order.held && !order.completedAt &&
       order.fulfilment === "delivery" && order.localDriverStatus === "with_driver")
@@ -113,8 +117,14 @@ export function CustomerOrders() {
           ))}
         </div>
       )}
+      {!!orders?.some(order => order.verifiedPaid && orderDisplayNumber(order.orderNumber, "")) && (
+        <label className="md-account-order-search">
+          Find an order number
+          <input type="search" placeholder="Order number" value={query} onChange={event => setQuery(event.target.value)} />
+        </label>
+      )}
       {trackedOrder && <CustomerDriverPosition key={trackedOrder.orderId} orderId={trackedOrder.orderId} />}
-      {!!orders?.length && !visibleOrders.length && <p role="status">No orders in this view.</p>}
+      {!!orders?.length && !visibleOrders.length && <p role="status">{numberQuery ? "No matching order number in this view." : "No orders in this view."}</p>}
       {!!visibleOrders.length && (
         <ul>
           {visibleOrders.map((order) => (
