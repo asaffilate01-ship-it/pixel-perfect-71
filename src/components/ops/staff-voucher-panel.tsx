@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, RefreshCw, ShieldCheck, Ticket } from "lucide-react";
 import { z } from "zod";
 import { opsRpc } from "@/lib/mealdeck-ops-browser";
+import { staffVoucherCheckoutEnabled } from "@/lib/mealdeck-staff-voucher.functions";
 import type { OpsStaff } from "@/lib/mealdeck-ops-types";
 
 const voucherList = z.object({
@@ -23,7 +24,7 @@ function displayDate(value: string) {
 /** The parent keys this panel by authenticated actor and location. Server RPCs
  * independently check current staff/finance authority on every action. */
 export function StaffVoucherPanel({ tenantId, locationId, staff }: {tenantId:string;locationId:string;staff:OpsStaff[]}) {
-  const [data,setData]=useState<VoucherList|null>(null);
+  const [data,setData]=useState<(VoucherList & { checkoutEnabled: boolean })|null>(null);
   const [staffId,setStaffId]=useState("");
   const [days,setDays]=useState("7");
   const [issued,setIssued]=useState<Issued|null>(null);
@@ -38,15 +39,20 @@ export function StaffVoucherPanel({ tenantId, locationId, staff }: {tenantId:str
   const refresh=useCallback(async()=>{
     const request=++generation.current;
     try {
-      const value=voucherList.parse(await opsRpc("mealdeck_ops_staff_vouchers",{p_tenant:tenantId,p_location:locationId}));
-      if(request===generation.current)setData(value);
+      const [records, checkoutEnabled] = await Promise.all([
+        opsRpc("mealdeck_ops_staff_vouchers",{p_tenant:tenantId,p_location:locationId}),
+        staffVoucherCheckoutEnabled().catch(() => false),
+      ]);
+      const value=voucherList.parse(records);
+      if(request===generation.current)setData({...value, checkoutEnabled});
     } catch {
       if(request===generation.current){setData(null);setMessage("Staff vouchers are not available for this location or role. Check installation and permissions.");}
     }
   },[tenantId,locationId]);
   useEffect(()=>{void refresh();return ()=>{generation.current++;};},[refresh]);
+  const canIssue = data?.enabled === true && data.checkoutEnabled;
   async function issue() {
-    if(lock.current||!data?.enabled||!staffOptions.some(row=>row.user_id===staffId)||issued)return;
+    if(lock.current||!canIssue||!staffOptions.some(row=>row.user_id===staffId)||issued)return;
     const validity=Number(days);
     if(!Number.isInteger(validity)||validity<1||validity>30)return;
     const intent=pendingIssue??{requestId:crypto.randomUUID(),staffId,days:validity};
@@ -81,23 +87,24 @@ export function StaffVoucherPanel({ tenantId, locationId, staff }: {tenantId:str
     </div>
     {!data ? <p className="mt-4 text-sm md-ops-muted">Voucher setup is unavailable or still loading.</p> : <>
       {!data.enabled && <p className="mt-4 text-sm md-ops-muted">Issuance and new redemptions are disabled. Existing voucher records remain visible.</p>}
+      {data.enabled && !data.checkoutEnabled && <p className="mt-4 text-sm md-ops-muted">Website staff voucher redemption is switched off or could not be verified. Issuance is paused. You can still review or revoke existing codes.</p>}
       <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <label className="grid gap-1 text-sm font-bold">Assign to staff member
-          <select className="min-h-11 w-full rounded-lg border md-ops-border bg-transparent px-3 font-normal" value={staffId} disabled={!data.enabled||busy||!!issued||!!pendingIssue} onChange={e=>setStaffId(e.target.value)}>
+          <select className="min-h-11 w-full rounded-lg border md-ops-border bg-transparent px-3 font-normal" value={staffId} disabled={!canIssue||busy||!!issued||!!pendingIssue} onChange={e=>setStaffId(e.target.value)}>
             <option value="">Choose staff member</option>{staffOptions.map(row=><option key={row.user_id} value={row.user_id}>{row.user_email??row.user_id}</option>)}
           </select></label>
         <label className="grid gap-1 text-sm font-bold">Valid for
-          <select className="min-h-11 rounded-lg border md-ops-border bg-transparent px-3 font-normal" value={days} disabled={!data.enabled||busy||!!issued||!!pendingIssue} onChange={e=>setDays(e.target.value)}>
+          <select className="min-h-11 rounded-lg border md-ops-border bg-transparent px-3 font-normal" value={days} disabled={!canIssue||busy||!!issued||!!pendingIssue} onChange={e=>setDays(e.target.value)}>
             <option value="1">1 day</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option>
           </select></label>
       </div>
-      <button type="button" className="mt-3 min-h-11 rounded-lg bg-[#951018] px-4 font-bold text-white disabled:opacity-50" disabled={!data.enabled||busy||!!issued||!staffOptions.some(row=>row.user_id===staffId)} onClick={()=>void issue()}><Ticket className="mr-2 inline size-4" aria-hidden="true"/> {pendingIssue ? "Retry original issuance" : "Issue single-use voucher"}</button>
+      <button type="button" className="mt-3 min-h-11 rounded-lg bg-[#951018] px-4 font-bold text-white disabled:opacity-50" disabled={!canIssue||busy||!!issued||!staffOptions.some(row=>row.user_id===staffId)} onClick={()=>void issue()}><Ticket className="mr-2 inline size-4" aria-hidden="true"/> {pendingIssue ? "Retry original issuance" : "Issue single-use voucher"}</button>
       {pendingIssue && <button type="button" className="ml-2 min-h-11 rounded-lg border md-ops-border px-3 text-sm font-bold" disabled={busy} onClick={()=>{setPendingIssue(null);setMessage("Original request outcome may be uncertain. Review the audit before issuing another code.");void refresh();}}>Stop retrying</button>}
       {issued && <div className="mt-4 rounded-xl border md-ops-border p-4">
         <strong>Copy this code now — shown once</strong>
         <p className="my-2 break-all font-mono text-sm font-bold select-all">{issued.code}</p>
         <p className="text-xs md-ops-muted">Expires {displayDate(issued.expiresAt)} UK time. Share only with the assigned staff member.</p>
-        <div className="mt-3 flex flex-wrap gap-2"><button type="button" className="min-h-11 rounded-lg border md-ops-border px-3 font-bold" onClick={()=>{void navigator.clipboard.writeText(issued.code).then(()=>setMessage("Code copied. Share privately.")).catch(()=>setMessage("Copy the displayed code manually."));}}><Copy className="mr-1 inline size-4" aria-hidden="true"/> Copy code</button>
+        <div className="mt-3 flex flex-wrap gap-2"><button type="button" className="min-h-11 rounded-lg border md-ops-border px-3 font-bold" onClick={()=>{if (!navigator.clipboard) { setMessage("Select and copy the displayed code manually."); return; } void navigator.clipboard.writeText(issued.code).then(()=>setMessage("Code copied. Share privately.")).catch(()=>setMessage("Copy the displayed code manually."));}}><Copy className="mr-1 inline size-4" aria-hidden="true"/> Copy code</button>
         <button type="button" className="min-h-11 rounded-lg border md-ops-border px-3 font-bold" onClick={()=>{setIssued(null);setMessage("Code hidden. It cannot be recovered.");}}>Hide code</button></div>
       </div>}
       <h3 className="mt-6 text-sm font-black">Latest voucher audit · up to 100</h3>
