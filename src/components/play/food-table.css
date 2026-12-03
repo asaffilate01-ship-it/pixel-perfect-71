@@ -499,7 +499,7 @@
   display: block;
   width: 90%;
   height: 90%;
-  background: url("../../assets/ludo-counter-faces.webp") var(--face, 0%) center / 400% 100%
+  background: url("../../assets/ludo-counter-faces.webp") var(--piece-x, 0%) var(--piece-y, 0%) / 400% 400%
     no-repeat;
   filter: drop-shadow(0 0.2cqw 0.12cqw #331a0d88);
 }
@@ -584,14 +584,31 @@
   }
 }
 
+.food-ludo-board .yard .ludo-counter {
+  width: 118%;
+  height: 114%;
+  flex-shrink: 0;
+}
+.food-ludo-board .ludo-counter[data-piece="1"] {
+  --piece-x: 33.3333%;
+  border-radius: 22%;
+}
+.food-ludo-board .ludo-counter[data-piece="2"] {
+  --piece-x: 66.6667%;
+  border-radius: 45% 15%;
+}
+.food-ludo-board .ludo-counter[data-piece="3"] {
+  --piece-x: 100%;
+  border-radius: 50% 50% 18% 18%;
+}
 .ludo-counter[data-seat="1"] {
-  --face: 33.3333%;
+  --piece-y: 33.3333%;
 }
 .ludo-counter[data-seat="2"] {
-  --face: 66.6667%;
+  --piece-y: 66.6667%;
 }
 .ludo-counter[data-seat="3"] {
-  --face: 100%;
+  --piece-y: 100%;
 }
 .food-ludo-board > span[data-landing="true"]::after {
   content: "";
