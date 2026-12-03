@@ -359,3 +359,237 @@
     top: 1rem;
   }
 }
+
+/* Enamel counters, inset kitchen trays and a raised wooden rail. */
+.ludo-setup {
+  display: grid;
+  align-items: center;
+  gap: 1.25rem;
+  margin: 1.25rem 0;
+}
+.ludo-setup .ludo-lobby {
+  margin: 0;
+}
+@media (min-width: 740px) {
+  .ludo-setup {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+  .ludo-setup .ludo-lobby {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 739px) {
+  .ludo-setup > .food-ludo-board {
+    max-width: 22rem;
+  }
+}
+.food-ludo-board {
+  position: relative;
+  isolation: isolate;
+  gap: 0;
+  border: clamp(5px, 1vw, 10px) solid #69412b;
+  border-radius: 4%;
+  overflow: hidden;
+  background: #d3bb96;
+  box-shadow:
+    0 3px 0 #452b22,
+    0 6px 0 #34221b,
+    0 12px 20px -9px #42251185;
+}
+.food-table [data-seat="0"] {
+  --enamel: #db784b;
+  --tray: #f0b286;
+}
+.food-table [data-seat="1"] {
+  --enamel: #3a9987;
+  --tray: #94c9b8;
+}
+.food-table [data-seat="2"] {
+  --enamel: #e2ae4d;
+  --tray: #f1d18a;
+}
+.food-table [data-seat="3"] {
+  --enamel: #a282c4;
+  --tray: #c8b4db;
+}
+.ludo-kitchen {
+  position: absolute;
+  width: 40%;
+  height: 40%;
+  z-index: 0;
+  background: linear-gradient(145deg, var(--tray), var(--enamel));
+  box-shadow: inset 0 0 0 1px #0003;
+  pointer-events: none;
+}
+.ludo-kitchen:before {
+  content: "";
+  position: absolute;
+  inset: 8%;
+  border-radius: 18%;
+  box-shadow:
+    inset 0 2px 5px #42281752,
+    0 1px 0 #fffb;
+  background: #fff4d740;
+}
+.ludo-kitchen strong {
+  position: absolute;
+  top: 9%;
+  width: 100%;
+  text-align: center;
+  color: #33241c;
+  letter-spacing: 0.12em;
+  font: 800 2.1cqw/1.2 system-ui;
+  text-transform: uppercase;
+}
+.ludo-kitchen[data-corner="0"] {
+  left: 0;
+  top: 0;
+}
+.ludo-kitchen[data-corner="1"] {
+  right: 0;
+  top: 0;
+}
+.ludo-kitchen[data-corner="2"] {
+  right: 0;
+  bottom: 0;
+}
+.ludo-kitchen[data-corner="3"] {
+  left: 0;
+  bottom: 0;
+}
+.food-ludo-board > span {
+  min-width: 0;
+  min-height: 0;
+  z-index: 1;
+}
+.food-ludo-board .track,
+.food-ludo-board .burger,
+.food-ludo-board .pizza,
+.food-ludo-board .fries,
+.food-ludo-board .taco,
+.food-ludo-board .neutral {
+  box-shadow: inset 0 0 0 0.55px #6e49394a;
+}
+.food-ludo-board .track {
+  background: linear-gradient(145deg, #fffef3, #ecdcc3);
+  color: #826333;
+}
+.food-ludo-board .centre {
+  background: radial-gradient(circle at 36% 28%, #fff2c3, #e6aa46);
+  color: #705028;
+}
+.food-ludo-board .ludo-counter {
+  width: 87%;
+  height: 82%;
+  aspect-ratio: auto;
+  border-radius: 48%;
+  background: radial-gradient(
+    ellipse at 38% 25%,
+    #fff3c9 0%,
+    var(--enamel) 38%,
+    var(--counter) 88%
+  );
+  border: 1px solid #fffc;
+  box-shadow:
+    0 0.55cqw 0 var(--counter),
+    0 0.78cqw 0.55cqw #24170970;
+  transform: translateY(-0.32cqw);
+}
+.ludo-counter i {
+  display: block;
+  width: 90%;
+  height: 90%;
+  background: url("../../assets/ludo-counter-faces.webp") var(--face, 0%) center / 400% 100%
+    no-repeat;
+  filter: drop-shadow(0 0.2cqw 0.12cqw #331a0d88);
+}
+.ludo-counter em {
+  position: absolute;
+  bottom: -0.45cqw;
+  right: -0.35cqw;
+  border: 1px solid #fff7;
+  border-radius: 50%;
+  min-width: 2.65cqw;
+  background: var(--counter);
+  color: white;
+  font: 800 2.15cqw/1.18 system-ui;
+  text-align: center;
+}
+.food-ludo-board .ludo-counter sup {
+  bottom: auto;
+  top: -0.38cqw;
+  right: auto;
+  left: -0.5cqw;
+  background: #fff6da;
+  font-size: 1.9cqw;
+}
+.food-ludo-board [data-movable="true"] {
+  z-index: 2;
+}
+.food-ludo-board [data-movable="true"] .ludo-counter {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+  box-shadow:
+    0 0 0 0.85cqw #195441,
+    0 0.7cqw 0.6cqw #24170970;
+}
+.food-table .ludo-select-counter {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.ludo-dice-pair {
+  perspective: 500px;
+}
+.ludo-dice-pair span {
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  place-items: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  padding: 0.38rem;
+  border-radius: 0.65rem;
+  background: linear-gradient(140deg, #fffcf0, #e8d7b8);
+  box-shadow:
+    inset 1px 1px 1px white,
+    0 3px 0 #967c58,
+    0 5px 5px #38272333;
+}
+.ludo-dice-pair i[data-pip="true"] {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: #432b24;
+  box-shadow: inset 0 1px 2px #20140e;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ludo-dice-pair[data-rolling="true"] span {
+    animation: ludo-tumble 0.55s ease-in-out infinite alternate;
+  }
+  .ludo-dice-pair[data-rolling="true"] span:nth-child(2) {
+    animation-delay: -0.24s;
+  }
+  @keyframes ludo-tumble {
+    from {
+      transform: rotateX(-17deg) rotateZ(-10deg);
+    }
+    to {
+      transform: translateY(-0.35rem) rotateX(32deg) rotateZ(15deg);
+    }
+  }
+}
+
+.ludo-counter[data-seat="1"] {
+  --face: 33.3333%;
+}
+.ludo-counter[data-seat="2"] {
+  --face: 66.6667%;
+}
+.ludo-counter[data-seat="3"] {
+  --face: 100%;
+}

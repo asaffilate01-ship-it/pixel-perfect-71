@@ -43,6 +43,13 @@
       "when": 1796256730677,
       "tag": "0005_verify_food_ludo",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796258400000,
+      "tag": "0006_food_ludo_random_dice",
+      "breakpoints": true
     }
   ]
 }

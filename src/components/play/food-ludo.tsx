@@ -12,7 +12,12 @@ function boardCell(r: number, c: number) {
   return r * 15 + c;
 }
 const path = new Map(track.map(([r, c], index) => [boardCell(r!, c!), index]));
-function Table({ board }: { board: LudoSnapshot }) {
+type TableState = Pick<LudoSnapshot, "pieces" | "capacity" | "settings"> &
+  Partial<Pick<LudoSnapshot, "turn" | "seat" | "options">>;
+function Table({ board }: { board: TableState }) {
+  const movable = new Set(
+    board.turn === board.seat ? board.options?.map((option) => option.piece) : [],
+  );
   const cells = new Map<number, number[]>();
   board.pieces.forEach((pos, i) => {
     const seat = Math.floor(i / 4),
@@ -21,11 +26,17 @@ function Table({ board }: { board: LudoSnapshot }) {
     cells.set(key, [...(cells.get(key) ?? []), i]);
   });
   return (
-    <div
-      className="food-ludo-board"
-      role="img"
-      aria-label="Food Ludo board. Piece positions are listed beside the board."
-    >
+    <div className="food-ludo-board" role="group" aria-label="Food Ludo board">
+      {teams.slice(0, board.capacity).map((team, seat) => (
+        <div
+          key={team}
+          className="ludo-kitchen"
+          data-seat={seat}
+          data-corner={seat * (board.capacity === 2 ? 2 : 1)}
+        >
+          <strong>{team}</strong>
+        </div>
+      ))}
       {Array.from({ length: 225 }, (_, i) => {
         const r = Math.floor(i / 15),
           c = i % 15,
@@ -47,19 +58,41 @@ function Table({ board }: { board: LudoSnapshot }) {
                     : board.capacity === 4 && ((r > 8 && c < 6) || (c === 7 && r > 7))
                       ? "taco"
                       : "neutral";
+        const kitchen = (r < 6 || r > 8) && (c < 6 || c > 8);
+        const playable = tokens?.find(
+          (id) => Math.floor(id / 4) === board.seat && movable.has(id % 4),
+        );
+        const top = playable ?? tokens?.[0];
         return (
           <span
             key={i}
-            className={style}
+            className={kitchen ? "yard" : style}
+            data-movable={playable !== undefined}
             title={tokens
               ?.map((id) => teams[Math.floor(id / 4)] + " #" + ((id % 4) + 1))
               .join(", ")}
           >
-            {tokens ? (
-              <b className="ludo-counter" data-seat={Math.floor(tokens[0]! / 4)}>
-                {(tokens[0]! % 4) + 1}
-                {tokens.length > 1 && <sup>×{tokens.length}</sup>}
-              </b>
+            {tokens && top !== undefined ? (
+              <>
+                <b className="ludo-counter" data-seat={Math.floor(top / 4)}>
+                  <i aria-hidden="true" />
+                  <em>{(top % 4) + 1}</em>
+                  {tokens.length > 1 && <sup>×{tokens.length}</sup>}
+                </b>
+                {playable !== undefined && (
+                  <button
+                    className="ludo-select-counter"
+                    type="button"
+                    aria-label={
+                      "Choose a move for " +
+                      teams[Math.floor(playable / 4)] +
+                      " piece " +
+                      ((playable % 4) + 1)
+                    }
+                    onClick={() => document.getElementById("ludo-move-" + (playable % 4))?.focus()}
+                  />
+                )}
+              </>
             ) : tile !== undefined && board.settings["safe"] === "stars" && safeTiles.has(tile) ? (
               "★"
             ) : style === "centre" ? (
@@ -102,6 +135,7 @@ export function FoodLudo() {
     [error, setError] = useState(""),
     [pending, setPending] = useState(false);
   const [size, setSize] = useState<2 | 3 | 4>(4);
+  const [rolling, setRolling] = useState(false);
   const [copied, setCopied] = useState(false);
   const createId = useRef<string | null>(null);
   const lock = useRef(false),
@@ -184,6 +218,7 @@ export function FoodLudo() {
     args: { piece?: number; choice?: number; setting?: string; selection?: string } = {},
   ) {
     if (!board || !session || lock.current) return;
+    setRolling(action === "roll");
     lock.current = true;
     setPending(true);
     setError("");
@@ -197,6 +232,7 @@ export function FoodLudo() {
     } catch {
       setError("Connection interrupted. The board will refresh.");
     } finally {
+      setRolling(false);
       lock.current = false;
       setPending(false);
     }
@@ -221,47 +257,56 @@ export function FoodLudo() {
               ⚄
             </div>
           </header>
-          <div className="ludo-lobby">
-            <div>
-              <p>
-                Choose your table size and send the same invite to everyone. Each player joins from
-                their own device.
-              </p>
-              <fieldset>
-                <legend>Players at the table</legend>
-                <div className="ludo-size-options">
-                  {([2, 3, 4] as const).map((count) => (
-                    <button
-                      key={count}
-                      disabled={pending}
-                      aria-pressed={size === count}
-                      onClick={() => setSize(count)}
-                    >
-                      {count} players
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <button
-                disabled={pending}
-                onClick={() => enter((createId.current ??= crypto.randomUUID()), "create")}
-              >
-                Create online room
-              </button>
-            </div>
-            <div className="ludo-join">
-              <h3>Have an invite?</h3>
-              <label>
-                Room link or ID
-                <input
-                  value={invite}
-                  onChange={(e) => setInvite(e.target.value)}
-                  placeholder="Paste your invite"
-                />
-              </label>
-              <button disabled={pending || !invite.trim()} onClick={join}>
-                Join room
-              </button>
+          <div className="ludo-setup">
+            <Table
+              board={{
+                pieces: Array(size * 4).fill(-1),
+                capacity: size,
+                settings: { safe: "stars" },
+              }}
+            />
+            <div className="ludo-lobby">
+              <div>
+                <p>
+                  Choose your table size and send the same invite to everyone. Each player joins
+                  from their own device.
+                </p>
+                <fieldset>
+                  <legend>Players at the table</legend>
+                  <div className="ludo-size-options">
+                    {([2, 3, 4] as const).map((count) => (
+                      <button
+                        key={count}
+                        disabled={pending}
+                        aria-pressed={size === count}
+                        onClick={() => setSize(count)}
+                      >
+                        {count} players
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                <button
+                  disabled={pending}
+                  onClick={() => enter((createId.current ??= crypto.randomUUID()), "create")}
+                >
+                  Create online room
+                </button>
+              </div>
+              <div className="ludo-join">
+                <h3>Have an invite?</h3>
+                <label>
+                  Room link or ID
+                  <input
+                    value={invite}
+                    onChange={(e) => setInvite(e.target.value)}
+                    placeholder="Paste your invite"
+                  />
+                </label>
+                <button disabled={pending || !invite.trim()} onClick={join}>
+                  Join room
+                </button>
+              </div>
             </div>
           </div>
         </>
@@ -331,11 +376,35 @@ export function FoodLudo() {
                 </button>
               </>
             )}
-            {board.dice.length === 2 && (
-              <div className="ludo-dice-pair" aria-label={"Last roll: " + board.dice.join(" and ")}>
-                {board.dice.map((die, i) => (
+            {board.ready && (
+              <div
+                className="ludo-dice-pair"
+                data-rolling={rolling}
+                role="img"
+                aria-label={
+                  rolling
+                    ? "Rolling both dice"
+                    : board.dice.length
+                      ? "Last roll: " + board.dice.join(" and ")
+                      : "Ready for the first roll"
+                }
+              >
+                {[0, 1].map((i) => (
                   <span key={i} data-available={!!(board.remaining & (1 << i))} aria-hidden="true">
-                    {["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][die]}
+                    {Array.from({ length: 9 }, (_, dot) => (
+                      <i
+                        key={dot}
+                        data-pip={[
+                          [],
+                          [4],
+                          [0, 8],
+                          [0, 4, 8],
+                          [0, 2, 6, 8],
+                          [0, 2, 4, 6, 8],
+                          [0, 2, 3, 5, 6, 8],
+                        ][board.dice[i] ?? 0]?.includes(dot)}
+                      />
+                    ))}
                   </span>
                 ))}
               </div>
@@ -345,12 +414,12 @@ export function FoodLudo() {
                 disabled={!mine || pending || board.remaining !== 0}
                 onClick={() => play("roll")}
               >
-                Roll both dice
+                {rolling ? "Rolling…" : "Roll both dice"}
               </button>
             )}
             {mine && board.options.length > 0 && (
               <div className="food-piece-list ludo-pieces">
-                {board.options.map((move) => {
+                {board.options.map((move, index) => {
                   const amount =
                     move.mask === 3
                       ? board.dice.reduce((a, b) => a + b, 0)
@@ -358,6 +427,11 @@ export function FoodLudo() {
                   const die = move.mask === 3 ? "Both dice" : "Die " + move.mask;
                   return (
                     <button
+                      id={
+                        board.options.findIndex((option) => option.piece === move.piece) === index
+                          ? "ludo-move-" + move.piece
+                          : undefined
+                      }
                       key={move.piece + "-" + move.mask}
                       disabled={pending}
                       onClick={() => play("move", { piece: move.piece, choice: move.mask })}
