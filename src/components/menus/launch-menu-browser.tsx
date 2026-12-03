@@ -1,3 +1,4 @@
+import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
 import { usePublicMenu } from "./use-public-menu";
 import { launchMenuItemDescriptor } from "@/lib/launch-menu-item-descriptor";
 import { PublicMenuStatus } from "./public-menu-status";
@@ -154,7 +155,9 @@ export function LaunchMenuBrowser({
   initialMenu?: MealDeckPublicMenuSnapshot | null | undefined;
 }) {
   const navigate = useNavigate();
-  const deliveryLive = useOwnDriverAvailability();
+  const hold = useDeliveryHold();
+  const available = useOwnDriverAvailability();
+  const deliveryLive = available && !hold;
   const publicMenu = usePublicMenu(initialMenu);
   const favourites = useMenuFavourites();
   const { catalogue } = publicMenu;
@@ -258,6 +261,9 @@ export function LaunchMenuBrowser({
       sessionStorage.removeItem("mealdeck-checkout-postcode-draft-v1");
     } catch { /* Current screen still resets. */ }
   }
+  useEffect(() => {
+    if (hold && orderMethod === "delivery") restartOrderPreferences();
+  }, [hold, orderMethod]);
   const [basket, setBasket] = useState<TimedLaunchBasket>(emptyTimedLaunchBasket);
   const basketRef = useRef<TimedLaunchBasket>(emptyTimedLaunchBasket());
   const picks = basket.picks;
@@ -676,9 +682,9 @@ export function LaunchMenuBrowser({
             {orderMethod && <button type="button" className="lm-order-edit" onClick={restartOrderPreferences}>Choose again</button>}
           </div>
           {orderMethod && !editingMethod ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{orderMethod === "delivery" ? "Delivery" : orderMethod === "pickup" ? "Pickup · Luton kitchen" : "Kerbside · Luton kitchen"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingMethod(true)}>Edit order type</button></div> : <>
-          <p className="mt-1 text-sm">Five brands, one basket. Choose how to receive your food to get started.</p>
+          <p className="mt-1 text-sm">{hold ? deliveryHoldNotice : "Five brands, one basket. Choose how to receive your food to get started."}</p>
           <div className="lm-order-method-grid" role="group" aria-label="Order type">
-            {([{id: "delivery", label: "Delivery", detail: "Within 4 km · £15 minimum"}, {id: "pickup", label: "Pickup", detail: "Collect at the counter"}, {id: "curbside", label: "Kerbside", detail: "Collect by your car"}] as const).map(method => (
+            {([{id: "delivery", label: "Delivery", detail: "Within 4 km · £15 minimum"}, {id: "pickup", label: "Pickup", detail: "Collect at the counter"}, {id: "curbside", label: "Kerbside", detail: "Collect by your car"}] as const).filter(method => method.id !== "delivery" || !hold).map(method => (
               <button
                 key={method.id}
                 type="button"
@@ -694,7 +700,7 @@ export function LaunchMenuBrowser({
           </div>
           </>}
         </section>
-        {!editingMethod && orderMethod === "delivery" && <section className="lm-order-gate lm-order-step" aria-label="Check delivery postcode">
+        {!hold && !editingMethod && orderMethod === "delivery" && <section className="lm-order-gate lm-order-step" aria-label="Check delivery postcode">
           <h2 className="text-xl font-bold">2. Where are we delivering?</h2>
           {!deliveryLive && <p role="status" className="mt-2 text-sm">Delivery is not currently confirmed available. Choose pickup or kerbside, or wait for availability to update.</p>}
           {methodReady && !editingPostcode ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{verifiedPostcode} · Delivery area confirmed</p><button type="button" className="lm-order-edit" onClick={() => setEditingPostcode(true)}>Edit postcode</button></div> : <>

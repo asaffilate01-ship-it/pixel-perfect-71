@@ -1,3 +1,4 @@
+import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
 import { startHomeOrder, type OrderMethod } from "@/lib/mealdeck-order-session";
@@ -97,7 +98,7 @@ const steps = [
   },
 ];
 
-function HomeOrderEntry({ deliveryLive }: { deliveryLive: boolean }) {
+function HomeOrderEntry({ deliveryLive, hold }: { deliveryLive: boolean; hold: boolean }) {
   const options = [
     { method: "delivery", title: "Delivery", detail: deliveryLive ? "Check your postcode" : "Check delivery availability", Icon: Bike },
     { method: "pickup", title: "Pickup", detail: "Collect at the counter", Icon: Package },
@@ -112,9 +113,9 @@ function HomeOrderEntry({ deliveryLive }: { deliveryLive: boolean }) {
   return (
     <section className="md-home-order-entry" aria-label="Start your order">
       <h2>How would you like to order?</h2>
-      <p>Luton · Five brands, one basket</p>
+      <p>{hold ? deliveryHoldNotice : "Luton · Five brands, one basket"}</p>
       <div className="md-home-order-methods">
-        {options.map(({ method, title, detail, Icon }) => (
+        {options.filter(option => option.method !== "delivery" || !hold).map(({ method, title, detail, Icon }) => (
           <Link key={method} to="/menus" onClick={(event) => choose(event, method)} className="md-home-order-method">
             <Icon aria-hidden="true" />
             <strong>{title}</strong>
@@ -129,7 +130,9 @@ function HomeOrderEntry({ deliveryLive }: { deliveryLive: boolean }) {
 
 function LandingPage() {
   const entryPolicy = useCustomerEntryPolicy();
-  const deliveryLive = useOwnDriverAvailability();
+  const hold = useDeliveryHold();
+  const available = useOwnDriverAvailability();
+  const deliveryLive = available && !hold;
   const groupOrderingOpen =
     !!entryPolicy &&
     Date.parse(entryPolicy.serverNow) >= Date.parse(entryPolicy.registrationResumesAt);
@@ -143,7 +146,7 @@ function LandingPage() {
           <div className="md-hero-inner">
             <div className="md-hero-copy">
               <p className="md-kicker">
-                MealDeck · Luton delivery, collection &amp; kerbside
+                {hold ? "MealDeck · Luton pickup & kerbside" : "MealDeck · Luton delivery, collection & kerbside"}
               </p>
               <h1>
                 Food in Luton.
@@ -153,22 +156,22 @@ function LandingPage() {
               <p className="md-hero-lead">
                 Skorch smash burgers, Tavo chicken wings and tenders, Souvano Greek and Turkish
                 food, Load’d loaded fries and mac and cheese, and Moktl mocktails. Five menus, one
-                basket for eligible local delivery, collection or kerbside.
+                basket for {hold ? "pickup or kerbside." : "eligible local delivery, collection or kerbside."}
               </p>
               <p className="md-hero-foods">
                 Smash burgers · Chicken wings · Loaded fries · Doner · Mocktails · Milk cake
               </p>
               <p className="md-hero-tagline">{MEALDECK_BUSINESS.tagline}</p>
-              <HomeOrderEntry deliveryLive={deliveryLive} />
+              <HomeOrderEntry deliveryLive={deliveryLive} hold={hold} />
               <div className="md-hero-actions">
                 <Link to="/menus" className="md-btn md-btn-yellow">
                   Order from our menus <ArrowRight />
                 </Link>
               </div>
               <MarketplacePresence />
-              <p className="md-hero-soon">
+              {!hold && <p className="md-hero-soon">
                 Free direct delivery within 4 km of LU4 8NU on £15+ after discounts, subject to postcode and live availability checks.
-              </p>
+              </p>}
               <div className="md-hero-proof">
                 <span>
                   <Check /> Mix brands
@@ -191,7 +194,7 @@ function LandingPage() {
             <span>ORDER DIRECT.</span>
             <strong>
               Five menus. One order.{" "}
-              Free Luton local delivery (4 km, £15+), collection and kerbside.
+              {hold ? "Pickup and kerbside in Luton." : "Free Luton local delivery (4 km, £15+), collection and kerbside."}
             </strong>
           </div>
           <div className="md-direct-grid">
@@ -214,8 +217,7 @@ function LandingPage() {
               <h2>Five menus. One basket.</h2>
               <p>
                 Find your Luton takeaway favourites, from beef smash burgers and chicken wings to
-                loaded fries, doner and mocktails. Mix your picks for eligible free local delivery,
-                collection or kerbside. Checkout confirms availability.
+                loaded fries, doner and mocktails. Mix your picks for {hold ? "pickup or kerbside." : "eligible free local delivery, collection or kerbside."} Checkout confirms availability.
               </p>
             </div>
             <Link to="/menus" className="md-btn md-btn-red">
@@ -239,7 +241,7 @@ function LandingPage() {
               <article key={step.n} className="md-step-card">
                 <span>{step.n}</span>
                 <h3>{step.title}</h3>
-                <p>{step.copy}</p>
+                <p>{hold && step.n === "01" ? "Choose pickup or kerbside from our Luton kitchen." : step.copy}</p>
               </article>
             ))}
           </div>
@@ -313,20 +315,20 @@ function LandingPage() {
           <div className="md-section-heading md-section-heading-light">
             <p className="md-kicker">
               MealDeck ordering ·{" "}
-              Delivery, collection &amp; kerbside
+              {hold ? "Pickup & kerbside" : "Delivery, collection & kerbside"}
             </p>
             <h2>
-              Free delivery, collection or kerbside. Your choice.
+              {hold ? "Pick up at the counter or by your car." : "Free delivery, collection or kerbside. Your choice."}
             </h2>
           </div>
           <div className="md-fulfilment-grid">
-            <article>
+            {!hold && <article>
               <Bike />
               <h3>{deliveryLive ? "Free local delivery · Available now" : "Free local delivery · Check availability"}</h3>
               <p>
                 MealDeck offers free own-driver delivery within 4 km of LU4 8NU for £15+ after discounts. The kitchen and driver must be accepting deliveries at checkout. The order page shows progress; live driver GPS tracking is not yet available.
               </p>
-            </article>
+            </article>}
             <article>
               <Package />
               <h3>Pickup</h3>
@@ -371,11 +373,11 @@ function LandingPage() {
           <div className="md-collection-band">
             <div>
               <p className="md-kicker md-kicker-light">
-                Luton free delivery / pickup / kerbside
+                {hold ? "Luton pickup / kerbside" : "Luton free delivery / pickup / kerbside"}
               </p>
               <h3>314–318 Selbourne Road, Luton, LU4 8NU</h3>
               <p>
-                Order online during kitchen opening hours. Free direct delivery within 4 km with £15 payable after discounts, subject to live availability at checkout.
+                {hold ? "Order online during kitchen opening hours." : "Order online during kitchen opening hours. Free direct delivery within 4 km with £15 payable after discounts, subject to live availability at checkout."}
               </p>
             </div>
             <Link to="/menus" className="md-btn md-btn-yellow">

@@ -1,3 +1,4 @@
+import { useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
 import { usePublicMenu } from "./use-public-menu";
 import { MilkcakeOfferTerms } from "./milkcake-offer-terms";
 import { isMealDeckMilkcakePromotion } from "@/lib/mealdeck-milkcake-promotion";
@@ -82,6 +83,7 @@ export function LaunchBasket({
 }) {
   const { catalogue } = usePublicMenu();
   const total = launchPickCount(picks);
+  const hold = useDeliveryHold();
   const basketPrice = launchMenuOfferBasketDisplayPrice(picks, catalogue);
   const hasMilkcakeOffer = basketPrice.hasMilkcakeOffer;
   const clearButtonRef = useRef<HTMLButtonElement>(null);
@@ -383,8 +385,7 @@ export function LaunchBasket({
               </p>
             )}
             <p>
-              Choose collection, kerbside or eligible free local delivery at checkout. Your final
-              total is confirmed before payment.
+              {hold ? "Choose pickup or kerbside at checkout." : "Choose collection, kerbside or eligible free local delivery at checkout."} Your final total is confirmed before payment.
             </p>
           </div>
         </>

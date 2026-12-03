@@ -1,3 +1,4 @@
+import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
 import { CinemaEntry } from "@/components/marketing/cinema-entry";
 import "@/styles.mealdeck-staff-vouchers.css";
 import { ORDER_CONTEXT_KEY } from "@/lib/mealdeck-order-session";
@@ -767,6 +768,7 @@ function LaunchCheckoutView({
   const modeChosen = useRef(false);
   const [picks, setPicks] = useState<LaunchMenuPick[]>([]);
   const [basketLoaded, setBasketLoaded] = useState(false);
+  const hold = useDeliveryHold();
   const [fulfilment, setFulfilment] = useState<Fulfilment | null>(null);
   const [vehicle, setVehicle] = useState({ make: "", registrationLast4: "", colour: "" });
   const [deliveryAddress, setDeliveryAddress] = useState<DeliveryAddressDraft>({
@@ -1412,6 +1414,14 @@ function LaunchCheckoutView({
       if (alive.current && requestId === checkoutRequestId.current) setBusy(false);
     }
   }
+  useEffect(() => {
+    if (!hold || orderId || whatsAppDraft || fulfilment !== "delivery") return;
+    setFulfilment(null);
+    setQuote(null);
+    setReviewConfirmed(false);
+    try { sessionStorage.removeItem(FULFILMENT_KEY); } catch { /* Optional storage. */ }
+  }, [hold, orderId, whatsAppDraft, fulfilment]);
+
   function chooseFulfilment(next: Fulfilment) {
     if (whatsAppDraft) return;
     setFulfilment(next);
@@ -1787,7 +1797,7 @@ function LaunchCheckoutView({
                   : "One kitchen. All your favourites. One collection."
                 : whatsAppDraft
                   ? "Confirm your checkout details, review the total and pay securely."
-                  : "Choose delivery, collection or kerbside and pay securely without registering."}
+                  : hold ? deliveryHoldNotice : "Choose delivery, collection or kerbside and pay securely without registering."}
             </p>
           </div>
           <MealDeckLogo className="md-checkout-logo" />
@@ -2203,7 +2213,7 @@ function LaunchCheckoutView({
                       {fulfilment === "curbside" && <Check size={17} />}
                     </button>
                   </div>
-                  {status?.fulfilments?.includes("delivery") && (
+                  {!hold && status?.fulfilments?.includes("delivery") && (
                     <button
                       className="md-checkout-delivery"
                       type="button"
