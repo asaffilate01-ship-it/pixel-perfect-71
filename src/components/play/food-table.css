@@ -94,10 +94,10 @@
   background: #fffdf5;
 }
 .food-ludo-board .burger {
-  background: #f8ba6f;
+  background: var(--tray);
 }
 .food-ludo-board .pizza {
-  background: #8ecbc1;
+  background: var(--tray);
 }
 .food-ludo-board .neutral {
   background: #e2d8c7;
@@ -117,10 +117,10 @@
   }
 }
 .food-ludo-board .fries {
-  background: #efc76b;
+  background: var(--tray);
 }
 .food-ludo-board .taco {
-  background: #c2b3de;
+  background: var(--tray);
 }
 .food-table fieldset button[aria-pressed="false"] {
   background: #f7ecdc;
@@ -209,8 +209,9 @@
   justify-self: center;
 }
 .ludo-pieces button:not(:disabled) {
-  background: #246248;
-  box-shadow: inset 0 -2px 0 #194833;
+  background: var(--counter);
+  color: white;
+  box-shadow: inset 0 -3px 0 #0003;
 }
 @media (min-width: 700px) {
   .ludo-lobby {
@@ -291,18 +292,6 @@
   box-shadow:
     inset 0 0 0 1px #ffffffb0,
     0 1px 2px #24140f8a;
-}
-.food-table [data-seat="0"] {
-  --counter: #a33c20;
-}
-.food-table [data-seat="1"] {
-  --counter: #126558;
-}
-.food-table [data-seat="2"] {
-  --counter: #805909;
-}
-.food-table [data-seat="3"] {
-  --counter: #69479a;
 }
 .food-ludo-board .ludo-counter sup {
   color: #241c17;
@@ -396,21 +385,29 @@
     0 6px 0 #34221b,
     0 12px 20px -9px #42251185;
 }
-.food-table [data-seat="0"] {
-  --enamel: #db784b;
-  --tray: #f0b286;
+.food-table [data-seat="0"],
+.food-ludo-board .burger {
+  --counter: #992232;
+  --enamel: #e53447;
+  --tray: #ffb6b8;
 }
-.food-table [data-seat="1"] {
-  --enamel: #3a9987;
-  --tray: #94c9b8;
+.food-table [data-seat="1"],
+.food-ludo-board .pizza {
+  --counter: #11613b;
+  --enamel: #20a15c;
+  --tray: #afe4bb;
 }
-.food-table [data-seat="2"] {
-  --enamel: #e2ae4d;
-  --tray: #f1d18a;
+.food-table [data-seat="2"],
+.food-ludo-board .fries {
+  --counter: #795300;
+  --enamel: #f6bd12;
+  --tray: #ffe396;
 }
-.food-table [data-seat="3"] {
-  --enamel: #a282c4;
-  --tray: #c8b4db;
+.food-table [data-seat="3"],
+.food-ludo-board .taco {
+  --counter: #18489a;
+  --enamel: #367de6;
+  --tray: #b5d4ff;
 }
 .ludo-kitchen {
   position: absolute;
@@ -485,8 +482,8 @@
   border-radius: 48%;
   background: radial-gradient(
     ellipse at 38% 25%,
-    #fff3c9 0%,
-    var(--enamel) 38%,
+    var(--enamel) 0%,
+    var(--enamel) 60%,
     var(--counter) 88%
   );
   border: 1px solid #fffc;
@@ -497,8 +494,8 @@
 }
 .ludo-counter i {
   display: block;
-  width: 90%;
-  height: 90%;
+  width: 60%;
+  height: 60%;
   background: url("../../assets/ludo-counter-faces.webp") var(--piece-x, 0%) var(--piece-y, 0%) / 400% 400%
     no-repeat;
   filter: drop-shadow(0 0.2cqw 0.12cqw #331a0d88);
@@ -530,7 +527,7 @@
   outline: 2px solid #fff;
   outline-offset: 1px;
   box-shadow:
-    0 0 0 0.85cqw #195441,
+    0 0 0 0.85cqw var(--counter),
     0 0.7cqw 0.6cqw #24170970;
 }
 .food-table .ludo-select-counter {
@@ -622,7 +619,7 @@
 .ludo-move-preview {
   margin-top: 0.8rem;
   padding: 0.85rem;
-  border: 2px solid #385f85;
+  border: 2px solid var(--counter);
   background: #f5faff;
   color: #203b56;
   border-radius: 0.7rem;
