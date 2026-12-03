@@ -142,7 +142,7 @@ export function KdsCompletedCard({ order }: { order: KdsCompletedOrder }) {
                 </p>
               </div>
               <KdsMunchBoxContents item={item} />
-                        {kdsTavoChickenPreparation(item) && (
+              {kdsTavoChickenPreparation(item) && (
                 <p className="md-kds-tavo-preparation">{kdsTavoChickenPreparation(item)}</p>
               )}
               {!!item.modifiers.length && (

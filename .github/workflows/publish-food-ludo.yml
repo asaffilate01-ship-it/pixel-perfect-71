@@ -1,11 +1,18 @@
-name: Publish Food Ludo rooms
+name: Verify and publish Food Ludo rooms
 on:
   push:
     branches: [main]
     paths:
       - ".github/workflows/publish-food-ludo.yml"
       - "drizzle/migrations/*food_ludo*.sql"
+      - "tests/food-ludo-*.sql"
+      - "scripts/apply-food-ludo-migrations.sh"
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Apply migrations directly to production using the repository secret
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,48 +22,62 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    if: github.ref == 'refs/heads/main'
+  validate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ludo_ci_only
+          POSTGRES_DB: ludo_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ludo_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGDATABASE: postgresql://postgres:ludo_ci_only@127.0.0.1:5432/ludo_ci
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Apply the registered MealDeck migration
-        env:
-          PGDATABASE: ${{ secrets.LOVABLE_DB_MIGRATION_URL }}
-          PGSSLMODE: require
-          PGCONNECT_TIMEOUT: 12
-        shell: bash
+      - name: Initialise disposable database
         run: |
-          set -euo pipefail
-          if [[ -z "$PGDATABASE" ]]; then
-            echo "::error::Set the repository Actions secret LOVABLE_DB_MIGRATION_URL to the independent MealDeck production PostgreSQL migration connection, then rerun this job."
-            exit 1
-          fi
-          for tag in 0002_food_ludo 0003_food_ludo_four 0004_food_ludo_house_rules; do
-          migration=drizzle/migrations/$tag.sql
-          migration_time=$(jq -er --arg tag "$tag" '.entries[] | select(.tag == $tag) | .when' drizzle/migrations/meta/_journal.json)
-          migration_hash=$(sha256sum "$migration" | cut -d' ' -f1)
-          psql --dbname="$PGDATABASE" -X --no-password --set=ON_ERROR_STOP=1 --set=migration="$migration" --set=stamp="$migration_time" --set=digest="$migration_hash" <<'SQL'
-          BEGIN;
-          SET LOCAL lock_timeout = '5s';
-          LOCK TABLE drizzle.__drizzle_migrations IN SHARE ROW EXCLUSIVE MODE;
-          SELECT EXISTS(SELECT 1 FROM drizzle.__drizzle_migrations WHERE created_at = :stamp AND hash = :'digest') AS installed,
-                 EXISTS(SELECT 1 FROM drizzle.__drizzle_migrations WHERE created_at = :stamp AND hash <> :'digest') AS hash_conflict
-          \gset
-          \if :hash_conflict
-            DO $$ BEGIN RAISE EXCEPTION 'Conflicting migration already recorded'; END $$;
-          \endif
-          \if :installed
-            \echo Food Ludo migration already applied.
-          \else
-            \i :migration
-            INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES (:'digest', :stamp);
-          \endif
-          COMMIT;
+          psql --dbname="$PGDATABASE" -X -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon;
+          CREATE ROLE authenticated;
+          CREATE SCHEMA mealdeck_private;
+          CREATE SCHEMA drizzle;
+          CREATE TABLE drizzle.__drizzle_migrations (id serial PRIMARY KEY, hash text NOT NULL, created_at bigint);
           SQL
-          done
-          psql --dbname="$PGDATABASE" -X --no-password --set=ON_ERROR_STOP=1 --file=tests/food-ludo-four.sql
-          psql --dbname="$PGDATABASE" -X --no-password --set=ON_ERROR_STOP=1 --file=tests/food-ludo-dice.sql
+      - name: Apply migrations twice and verify both room engines
+        run: |
+          bash scripts/apply-food-ludo-migrations.sh
+          bash scripts/apply-food-ludo-migrations.sh
+          psql --dbname="$PGDATABASE" -X -v ON_ERROR_STOP=1 -f tests/food-ludo-four.sql -f tests/food-ludo-dice.sql
+
+  publish:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PGDATABASE: ${{ secrets.LOVABLE_DB_MIGRATION_URL }}
+      PGSSLMODE: require
+      PGCONNECT_TIMEOUT: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check production deployment method
+        env:
+          REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+        run: |
+          if [[ -z "$PGDATABASE" ]]; then
+            if [[ "$REQUIRED" == true ]]; then
+              echo "::error::Direct publication requires the LOVABLE_DB_MIGRATION_URL repository secret."
+              exit 1
+            fi
+            echo "Production migrations are managed by Lovable. GitHub validated the SQL in disposable PostgreSQL." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Apply and verify directly in production
+        if: env.PGDATABASE != ''
+        run: |
+          bash scripts/apply-food-ludo-migrations.sh
+          psql --dbname="$PGDATABASE" -X -v ON_ERROR_STOP=1 -f tests/food-ludo-four.sql -f tests/food-ludo-dice.sql
