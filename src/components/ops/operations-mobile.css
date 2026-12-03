@@ -213,3 +213,24 @@
     line-height: 1.6;
   }
 }
+
+.md-ops .md-ops-area-search {
+  display: grid;
+  flex-basis: 100%;
+  gap: 5px;
+  padding: 10px 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.md-ops .md-ops-area-search input {
+  width: min(100%, 28rem);
+  min-height: 44px;
+  border: 1px solid var(--ops-line);
+  border-radius: 10px;
+  background: var(--ops-paper);
+  color: var(--ops-ink);
+  padding-inline: 12px;
+}
+.md-ops .md-ops-mobile-areas :is(.md-ops-area-search, p) {
+  padding: 12px 14px;
+}

@@ -369,6 +369,7 @@
 }
 @media (max-width: 739px) {
   .ludo-setup > .food-ludo-board {
+    grid-row: 2;
     max-width: 22rem;
   }
 }
