@@ -11,6 +11,10 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: "@/lib/mealdeck-staff-voucher.functions",
+        replacement: fileURLToPath(new URL("../staff-voucher-readiness.ts", import.meta.url)),
+      },
+      {
         // These two unrelated areas import Start server functions. They are
         // denied by this fixture's role and throw if accidentally mounted.
         find: /^@\/components\/ops\/(cash-order-panel|staff-password-panel)$/,
