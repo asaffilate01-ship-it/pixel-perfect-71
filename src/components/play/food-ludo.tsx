@@ -179,6 +179,9 @@ export function FoodLudo() {
     [error, setError] = useState(""),
     [pending, setPending] = useState(false);
   const [size, setSize] = useState<2 | 3 | 4>(4);
+  const [syncState, setSyncState] = useState<"ready" | "offline" | "checking">("ready");
+  const [syncError, setSyncError] = useState("");
+  const roomVersion = useRef(0);
   const [rolling, setRolling] = useState(false);
   const [canShare, setCanShare] = useState(false);
   useEffect(() => setCanShare(typeof navigator.share === "function"), []);
@@ -218,6 +221,8 @@ export function FoodLudo() {
         setRecent(lastTable());
       }
       active.current = identity;
+      setSyncState("ready");
+      setSyncError("");
       setSession(identity);
       setBoard(result.board);
       history.replaceState(history.state, "", "#room=" + room);
@@ -247,30 +252,54 @@ export function FoodLudo() {
   }, []);
   useEffect(() => {
     if (!session || board?.winner != null) return;
-    let stopped = false,
-      reading = false;
+    let stopped = false;
+    let request: AbortController | null = null;
+    function pause() {
+      roomVersion.current++;
+      request?.abort();
+      request = null;
+      setSyncState(navigator.onLine ? "checking" : "offline");
+    }
     async function refresh() {
-      if (stopped || reading || document.hidden || lock.current) return;
-      reading = true;
+      if (stopped || request || document.hidden || !navigator.onLine || lock.current) return;
+      const version = roomVersion.current;
+      const controller = new AbortController();
+      request = controller;
+      const timeout = window.setTimeout(() => controller.abort(), 12_000);
       try {
-        const res = await ludoAction({ data: { ...session!, action: "read" } });
-        if (stopped) return;
+        const res = await ludoAction({ data: { ...session!, action: "read" }, signal: controller.signal });
+        if (stopped || version !== roomVersion.current) return;
         if (res.board) {
           accept(res.board);
-          setError("");
-        } else setError(res.error);
+          setSyncError("");
+          setSyncState("ready");
+        } else {
+          setSyncState("checking");
+          setSyncError(res.error);
+        }
       } catch {
-        if (!stopped) setError("Connection interrupted. Reconnecting…");
+        if (!stopped && version === roomVersion.current) setSyncState("checking");
       } finally {
-        reading = false;
+        window.clearTimeout(timeout);
+        if (request === controller) request = null;
       }
     }
+    function resume() {
+      pause();
+      void refresh();
+    }
+    if (document.hidden || !navigator.onLine) pause();
     const timer = window.setInterval(refresh, 3000);
-    document.addEventListener("visibilitychange", refresh);
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
+    window.addEventListener("offline", pause);
     return () => {
       stopped = true;
+      request?.abort();
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("offline", pause);
     };
   }, [session, board?.winner]);
   useEffect(() => {
@@ -288,7 +317,8 @@ export function FoodLudo() {
     action: "roll" | "move" | "configure" | "agree",
     args: { piece?: number; choice?: number; setting?: string; selection?: string } = {},
   ) {
-    if (!board || !session || lock.current) return;
+    if (!board || !session || lock.current || !navigator.onLine || syncState !== "ready") return;
+    roomVersion.current++;
     setRolling(action === "roll");
     lock.current = true;
     setPending(true);
@@ -299,15 +329,19 @@ export function FoodLudo() {
       });
       if (active.current !== session) return;
       if (res.board) accept(res.board);
-      else setError(res.error);
+      else {
+        setError(res.error);
+        setSyncState("checking");
+      }
     } catch {
-      setError("Connection interrupted. The board will refresh.");
+      setSyncState(navigator.onLine ? "checking" : "offline");
     } finally {
       setRolling(false);
       lock.current = false;
       setPending(false);
     }
   }
+  const turnBlocked = pending || syncState !== "ready";
   function join() {
     const room = invite.trim().split("#room=").pop() ?? "";
     if (roomPattern.test(room)) void enter(room, "join");
@@ -432,7 +466,7 @@ export function FoodLudo() {
                 </small>
                 <div>
                   <button
-                    disabled={pending}
+                    disabled={turnBlocked}
                     onClick={() => play("move", { piece: preview.piece, choice: preview.mask })}
                   >
                     Confirm move
@@ -491,6 +525,11 @@ export function FoodLudo() {
                       : teams[board.turn] + "’s turn"}
               </strong>
               <p>{board.notice}</p>
+              {board.winner === null && syncState !== "ready" && (
+                <p>{syncState === "offline"
+                  ? "You’re offline. Your seat is saved on this device."
+                   : syncError || "Checking the latest turn before you play…"}</p>
+              )}
             </div>
             {board.occupied < board.capacity && (
               <>
@@ -557,7 +596,7 @@ export function FoodLudo() {
             )}
             {board.ready && board.winner === null && (
               <button
-                disabled={!mine || pending || board.remaining !== 0}
+                disabled={!mine || turnBlocked || board.remaining !== 0}
                 onClick={() => play("roll")}
               >
                 {rolling ? "Rolling…" : "Roll both dice"}
@@ -579,7 +618,7 @@ export function FoodLudo() {
                           : undefined
                       }
                       key={move.piece + "-" + move.mask}
-                      disabled={pending}
+                      disabled={turnBlocked}
                       aria-label={
                         "Preview piece " +
                         pieceLabel(board.seat, move.piece) +
@@ -628,7 +667,7 @@ export function FoodLudo() {
                       </strong>
                     ) : (
                       <select
-                        disabled={pending}
+                        disabled={turnBlocked}
                         value={board.settings[rule.key]}
                         onChange={(e) =>
                           play("configure", { setting: rule.key, selection: e.target.value })
@@ -653,7 +692,7 @@ export function FoodLudo() {
                       : ""}
                   </p>
                   <button
-                    disabled={pending || board.agreed.includes(board.seat)}
+                    disabled={turnBlocked || board.agreed.includes(board.seat)}
                     onClick={() => play("agree")}
                   >
                     {board.agreed.includes(board.seat) ? "You agreed" : "Agree to these rules"}
