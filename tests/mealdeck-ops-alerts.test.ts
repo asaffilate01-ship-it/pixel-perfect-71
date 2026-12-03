@@ -19,6 +19,15 @@ describe("Phase 21: read-only staff exception review", () => {
     expect(alerts.map(a => a.reason)).toEqual(["preparation_review", "payment_pending"]);
     expect(alerts.every(a => !JSON.stringify(a).includes("customerPhone"))).toBe(true);
   });
+  test("confirmed expiry clears only unresolved direct checkouts from the watchlist", () => {
+    const rows = [
+      order("expired", "payment_pending", 90),
+      order("unverified", "payment_pending", 90),
+      order("conflict", "payment_pending", 90, now),
+    ];
+    const alerts = reviewOrderExceptions(rows, now, { confirmedExpired: new Set(["expired", "conflict"]) });
+    expect(alerts.map(alert => alert.orderId)).toEqual(["conflict", "unverified"]);
+  });
   test("paid cancellation and contradictory pending status are prioritised", () => {
     const alerts = reviewOrderExceptions([
       order("o1", "cancelled", 80, "2026-11-03T11:00:00Z"),

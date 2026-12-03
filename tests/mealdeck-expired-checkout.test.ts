@@ -75,6 +75,9 @@ describe("expired unpaid checkout without fictional payment authority", () => {
 describe("server KDS payment authority remains mandatory", () => {
   test("staff expiry projection is isolated, scoped and read-only", () => {
     const sql = read("deploy/mealdeck/post-install-migrations/20261115221500_mealdeck_expired_checkout_staff_projection.sql");
+    const registered = read("drizzle/migrations/0007_staff_checkout_expirations.sql");
+    expect(registered).toBe(sql.replace("\nbegin;\n", "\n").replace(/commit;\n$/, ""));
+    expect(sql).toContain("s.refunded_pence=0");
     expect(sql).toContain("profile='mealdeck-independent-v1'");
     expect(sql).toContain("mealdeck_ops_private.kds_assert_scope(p_tenant,p_location,'orders.read')");
     expect(sql).toContain("o.tenant_id=p_tenant and o.location_id=p_location");

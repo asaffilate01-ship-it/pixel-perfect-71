@@ -50,6 +50,13 @@
       "when": 1796258400000,
       "tag": "0006_food_ludo_random_dice",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796299200000,
+      "tag": "0007_staff_checkout_expirations",
+      "breakpoints": true
     }
   ]
 }

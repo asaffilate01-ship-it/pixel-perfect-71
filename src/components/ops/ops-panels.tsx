@@ -87,7 +87,10 @@ export function OpsOrdersPanel({
       return;
     }
     setExpiryResult(null);
+    let reading=false;
     const refresh=async()=>{
+      if(reading || document.visibilityState==="hidden") return;
+      reading=true;
       try{
         const ids=pendingKey.split(",");
         const response=await opsRpc<unknown>("mealdeck_ops_checkout_expirations",{
@@ -99,16 +102,20 @@ export function OpsOrdersPanel({
         });
       }catch{
         if(mounted) setExpiryResult({scopeKey,expired:new Set(),unavailable:true});
-      }
+      }finally{reading=false;}
     };
     void refresh();
-    const timer=window.setInterval(()=>{
-      if(document.visibilityState!=="hidden") void refresh();
-    },60_000);
-    return()=>{mounted=false;window.clearInterval(timer);};
+    const timer=window.setInterval(refresh,60_000);
+    document.addEventListener("visibilitychange",refresh);
+    window.addEventListener("online",refresh);
+    return()=>{
+      mounted=false;window.clearInterval(timer);
+      document.removeEventListener("visibilitychange",refresh);
+      window.removeEventListener("online",refresh);
+    };
   },[scopeKey,tenantId,locationId,pendingKey]);
   const expiryReady=expiryResult?.scopeKey===scopeKey ? expiryResult : null;
-  const alerts=reviewOrderExceptions(orders,new Date().toISOString(),{limit:8});
+  const alerts=reviewOrderExceptions(orders,new Date().toISOString(),{limit:8,confirmedExpired:expiryReady?.expired ?? new Set<string>()});
   const labels=new Map(orders.map(row=>[row.order_id,orderDisplayNumber(row.order_number,row.order_id.slice(0,8).toUpperCase())]));
   const orderLabel=(id:string)=>labels.get(id) ?? "";
   const match=query.trim().replace(/^#/,"").toLowerCase();
@@ -161,6 +168,11 @@ export function OpsOrdersPanel({
           </div>
           <p className="mt-1 text-xs md-ops-muted">Order {orderLabel(alert.orderId)} · {alert.ageMinutes} min since reference time</p>
           <p className="mt-2 text-xs leading-5 md-ops-text">{alert.detail}</p>
+          <button type="button" className={secondary+" mt-3 min-h-11"} onClick={()=>{
+            setQuery("");
+            if(selected!==alert.orderId) selectOrder(alert.orderId);
+            requestAnimationFrame(()=>document.getElementById("order-lines-"+alert.orderId)?.focus());
+          }}>Inspect order {orderLabel(alert.orderId)}</button>
         </li>)}
       </ul>:<p className="mt-3 text-sm md-ops-muted">No potential exceptions found in these order rows. This is not a payment or fulfilment health certification.</p>}
     </section>
@@ -190,7 +202,7 @@ export function OpsOrdersPanel({
             aria-expanded={selected===row.order_id}
             onClick={()=>selectOrder(row.order_id)}>{selected===row.order_id?"Close":"View items"}</button></td>
         </tr>
-    {detailId===row.order_id&&<tr><td colSpan={9}><aside id={"order-lines-"+row.order_id} className=" rounded-2xl border border-amber-200 bg-amber-50 p-5" aria-label="Selected order lines">
+    {detailId===row.order_id&&<tr><td colSpan={9}><aside tabIndex={-1} id={"order-lines-"+row.order_id} className=" rounded-2xl border border-amber-200 bg-amber-50 p-5" aria-label="Selected order lines">
       <h3 className="font-black">Order {orderLabel(selected)} · kitchen items</h3>
       <p className="mt-1 text-xs md-ops-muted">Item names, quantities, modifiers and order-item notes are from the canonical ledger. This view cannot change payment or KDS state.</p>
       {loading?<p className="mt-3 text-sm">Loading order items…</p>
