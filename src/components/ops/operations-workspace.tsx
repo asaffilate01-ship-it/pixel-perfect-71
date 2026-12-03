@@ -1363,7 +1363,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                         canControl={can("orders.status")}
                       />
                     )}
-                    <OpsOrdersPanel orders={data.orders} tenantId={tenant} locationId={location} />
+                    <OpsOrdersPanel key={tenant + ":" + location} orders={data.orders} tenantId={tenant} locationId={location} />
                   </div>
                 )}
                 {selectedSection === "recipes" && (

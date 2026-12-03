@@ -234,3 +234,49 @@
 .md-ops .md-ops-mobile-areas :is(.md-ops-area-search, p) {
   padding: 12px 14px;
 }
+
+.md-ops-order-search {
+  display: grid;
+  gap: 6px;
+  max-width: 28rem;
+  margin-top: 1.25rem;
+  font-size: .875rem;
+  font-weight: 700;
+}
+@media (max-width: 900px) {
+  .md-ops-order-history thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .md-ops-order-history :is(table, tbody) { display: block; }
+  .md-ops-order-history tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem 1rem;
+    margin-bottom: .75rem;
+    padding: 1rem;
+    border: 1px solid var(--ops-line);
+    border-radius: 14px;
+    background: var(--ops-paper);
+  }
+  .md-ops-order-history td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .md-ops-order-history td::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--ops-muted);
+    font-size: .75rem;
+    font-weight: 600;
+  }
+  .md-ops-order-history td:last-child { grid-column: 1 / -1; }
+  .md-ops-order-history td:last-child::before { display: none; }
+  .md-ops-order-history td:last-child button { min-height: 44px; width: 100%; }
+}

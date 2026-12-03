@@ -1,4 +1,4 @@
-import {useEffect,useState,type ReactNode} from "react";
+import {Fragment,useEffect,useState,type ReactNode} from "react";
 import {
   AlertCircle,ClipboardList,ShieldCheck,
 } from "lucide-react";
@@ -65,6 +65,7 @@ export function OpsOrdersPanel({
   orders,tenantId,locationId,
 }:{orders:OpsOrder[];tenantId:string;locationId:string}){
   const[selected,setSelected]=useState("");
+  const [query,setQuery]=useState("");
   const[lines,setLines]=useState<OpsOrderLine[]>([]);
   const[loading,setLoading]=useState(false);
   const[error,setError]=useState("");
@@ -108,18 +109,26 @@ export function OpsOrdersPanel({
   },[scopeKey,tenantId,locationId,pendingKey]);
   const expiryReady=expiryResult?.scopeKey===scopeKey ? expiryResult : null;
   const alerts=reviewOrderExceptions(orders,new Date().toISOString(),{limit:8});
-  const orderLabel=(id:string)=>orderDisplayNumber(orders.find(row=>row.order_id===id)?.order_number,id.slice(0,8).toUpperCase());
-  async function showLines(id:string){
-    if(selected===id){setSelected("");setLines([]);return;}
-    setLoading(true);setError("");setSelected(id);setLines([]);
-    try{
-      const rows=await opsRpc<OpsOrderLine[]>("mealdeck_ops_order_lines",{
-        p_tenant:tenantId,p_location:locationId,p_order:id,
-      });
-      setLines(Array.isArray(rows)?rows:[]);
-    }catch(reason){
-      setError(reason instanceof Error?reason.message:"Order items unavailable.");
-    }finally{setLoading(false);}
+  const labels=new Map(orders.map(row=>[row.order_id,orderDisplayNumber(row.order_number,row.order_id.slice(0,8).toUpperCase())]));
+  const orderLabel=(id:string)=>labels.get(id) ?? "";
+  const match=query.trim().replace(/^#/,"").toLowerCase();
+  const visibleOrders=orders.filter(row=>orderLabel(row.order_id).toLowerCase().includes(match));
+  const detailId=visibleOrders.some(row=>row.order_id===selected) ? selected : "";
+  useEffect(()=>{
+    if(!detailId) return;
+    let current=true;
+    setLoading(true);setError("");setLines([]);
+    void opsRpc<OpsOrderLine[]>("mealdeck_ops_order_lines",{
+      p_tenant:tenantId,p_location:locationId,p_order:detailId,
+    }).then(rows=>{
+      if(current) setLines(Array.isArray(rows)?rows:[]);
+    }).catch(reason=>{
+      if(current) setError(reason instanceof Error?reason.message:"Order items unavailable.");
+    }).finally(()=>{if(current)setLoading(false);});
+    return ()=>{current=false;};
+  },[detailId,tenantId,locationId]);
+  function selectOrder(id:string){
+    setLines([]);setError("");setLoading(true);setSelected(selected===id?"":id);
   }
   return <section className={card}>
     <div className="flex items-start gap-3">
@@ -155,30 +164,33 @@ export function OpsOrdersPanel({
         </li>)}
       </ul>:<p className="mt-3 text-sm md-ops-muted">No potential exceptions found in these order rows. This is not a payment or fulfilment health certification.</p>}
     </section>
-    <div className="mt-5 overflow-x-auto">
+    {!!orders.length && <label className="md-ops-order-search">
+      Find an order number
+      <input className={field} type="search" value={query} placeholder="Order number" onChange={e=>{setQuery(e.target.value);setSelected("");}} />
+    </label>}
+    {orders.length>0 && !visibleOrders.length && <p role="status" className={empty}>No matching order in this reporting period.</p>}
+    <div className="md-ops-order-history mt-4 overflow-x-auto">
       <table className="min-w-full text-left text-sm">
         <thead><tr className="border-b md-ops-border text-xs uppercase md-ops-muted">
           {["Order","Channel","Fulfilment","Received","Items","Amount","Status","Paid","Details"].map(x=><th key={x} className="whitespace-nowrap px-3 py-3">{x}</th>)}
         </tr></thead>
-        <tbody>{orders.map(row=><tr key={row.order_id} className="border-b md-ops-divider">
-          <td className="whitespace-nowrap px-3 py-4 font-bold tabular-nums">{orderLabel(row.order_id)}</td>
-          <td className="px-3 py-4">{row.source??"—"}</td>
-          <td className="px-3 py-4">{row.fulfilment}</td>
-          <td className="whitespace-nowrap px-3 py-4">{new Date(row.created_at).toLocaleString("en-GB")}</td>
-          <td className="px-3 py-4">{row.item_count}</td>
-          <td className="whitespace-nowrap px-3 py-4 font-bold">{penceToPounds(row.total_pence)}</td>
-          <td className="px-3 py-4"><Status label={opsCheckoutDisplayStatus(
+        <tbody>{visibleOrders.map(row=><Fragment key={row.order_id}><tr className="border-b md-ops-divider">
+          <td data-label="Order" className="whitespace-nowrap px-3 py-4 font-bold tabular-nums">{orderLabel(row.order_id)}</td>
+          <td data-label="Channel" className="px-3 py-4">{row.source??"—"}</td>
+          <td data-label="Fulfilment" className="px-3 py-4">{row.fulfilment}</td>
+          <td data-label="Received" className="whitespace-nowrap px-3 py-4">{new Date(row.created_at).toLocaleString("en-GB",{timeZone:"Europe/London"})}</td>
+          <td data-label="Items" className="px-3 py-4">{row.item_count}</td>
+          <td data-label="Amount" className="whitespace-nowrap px-3 py-4 font-bold">{penceToPounds(row.total_pence)}</td>
+          <td data-label="Status" className="px-3 py-4"><Status label={opsCheckoutDisplayStatus(
             row,expiryReady?.expired.has(row.order_id)===true,
           )}/></td>
-          <td className="px-3 py-4">{row.paid_at?"Recorded paid":"Not recorded"}</td>
-          <td className="px-3 py-4"><button type="button" className={secondary}
+          <td data-label="Paid" className="px-3 py-4">{row.paid_at?"Recorded paid":"Not recorded"}</td>
+          <td data-label="Details" className="px-3 py-4"><button type="button" className={secondary}
+            aria-controls={selected===row.order_id?"order-lines-"+row.order_id:undefined}
             aria-expanded={selected===row.order_id}
-            onClick={()=>void showLines(row.order_id)}>{selected===row.order_id?"Close":"View items"}</button></td>
-        </tr>)}</tbody>
-      </table>
-    </div>
-    {orders.length===0&&<div className={empty}>No orders are available for this period and kitchen. Sample baskets are not included.</div>}
-    {selected&&<aside className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-5" aria-label="Selected order lines">
+            onClick={()=>selectOrder(row.order_id)}>{selected===row.order_id?"Close":"View items"}</button></td>
+        </tr>
+    {detailId===row.order_id&&<tr><td colSpan={9}><aside id={"order-lines-"+row.order_id} className=" rounded-2xl border border-amber-200 bg-amber-50 p-5" aria-label="Selected order lines">
       <h3 className="font-black">Order {orderLabel(selected)} · kitchen items</h3>
       <p className="mt-1 text-xs md-ops-muted">Item names, quantities, modifiers and order-item notes are from the canonical ledger. This view cannot change payment or KDS state.</p>
       {loading?<p className="mt-3 text-sm">Loading order items…</p>
@@ -197,7 +209,12 @@ export function OpsOrdersPanel({
           {line.notes&&<p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm"><b>Kitchen note:</b> {line.notes}</p>}
         </div>)}
       </div>:<p className="mt-3 text-sm md-ops-muted">No item rows returned for this order.</p>}
-    </aside>}
+    </aside></td></tr>}
+        </Fragment>)}</tbody>
+      </table>
+    </div>
+    {orders.length===0&&<div className={empty}>No orders are available for this period and kitchen. Sample baskets are not included.</div>}
+
   </section>;
 }
 
