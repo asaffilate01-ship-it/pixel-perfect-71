@@ -201,7 +201,7 @@ export function getArcadeSuggestions(
 export type ArcadeHelpEntry = { id: string; game?: ArcadeGameId; question: string; answer: string };
 /** Reviewed, local help. No generative output or customer/account data is needed. */
 export const ARCADE_HELP: readonly ArcadeHelpEntry[] = [
-  {id:"ludo",game:"food-ludo",question:"How do online Ludo rooms work?",answer:"Create a room and send its invite to up to three friends. Roll a six to leave your kitchen, capture on unstarred spaces and serve all four pieces with an exact roll."},
+  {id:"ludo",game:"food-ludo",question:"How do online Ludo rooms work?",answer:"Create a room and send its invite to up to three friends. Agree your two-dice house rules, then race to serve all four pieces."},
   {id:"total",game:"order-total",question:"How do I match an order total?",answer:"Choose three items whose prices add up to the ticket. Tap a selected item to remove it. Serve five tickets to finish."},
   { id: "free", question: "Are the games free? Do I need an account?", answer: "All MealDeck Play games are free entertainment. You can play without signing in or placing an order." },
   { id: "rewards", question: "Can games earn loyalty points, food or prizes?", answer: "No. Games never award food, money, discounts or loyalty points. Eligible paid orders have a separate loyalty system." },

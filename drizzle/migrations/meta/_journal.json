@@ -29,6 +29,13 @@
       "when": 1796256100000,
       "tag": "0003_food_ludo_four",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796256200000,
+      "tag": "0004_food_ludo_house_rules",
+      "breakpoints": true
     }
   ]
 }

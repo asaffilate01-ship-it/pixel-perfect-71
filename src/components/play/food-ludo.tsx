@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ludoAction, type LudoSnapshot } from "@/lib/food-ludo.functions";
 import { pieceCell, safeTiles, track } from "@/lib/food-ludo-board";
 import { useArcadeProgress } from "./arcade-progress";
+import { ludoRules } from "@/lib/food-ludo-rules";
 import "./food-table.css";
 
 const teams = ["Burger", "Pizza", "Fries", "Taco"];
@@ -12,12 +13,12 @@ function boardCell(r: number, c: number) {
 }
 const path = new Map(track.map(([r, c], index) => [boardCell(r!, c!), index]));
 function Table({ board }: { board: LudoSnapshot }) {
-  const cells = new Map<number, string[]>();
+  const cells = new Map<number, number[]>();
   board.pieces.forEach((pos, i) => {
     const seat = Math.floor(i / 4),
       [r, c] = pieceCell(seat, i % 4, pos, board.capacity),
       key = boardCell(r!, c!);
-    cells.set(key, [...(cells.get(key) ?? []), icons[seat] + String((i % 4) + 1)]);
+    cells.set(key, [...(cells.get(key) ?? []), i]);
   });
   return (
     <div
@@ -47,13 +48,19 @@ function Table({ board }: { board: LudoSnapshot }) {
                       ? "taco"
                       : "neutral";
         return (
-          <span key={i} className={style} title={tokens?.join(", ")}>
+          <span
+            key={i}
+            className={style}
+            title={tokens
+              ?.map((id) => teams[Math.floor(id / 4)] + " #" + ((id % 4) + 1))
+              .join(", ")}
+          >
             {tokens ? (
-              <b>
-                {tokens[0]}
+              <b className="ludo-counter" data-seat={Math.floor(tokens[0]! / 4)}>
+                {(tokens[0]! % 4) + 1}
                 {tokens.length > 1 && <sup>×{tokens.length}</sup>}
               </b>
-            ) : tile !== undefined && safeTiles.has(tile) ? (
+            ) : tile !== undefined && board.settings["safe"] === "stars" && safeTiles.has(tile) ? (
               "★"
             ) : style === "centre" ? (
               "◆"
@@ -172,14 +179,17 @@ export function FoodLudo() {
         result: board.seat === board.winner ? "win" : "loss",
       });
   }, [session, board?.winner, recordCompletion]);
-  async function play(action: "roll" | "move", piece?: number) {
+  async function play(
+    action: "roll" | "move" | "configure" | "agree",
+    args: { piece?: number; choice?: number; setting?: string; selection?: string } = {},
+  ) {
     if (!board || !session || lock.current) return;
     lock.current = true;
     setPending(true);
     setError("");
     try {
       const res = await ludoAction({
-        data: { ...session, action, piece, revision: board.revision },
+        data: { ...session, action, ...args, revision: board.revision },
       });
       if (active.current !== session) return;
       if (res.board) accept(res.board);
@@ -257,7 +267,32 @@ export function FoodLudo() {
         </>
       ) : (
         <div className="food-ludo-layout">
-          <Table board={board} />
+          <div className="ludo-tabletop">
+            <Table board={board} />
+            <ul className="ludo-scoreboard" aria-label="Kitchen scores">
+              {teams.slice(0, board.capacity).map((team, i) => (
+                <li
+                  key={team}
+                  data-seat={i}
+                  data-active={board.ready && board.turn === i && board.winner === null}
+                >
+                  <strong>
+                    {icons[i]} {team}
+                  </strong>
+                  <span>
+                    {i >= board.occupied
+                      ? "Open seat"
+                      : !board.ready
+                        ? board.agreed.includes(i)
+                          ? "Rules agreed"
+                          : "Reviewing rules"
+                        : board.pieces.slice(i * 4, i * 4 + 4).filter((pos) => pos === 56).length +
+                          " / 4 served"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
           <div>
             <h2>
               {icons[board.seat]} Your kitchen · {teams[board.seat]}
@@ -267,14 +302,16 @@ export function FoodLudo() {
                 {board.winner !== null
                   ? teams[board.winner] + " wins!"
                   : !board.ready
-                    ? board.occupied + " of " + board.capacity + " kitchens joined"
+                    ? board.occupied < board.capacity
+                      ? board.occupied + " of " + board.capacity + " kitchens joined"
+                      : "Agree on the house rules"
                     : mine
                       ? "Your turn"
                       : teams[board.turn] + "’s turn"}
               </strong>
               <p>{board.notice}</p>
             </div>
-            {!board.ready && (
+            {board.occupied < board.capacity && (
               <>
                 <label>
                   Room invite link
@@ -294,24 +331,104 @@ export function FoodLudo() {
                 </button>
               </>
             )}
+            {board.dice.length === 2 && (
+              <div className="ludo-dice-pair" aria-label={"Last roll: " + board.dice.join(" and ")}>
+                {board.dice.map((die, i) => (
+                  <span key={i} data-available={!!(board.remaining & (1 << i))} aria-hidden="true">
+                    {["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][die]}
+                  </span>
+                ))}
+              </div>
+            )}
             {board.ready && board.winner === null && (
-              <button disabled={!mine || pending || !!board.die} onClick={() => play("roll")}>
-                <span aria-hidden="true">{["⚄", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"][board.die]} </span>
-                {board.die ? "Rolled " + board.die : "Roll dice"}
+              <button
+                disabled={!mine || pending || board.remaining !== 0}
+                onClick={() => play("roll")}
+              >
+                Roll both dice
               </button>
             )}
-            {board.die > 0 && mine && <p>Choose a piece to move {board.die}.</p>}
-            <div className="food-piece-list ludo-pieces">
-              {board.pieces.slice(board.seat * 4, board.seat * 4 + 4).map((pos, i) => (
-                <button
-                  key={i}
-                  disabled={!mine || pending || !board.legal.includes(i)}
-                  onClick={() => play("move", i)}
-                >
-                  #{i + 1} · {position(pos)}
-                </button>
-              ))}
-            </div>
+            {mine && board.options.length > 0 && (
+              <div className="food-piece-list ludo-pieces">
+                {board.options.map((move) => {
+                  const amount =
+                    move.mask === 3
+                      ? board.dice.reduce((a, b) => a + b, 0)
+                      : board.dice[move.mask - 1];
+                  const die = move.mask === 3 ? "Both dice" : "Die " + move.mask;
+                  return (
+                    <button
+                      key={move.piece + "-" + move.mask}
+                      disabled={pending}
+                      onClick={() => play("move", { piece: move.piece, choice: move.mask })}
+                    >
+                      #{move.piece + 1} ·{" "}
+                      {move.dest === 0 ? "Release" : move.dest === 56 ? "Serve" : "Move " + amount}
+                      <small>{die}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <details
+              className="ludo-rules"
+              key={board.ready ? "locked" : "lobby"}
+              open={!board.ready}
+            >
+              <summary>{board.ready ? "Agreed house rules" : "House rules"}</summary>
+              {!board.ready && (
+                <p>Anyone can propose a change. Every player must agree before the first roll.</p>
+              )}
+              <div className="ludo-rule-grid">
+                {ludoRules.map((rule) => (
+                  <label key={rule.key}>
+                    {rule.name}
+                    {board.ready ? (
+                      <strong>
+                        {rule.options.find(([v]) => v === board.settings[rule.key])?.[1]}
+                      </strong>
+                    ) : (
+                      <select
+                        disabled={pending}
+                        value={board.settings[rule.key]}
+                        onChange={(e) =>
+                          play("configure", { setting: rule.key, selection: e.target.value })
+                        }
+                      >
+                        {rule.options.map(([v, label]) => (
+                          <option key={v} value={v}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </label>
+                ))}
+              </div>
+              {!board.ready && (
+                <>
+                  <p aria-live="polite">
+                    {board.agreed.length} of {board.capacity} agreed
+                    {board.agreed.length
+                      ? " · " + board.agreed.map((seat) => teams[seat]).join(", ")
+                      : ""}
+                  </p>
+                  <button
+                    disabled={pending || board.agreed.includes(board.seat)}
+                    onClick={() => play("agree")}
+                  >
+                    {board.agreed.includes(board.seat) ? "You agreed" : "Agree to these rules"}
+                  </button>
+                </>
+              )}
+            </details>
+            <small>
+              Your four pieces ·{" "}
+              {board.pieces
+                .slice(board.seat * 4, board.seat * 4 + 4)
+                .map(position)
+                .join(" / ")}
+            </small>
             {teams.slice(0, board.capacity).map(
               (name, seat) =>
                 seat !== board.seat && (
@@ -348,12 +465,12 @@ export function FoodLudo() {
       <details>
         <summary>How to play</summary>
         <p>
-          Burger rolls first. Roll a six to bring a piece out of the kitchen and earn another roll.
-          Move clockwise. Land on a rival to send them back, except on starred safe spaces. Two
-          rival pieces together block passing and landing on unstarred spaces. A third consecutive
-          six forfeits that roll. If no piece can move, play passes unless you rolled a six. An
-          exact roll serves a piece. Serve all four first to win. Reopen the invite in the same
-          browser to resume within 24 hours.
+          Each kitchen has four pieces. Agree the release, movement and finishing rules together. In
+          split mode, spend each available die on the same piece or different pieces. Releasing a
+          piece uses the matching die or pair. In total mode, one move or release spends the roll. A
+          single die may also finish a piece exactly in total mode. Unusable dice are skipped. First
+          to serve all four pieces wins. Reopen the invite in the same browser within 24 hours to
+          reclaim your seat.
         </p>
       </details>
     </section>

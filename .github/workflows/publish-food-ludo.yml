@@ -35,7 +35,7 @@ jobs:
             echo "::error::Set the repository Actions secret LOVABLE_DB_MIGRATION_URL to the independent MealDeck production PostgreSQL migration connection, then rerun this job."
             exit 1
           fi
-          for tag in 0002_food_ludo 0003_food_ludo_four; do
+          for tag in 0002_food_ludo 0003_food_ludo_four 0004_food_ludo_house_rules; do
           migration=drizzle/migrations/$tag.sql
           migration_time=$(jq -er --arg tag "$tag" '.entries[] | select(.tag == $tag) | .when' drizzle/migrations/meta/_journal.json)
           migration_hash=$(sha256sum "$migration" | cut -d' ' -f1)
@@ -59,3 +59,4 @@ jobs:
           SQL
           done
           psql --dbname="$PGDATABASE" -X --no-password --set=ON_ERROR_STOP=1 --file=tests/food-ludo-four.sql
+          psql --dbname="$PGDATABASE" -X --no-password --set=ON_ERROR_STOP=1 --file=tests/food-ludo-dice.sql
