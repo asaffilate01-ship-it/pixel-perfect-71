@@ -1797,7 +1797,7 @@ function LaunchCheckoutView({
                   : "One kitchen. All your favourites. One collection."
                 : whatsAppDraft
                   ? "Confirm your checkout details, review the total and pay securely."
-                  : hold ? deliveryHoldNotice : "Choose an available order method and pay securely without registering."}
+                  : hold ? deliveryHoldNotice : "Choose delivery, collection or kerbside and pay securely without registering."}
             </p>
           </div>
           <MealDeckLogo className="md-checkout-logo" />

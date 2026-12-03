@@ -100,7 +100,7 @@ const steps = [
 
 function HomeOrderEntry({ deliveryLive, hold }: { deliveryLive: boolean; hold: boolean }) {
   const options = [
-    { method: "delivery", title: "Delivery", detail: "Check your postcode", Icon: Bike },
+    { method: "delivery", title: "Delivery", detail: deliveryLive ? "Check your postcode" : "Check delivery availability", Icon: Bike },
     { method: "pickup", title: "Pickup", detail: "Collect at the counter", Icon: Package },
     { method: "curbside", title: "Kerbside", detail: "Collect by your car", Icon: CarFront },
   ] as const;
@@ -115,7 +115,7 @@ function HomeOrderEntry({ deliveryLive, hold }: { deliveryLive: boolean; hold: b
       <h2>How would you like to order?</h2>
       <p>{hold ? deliveryHoldNotice : "Luton · Five brands, one basket"}</p>
       <div className="md-home-order-methods">
-        {options.filter(option => option.method !== "delivery" || deliveryLive).map(({ method, title, detail, Icon }) => (
+        {options.filter(option => option.method !== "delivery" || !hold).map(({ method, title, detail, Icon }) => (
           <Link key={method} to="/menus" onClick={(event) => choose(event, method)} className="md-home-order-method">
             <Icon aria-hidden="true" />
             <strong>{title}</strong>
@@ -377,7 +377,7 @@ function LandingPage() {
               </p>
               <h3>314–318 Selbourne Road, Luton, LU4 8NU</h3>
               <p>
-                Order online during kitchen opening hours.
+                {hold ? "Order online during kitchen opening hours." : "Order online during kitchen opening hours. Free direct delivery within 4 km with £15 payable after discounts, subject to live availability at checkout."}
               </p>
             </div>
             <Link to="/menus" className="md-btn md-btn-yellow">
