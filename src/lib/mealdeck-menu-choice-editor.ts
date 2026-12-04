@@ -74,3 +74,13 @@ export function validateMenuOptionDraft(draft: MenuOptionDraft) {
     };
   return { valid: true as const, name: checked.name, pricePence, active: draft.active };
 }
+
+// When reviewing a conflict, carry forward only fields the operator edited.
+export function reviewMenuOptionDraft(draft: MenuOptionDraft, before: OpsModifierPrice, latest: OpsModifierPrice): MenuOptionDraft {
+  const saved = menuOptionDraft(latest);
+  return {
+    name: draft.name.trim() === before.option_name ? saved.name : draft.name,
+    price: poundsToPence(draft.price) === before.price_delta_pence ? saved.price : draft.price,
+    active: draft.active === before.active ? saved.active : draft.active,
+  };
+}

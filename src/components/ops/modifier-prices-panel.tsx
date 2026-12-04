@@ -9,6 +9,7 @@ import {
 } from "@/lib/mealdeck-ops-modifier-prices";
 import {
   menuOptionChanged,
+  reviewMenuOptionDraft,
   menuOptionDraftChanged,
   validateMenuOptionDraft,
 } from "@/lib/mealdeck-menu-choice-editor";
@@ -39,6 +40,7 @@ export function ModifierPricesPanel({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [query, setQuery] = useState("");
+  const [availability, setAvailability] = useState<"all" | "available" | "unavailable">("all");
   const [group, setGroup] = useState("");
   const [editing, setEditing] = useState<OpsModifierPrice | null>(null);
   const [amount, setAmount] = useState("");
@@ -101,11 +103,15 @@ export function ModifierPricesPanel({
   const current = listedCurrent ?? editing;
   const missingCurrent = !!editing && !listedCurrent;
   const groups = [...new Map(rows.map((row) => [row.group_id, row.group_name])).entries()];
-  const filtered = rows.filter(
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matching = rows.filter(
     (row) =>
       (!group || row.group_id === group) &&
-      `${row.group_name} ${row.option_name}`.toLowerCase().includes(query.trim().toLowerCase()),
+      words.every(word => `${row.group_name} ${row.option_name}`.toLowerCase().includes(word)),
   );
+  const availableCount = matching.filter(row => row.active).length;
+  const counts = { all: matching.length, available: availableCount, unavailable: matching.length - availableCount };
+  const filtered = matching.filter(row => availability === "all" || row.active === (availability === "available"));
   const changedElsewhere = !!current && !!editing && menuOptionChanged(editing, current);
   const needsReview = missingCurrent || conflict || changedElsewhere;
   const draft = { name: optionName, price: amount, active };
@@ -216,6 +222,10 @@ export function ModifierPricesPanel({
         );
         return;
       }
+      const reviewed = reviewMenuOptionDraft(draft, editing, latest);
+      setAmount(reviewed.price);
+      setOptionName(reviewed.name);
+      setActive(reviewed.active);
       setEditing(latest);
       setConflict(false);
       setSaveError("");
@@ -325,7 +335,16 @@ export function ModifierPricesPanel({
                     </select>
                   </label>
                 </div>
-                <p className="mt-3 text-xs md-ops-muted">
+                <div className="md-menu-filter-row" role="group" aria-label="Filter add-ons by availability">
+                  {(["all", "available", "unavailable"] as const).map(value => (
+                    <button key={value} type="button" className="md-menu-status-filter"
+                      aria-pressed={availability === value} onClick={() => setAvailability(value)}>
+                      {{ all: "All options", available: "Available", unavailable: "Unavailable" }[value]}
+                      <span>{counts[value]}</span>
+                    </button>
+                  ))}
+                </div>
+                <p role="status" className="mt-3 text-xs md-ops-muted">
                   {filtered.length} of {rows.length} options
                 </p>
                 <ul
@@ -366,7 +385,10 @@ export function ModifierPricesPanel({
                 </ul>
                 {filtered.length === 0 && (
                   <p className="md-ops-empty mt-2 p-4 text-sm">
-                    No options match your search. Try another name or group.
+                    No options match these filters.{" "}
+                    <button type="button" className="md-menu-reset" onClick={() => {
+                      setGroup(""); setQuery(""); setAvailability("all");
+                    }}>Clear filters</button>
                   </p>
                 )}
               </div>

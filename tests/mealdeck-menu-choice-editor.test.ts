@@ -4,6 +4,7 @@ import {
   menuCategoryDraft,
   menuCategoryDraftChanged,
   menuOptionChanged,
+  reviewMenuOptionDraft,
   menuOptionDraft,
   menuOptionDraftChanged,
   validateMenuChoiceName,
@@ -107,4 +108,12 @@ describe("category and add-on editor state", () => {
       expect(validateMenuOptionDraft({ name: "Cheese", price, active: true }).valid).toBe(false);
     }
   });
+});
+
+test("reviewing a stock edit preserves a new server price and name", () => {
+  const latest = { ...option, option_name: "Mature cheese", price_delta_pence: 75 };
+  expect(reviewMenuOptionDraft({ name: "Cheese", price: "0.5", active: false }, option, latest))
+    .toEqual({ name: "Mature cheese", price: "0.75", active: false });
+  expect(reviewMenuOptionDraft({ name: "Swiss cheese", price: "0.80", active: true }, option, latest))
+    .toEqual({ name: "Swiss cheese", price: "0.80", active: true });
 });
