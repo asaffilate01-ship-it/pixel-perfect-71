@@ -174,7 +174,14 @@ for (const [engineName, engine] of engines) {
         await hide.click();
         await restore.waitFor();
         await page.reload();
-        await restore.click();
+        const stockFilters = page.getByRole("group", { name: "Filter by saved menu status" });
+        await stockFilters.getByRole("button", { name: /^Out of stock/ }).click();
+        await page.getByRole("checkbox", { name: "Select Existing catalogue fixture from Moktl" }).check();
+        await stockFilters.getByRole("button", { name: /^Inactive/ }).click();
+        await page.getByText("1 selected · 1 outside this view", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Mark back in stock", exact: true }).click();
+        await page.getByRole("button", { name: "Confirm back in stock", exact: true }).click();
+        await stockFilters.getByRole("button", { name: /^In stock/ }).click();
         await hide.waitFor();
         await page.goto(fixtureUrl);
         await page.getByRole("heading", { name: "Menu workspace", exact: true }).waitFor();
