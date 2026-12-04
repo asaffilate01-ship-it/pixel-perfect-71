@@ -126,6 +126,7 @@ function MenuManager({
   const [success, setSuccess] = useState("");
   const [feedbackArea, setFeedbackArea] = useState<"menu" | "editor" | "create">("menu");
   const [pending, setPending] = useState("");
+  const [timedStock, setTimedStock] = useState<Record<string, string> | null>(null);
   const [routingBusy, setRoutingBusy] = useState(false);
   const [routingDirty, setRoutingDirty] = useState(false);
   const [publicationBusy, setPublicationBusy] = useState(false);
@@ -217,6 +218,16 @@ function MenuManager({
     filters.category ||
     filters.visibility !== "all"
   );
+
+  useEffect(() => {
+    let current = true;
+    if (localWrite) {
+      opsRpc<Record<string, string>>("mealdeck_ops_timed_stock", { p_tenant: tenantId, p_location: locationId })
+        .then(holds => { if (current) setTimedStock(holds); })
+        .catch(() => { if (current) setTimedStock(null); });
+    }
+    return () => { current = false; };
+  }, [localWrite, tenantId, locationId, rows, refreshVersion]);
 
   useEffect(
     () => () => {
@@ -552,6 +563,26 @@ function MenuManager({
       throw new OpsRequestError("conflict", "The kitchen menu setting changed. Refresh the menu before choosing another change.");
     publicationContextRead(await setMenuVisibilityChecked(scope, reviewed, visible));
     return true;
+  }
+
+  async function holdStockToday(item: OpsMenuItem) {
+    if (!localWrite || !writable || !item.active || !item.visible || !timedStock) return;
+    await commit(`visibility:${item.item_id}`, async () => {
+      let basis: string | null = null;
+      try {
+        const context = await readMenuPublicationContext({ tenantId, locationId }, item.item_id);
+        if (!context.item.active || !context.item.visible)
+          throw new OpsRequestError("conflict", "Stock changed. Refresh this menu before trying again.");
+        basis = context.basis;
+      } catch (error) {
+        if (!(error instanceof OpsRequestError) ||
+            error.missingFunction !== "mealdeck_ops_menu_publication_context") throw error;
+      }
+      const deadline = await opsRpc<string>("mealdeck_ops_hold_stock_today", {
+        p_tenant: tenantId, p_location: locationId, p_item: item.item_id, p_basis: basis,
+      });
+      if (!Number.isFinite(Date.parse(deadline))) throw new Error("Refresh to confirm the stock hold.");
+    }, `${item.item_name} is sold out until midnight UK time.`);
   }
 
   async function toggleVisibility(item: OpsMenuItem) {
@@ -1098,6 +1129,11 @@ function MenuManager({
                         {statusNames[status]}
                       </span>
                     </div>
+                    {!item.visible && timedStock?.[item.item_id] && (
+                      <p className="md-menu-override">Scheduled return · {new Intl.DateTimeFormat("en-GB", {
+                        timeZone: "Europe/London", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+                      }).format(new Date(timedStock[item.item_id]))} UK</p>
+                    )}
                     {item.location_price_pence !== item.price_pence && (
                       <p className="md-menu-override">
                         Kitchen price override · base {penceToPounds(item.price_pence)}
@@ -1127,8 +1163,15 @@ function MenuManager({
                         {pending === `visibility:${item.item_id}`
                           ? "Saving…"
                           : item.visible
-                            ? "Out of stock"
+                            ? (timedStock ? "Sold out indefinitely" : "Out of stock")
                             : "Back in stock"}
+                      </button>
+                    )}
+                    {localWrite && item.active && item.visible && timedStock && (
+                      <button type="button" className="md-ops-button md-ops-secondary"
+                        disabled={!writable} onClick={() => void holdStockToday(item)}
+                        aria-label={`Mark ${item.item_name} sold out until midnight UK time`}>
+                        Sold out today
                       </button>
                     )}
                   </div>
