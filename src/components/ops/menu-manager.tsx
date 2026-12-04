@@ -79,7 +79,7 @@ const blankDraft = (): MenuProductDraft => ({
   active: false,
 });
 const blankFilters = (): MenuFilters => ({ query: "", brand: "", category: "", visibility: "all" });
-const statusNames = { all: "All products", shown: "Shown", hidden: "Hidden", inactive: "Inactive" };
+const statusNames = { all: "All products", shown: "In stock", hidden: "Out of stock", inactive: "Inactive" };
 const pageSize = 40;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const message = (reason: unknown) =>
@@ -208,6 +208,8 @@ function MenuManager({
   const shown = filtered.slice(0, limit);
   const selectedRows = availableRows.filter((item) => selectedIds.has(item.item_id));
   const bulkTargets = bulkAction ? menuBulkTargets(availableRows, selectedIds, bulkAction) : [];
+  const selectedInView = shown.filter(item => selectedIds.has(item.item_id)).length;
+  const selectedOutsideView = selectedRows.length - selectedInView;
   const allShownSelected = shown.length > 0 && shown.every((item) => selectedIds.has(item.item_id));
   const hasFilters = !!(
     filters.query ||
@@ -636,7 +638,8 @@ function MenuManager({
     if (bulkAction === "deactivate" ? !globalWrite : !localWrite) return;
     setFeedbackArea("menu");
     const action = bulkAction;
-    const requested = new Set(selectedIds);
+    // A fresh read may shrink the reviewed set, but must never add a product.
+    const requested = new Set(bulkTargets.map(item => item.item_id));
     const cycle = generation.current;
     actionLock.current = true;
     setPending("bulk");
@@ -938,7 +941,7 @@ function MenuManager({
           {selectedRows.length > 0 && (
             <div className="md-menu-bulk">
               <div className="md-menu-bulk-top">
-                <strong>{selectedRows.length} selected</strong>
+                <strong>{selectedRows.length} selected{selectedOutsideView > 0 && ` · ${selectedOutsideView} outside this view`}</strong>
                 <button
                   type="button"
                   className="md-menu-reset"
@@ -963,7 +966,7 @@ function MenuManager({
                       disabled={!writable}
                       onClick={() => setBulkAction("hide")}
                     >
-                      Hide from this kitchen
+                      Mark out of stock
                     </button>
                     <button
                       type="button"
@@ -971,7 +974,7 @@ function MenuManager({
                       disabled={!writable}
                       onClick={() => setBulkAction("restore")}
                     >
-                      Restore in this kitchen
+                      Mark back in stock
                     </button>
                   </>
                 )}
@@ -998,8 +1001,8 @@ function MenuManager({
                     {bulkAction === "deactivate"
                       ? "Deactivate across every MealDeck kitchen?"
                       : bulkAction === "hide"
-                        ? "Hide from this kitchen’s menu?"
-                        : "Restore in this kitchen’s menu?"}
+                        ? "Mark these products out of stock?"
+                        : "Mark these products back in stock?"}
                   </h3>
                   <p>
                     {bulkTargets.length}{" "}
@@ -1038,8 +1041,8 @@ function MenuManager({
                       {bulkAction === "deactivate"
                         ? "Confirm deactivation"
                         : bulkAction === "hide"
-                          ? "Confirm hide"
-                          : "Confirm restore"}
+                          ? "Confirm out of stock"
+                          : "Confirm back in stock"}
                     </button>
                   </div>
                 </div>
@@ -1160,9 +1163,8 @@ function MenuManager({
             </button>
           )}
           <p className="md-menu-setting-note">
-            Hide a dish when it sells out; restore it when it can be served again. “Shown” is the
-            product’s saved setting. Its category must also be available; kitchen and ordering
-            checks still apply.
+            These stock settings apply to this kitchen. An in-stock dish also needs an active category
+            and an open kitchen before customers can order it.
           </p>
         </section>
 
