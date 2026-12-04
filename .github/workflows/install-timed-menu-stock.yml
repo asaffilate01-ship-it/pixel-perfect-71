@@ -16,6 +16,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix tests/postgres
+      - run: node tests/postgres/timed-menu-stock.mjs
       - name: Install kitchen stock scheduler
         env:
           PGDATABASE: ${{ secrets.LOVABLE_DB_MIGRATION_URL }}

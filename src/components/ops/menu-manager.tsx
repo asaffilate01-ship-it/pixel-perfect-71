@@ -585,6 +585,17 @@ function MenuManager({
     }, `${item.item_name} is sold out until midnight UK time.`);
   }
 
+  async function keepSoldOut(item: OpsMenuItem) {
+    const until = timedStock?.[item.item_id];
+    if (!localWrite || !writable || item.visible || !until) return;
+    await commit(`visibility:${item.item_id}`, async () => {
+      const confirmed = await opsRpc<boolean>("mealdeck_ops_keep_sold_out", {
+        p_tenant: tenantId, p_location: locationId, p_item: item.item_id, p_expected_until: until,
+      });
+      if (confirmed !== true) throw new Error("Refresh to confirm the stock hold.");
+    }, `${item.item_name} will stay sold out until staff put it back in stock.`);
+  }
+
   async function toggleVisibility(item: OpsMenuItem) {
     if (!localWrite || !writable || !item.active) return;
     await commit(
@@ -1165,6 +1176,13 @@ function MenuManager({
                           : item.visible
                             ? (timedStock ? "Sold out indefinitely" : "Out of stock")
                             : "Back in stock"}
+                      </button>
+                    )}
+                    {localWrite && item.active && !item.visible && timedStock?.[item.item_id] && (
+                      <button type="button" className="md-ops-button md-ops-secondary"
+                        disabled={!writable} onClick={() => void keepSoldOut(item)}
+                        aria-label={`Keep ${item.item_name} sold out indefinitely`}>
+                        Keep sold out
                       </button>
                     )}
                     {localWrite && item.active && item.visible && timedStock && (

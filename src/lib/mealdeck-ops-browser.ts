@@ -132,6 +132,9 @@ export async function opsRpc<T>(
         "Complete staff two-step verification before accessing Financials.",
       );
     }
+    if (error.message.includes("mealdeck_stock_hold_changed") ||
+        (name === "mealdeck_ops_hold_stock_today" && error.message.includes("mealdeck_publication_conflict")))
+      throw new OpsRequestError("conflict", "This stock setting changed. Refresh the menu to see its current availability.");
     if (/mealdeck_food_queue_scope_changed/.test(error.message))
       throw new OpsRequestError(
         "forbidden",
