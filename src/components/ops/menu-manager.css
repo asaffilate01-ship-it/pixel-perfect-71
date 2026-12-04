@@ -712,12 +712,13 @@
   .md-menu-product-actions {
     grid-column: 1 / -1;
     flex-direction: row;
+    flex-wrap: wrap;
     gap: 8px;
     padding-top: 10px;
     border-top: 1px solid var(--ops-divider);
   }
   .md-menu-product-actions .md-ops-button {
-    flex: 1;
+    flex: 1 1 90px;
     min-width: 0;
     padding: 10px;
   }

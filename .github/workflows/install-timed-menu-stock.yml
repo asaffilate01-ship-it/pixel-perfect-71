@@ -1,0 +1,27 @@
+name: Install timed MealDeck stock holds
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/mealdeck/operations/20261204_timed_menu_stock.sql"
+      - ".github/workflows/install-timed-menu-stock.yml"
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install kitchen stock scheduler
+        env:
+          PGDATABASE: ${{ secrets.LOVABLE_DB_MIGRATION_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: 12
+        run: |
+          set -eu
+          test -n "$PGDATABASE" || { echo "::error::Set LOVABLE_DB_MIGRATION_URL for MealDeck"; exit 1; }
+          psql -X --no-password -v ON_ERROR_STOP=1 -f deploy/mealdeck/operations/20261204_timed_menu_stock.sql
