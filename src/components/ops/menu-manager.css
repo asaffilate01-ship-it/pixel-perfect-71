@@ -121,6 +121,35 @@
   background: #39342c;
   color: #fffdf7;
 }
+.md-menu-stock-review {
+  padding: 16px clamp(16px, 3vw, 24px);
+  border-inline-start: 4px solid var(--md-red-deep);
+}
+.md-menu-stock-review-head, .md-menu-stock-brands {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.md-menu-stock-review-head {
+  justify-content: space-between;
+}
+.md-menu-stock-review-head h3 {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+.md-menu-stock-review-head p {
+  color: var(--ops-muted);
+  font-size: .875rem;
+}
+.md-menu-stock-brands {
+  margin-top: 12px;
+}
+.md-menu-stock-brands button {
+  max-width: 100%;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
 .md-menu-result-line {
   display: flex;
   justify-content: space-between;
