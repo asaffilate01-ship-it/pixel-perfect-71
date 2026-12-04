@@ -158,7 +158,8 @@ function MenuManager({
   const [createOpenVersion, setCreateOpenVersion] = useState(0);
   const [productReference, setProductReference] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [bulkAction, setBulkAction] = useState<MenuBulkAction | null>(null);
+  const [reviewedBatch, setReviewedBatch] = useState<{ action: MenuBulkAction; ids: Set<string> } | null>(null);
+  const bulkAction = reviewedBatch?.action;
   const [bulkProgress, setBulkProgress] = useState({ done: 0, total: 0 });
   const [confirmDeactivation, setConfirmDeactivation] = useState(false);
   const editorHeading = useRef<HTMLHeadingElement>(null);
@@ -212,7 +213,9 @@ function MenuManager({
   const soldOutBrands = menuBrandChoices(soldOutProducts);
   const shown = filtered.slice(0, limit);
   const selectedRows = availableRows.filter((item) => selectedIds.has(item.item_id));
-  const bulkTargets = bulkAction ? menuBulkTargets(availableRows, selectedIds, bulkAction) : [];
+  const bulkTargets = reviewedBatch ? menuBulkTargets(availableRows, reviewedBatch.ids, reviewedBatch.action) : [];
+  const selectedCounts = menuVisibilityCounts(selectedRows);
+  const shownIds = new Set(shown.map(item => item.item_id));
   const selectedInView = shown.filter(item => selectedIds.has(item.item_id)).length;
   const selectedOutsideView = selectedRows.length - selectedInView;
   const allShownSelected = shown.length > 0 && shown.every((item) => selectedIds.has(item.item_id));
@@ -299,7 +302,7 @@ function MenuManager({
   function reviewSoldOut(brand: string) {
     setFilters({ ...blankFilters(), brand, visibility: "hidden" });
     setLimit(pageSize);
-    setBulkAction(null);
+    setReviewedBatch(null);
     resultHeading.current?.focus({ preventScroll: true });
     resultHeading.current?.scrollIntoView({ block: "center", behavior: "auto" });
   }
@@ -676,9 +679,14 @@ function MenuManager({
     );
   }
 
+  function reviewBatch(action: MenuBulkAction) {
+    const targets = menuBulkTargets(selectedRows, selectedIds, action);
+    setReviewedBatch({ action, ids: new Set(targets.map(item => item.item_id)) });
+  }
+
   function toggleSelected(itemId: string) {
     if (busy) return;
-    setBulkAction(null);
+    setReviewedBatch(null);
     setSelectedIds((previous) => {
       const next = new Set(previous);
       if (next.has(itemId)) next.delete(itemId);
@@ -736,7 +744,7 @@ function MenuManager({
       if (cycle === generation.current) {
         actionLock.current = false;
         setPending("");
-        setBulkAction(null);
+        setReviewedBatch(null);
         setSelectedIds(
           (previous) =>
             new Set(
@@ -1003,7 +1011,7 @@ function MenuManager({
                 checked={allShownSelected}
                 disabled={busy}
                 onChange={() => {
-                  setBulkAction(null);
+                  setReviewedBatch(null);
                   setSelectedIds((previous) => {
                     const next = new Set(previous);
                     for (const item of shown) {
@@ -1027,31 +1035,53 @@ function MenuManager({
                   disabled={busy}
                   onClick={() => {
                     setSelectedIds(new Set());
-                    setBulkAction(null);
+                    setReviewedBatch(null);
                   }}
                 >
                   Clear selection
                 </button>
               </div>
-              <p>
-                Selection stays when filters change. Choose where to apply availability changes.
-              </p>
+              <details className="md-menu-selection">
+                <summary>Review selected products</summary>
+                <ul aria-label="Selected products">
+                  {selectedRows.map(item => (
+                    <li key={item.item_id}>
+                      <div>
+                        <strong>{item.item_name}</strong>
+                        <small>{item.brand_name ?? "Unassigned brand"} · {statusNames[menuVisibility(item)]}
+                          {!shownIds.has(item.item_id) && " · Outside this view"}
+                        </small>
+                      </div>
+                      <button type="button" className="md-menu-reset" disabled={busy}
+                        aria-label={`Remove ${item.item_name} from ${item.brand_name ?? "the menu"} from selection`}
+                        onClick={() => toggleSelected(item.item_id)}>Remove</button>
+                    </li>
+                  ))}
+                </ul>
+                {selectedOutsideView > 0 && selectedInView > 0 && (
+                  <button type="button" className="md-menu-reset" disabled={busy}
+                    onClick={() => {
+                      setReviewedBatch(null);
+                      setSelectedIds(new Set(shown.filter(item => selectedIds.has(item.item_id)).map(item => item.item_id)));
+                    }}>Keep only the {selectedInView} in this view</button>
+                )}
+              </details>
               <div className="md-menu-button-row">
                 {localWrite && (
                   <>
                     <button
                       type="button"
                       className="md-ops-button md-ops-secondary"
-                      disabled={!writable}
-                      onClick={() => setBulkAction("hide")}
+                      disabled={!writable || selectedCounts.shown === 0}
+                      onClick={() => reviewBatch("hide")}
                     >
                       Mark out of stock
                     </button>
                     <button
                       type="button"
                       className="md-ops-button md-ops-secondary"
-                      disabled={!writable}
-                      onClick={() => setBulkAction("restore")}
+                      disabled={!writable || selectedCounts.hidden === 0}
+                      onClick={() => reviewBatch("restore")}
                     >
                       Mark back in stock
                     </button>
@@ -1061,8 +1091,8 @@ function MenuManager({
                   <button
                     type="button"
                     className="md-ops-button md-ops-secondary"
-                    disabled={!writable}
-                    onClick={() => setBulkAction("deactivate")}
+                    disabled={!writable || selectedCounts.hidden + selectedCounts.shown === 0}
+                    onClick={() => reviewBatch("deactivate")}
                   >
                     Deactivate across all menus
                   </button>
@@ -1107,7 +1137,7 @@ function MenuManager({
                       type="button"
                       className="md-ops-button md-ops-secondary"
                       disabled={busy}
-                      onClick={() => setBulkAction(null)}
+                      onClick={() => setReviewedBatch(null)}
                     >
                       Cancel
                     </button>
