@@ -205,7 +205,11 @@ function MenuManager({
   const categories = menuCategoryChoices(availableRows, filters.brand);
   const matchingScope = filterMenuItems(availableRows, { ...filters, visibility: "all" });
   const counts = menuVisibilityCounts(matchingScope);
-  const filtered = filterMenuItems(availableRows, filters);
+  const filtered = filters.visibility === "all"
+    ? matchingScope
+    : matchingScope.filter(item => menuVisibility(item) === filters.visibility);
+  const soldOutProducts = availableRows.filter(item => menuVisibility(item) === "hidden");
+  const soldOutBrands = menuBrandChoices(soldOutProducts);
   const shown = filtered.slice(0, limit);
   const selectedRows = availableRows.filter((item) => selectedIds.has(item.item_id));
   const bulkTargets = bulkAction ? menuBulkTargets(availableRows, selectedIds, bulkAction) : [];
@@ -290,6 +294,14 @@ function MenuManager({
       ...(key === "brand" ? { category: "" } : {}),
     }));
     setLimit(pageSize);
+  }
+
+  function reviewSoldOut(brand: string) {
+    setFilters({ ...blankFilters(), brand, visibility: "hidden" });
+    setLimit(pageSize);
+    setBulkAction(null);
+    resultHeading.current?.focus({ preventScroll: true });
+    resultHeading.current?.scrollIntoView({ block: "center", behavior: "auto" });
   }
 
   function selectProduct(item: OpsMenuItem) {
@@ -833,6 +845,31 @@ function MenuManager({
       </section>
 
       {!(feedbackArea === "editor" && current) && feedback}
+      {soldOutProducts.length > 0 && !loadError && !refreshError && (
+        <section className="md-menu-stock-review md-ops-card" aria-labelledby={id + "-sold-out"}>
+          <div className="md-menu-stock-review-head">
+            <div>
+              <h3 id={id + "-sold-out"}>{soldOutProducts.length} {soldOutProducts.length === 1 ? "product" : "products"} out of stock</h3>
+              <p>Across the menus loaded for this kitchen.</p>
+            </div>
+            <button type="button" className="md-ops-button md-ops-secondary"
+              disabled={busy} onClick={() => reviewSoldOut("")}>
+              Review all sold-out products
+            </button>
+          </div>
+          {soldOutBrands.length > 1 && (
+            <div className="md-menu-stock-brands" role="group" aria-label="Review sold-out products by brand">
+              {soldOutBrands.map(brand => (
+                <button key={brand.id} type="button" className="md-menu-status-filter"
+                  disabled={busy} onClick={() => reviewSoldOut(brand.id)}
+                  aria-label={`Review ${brand.count} sold out from ${brand.name}`}>
+                  {brand.name} <span>{brand.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
       <details className="md-ops-card p-4">
         <summary className="min-h-11 cursor-pointer font-semibold">
           Open a saved product reference
