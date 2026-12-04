@@ -522,23 +522,41 @@ function MenuManager({
     }
   }
 
+  async function saveKitchenVisibility(itemId: string, visible: boolean) {
+    const scope = { tenantId, locationId };
+    let reviewed: MenuPublicationContext;
+    try {
+      reviewed = await readMenuPublicationContext(scope, itemId);
+    } catch (error) {
+      // Older installations have a kitchen-scoped, audited stock setter. Only
+      // use it when the initial read reports that the publication RPC is absent.
+      if (!(error instanceof OpsRequestError) ||
+          error.missingFunction !== "mealdeck_ops_menu_publication_context") throw error;
+      const params = { p_tenant: tenantId, p_location: locationId };
+      const readItem = async () => parseOpsMenuItems(
+        await opsRpc<unknown>("mealdeck_ops_menu_list", params),
+      ).find(row => row.item_id === itemId);
+      const before = await readItem();
+      if (!before?.active || before.visible === visible)
+        throw new OpsRequestError("conflict", "The kitchen menu setting changed. Refresh the menu before choosing another change.");
+      const confirmed = await opsRpc<unknown>("mealdeck_ops_set_menu_visibility", {
+        ...params, p_item: itemId, p_visible: visible,
+      });
+      if (confirmed !== true || (await readItem())?.visible !== visible)
+        throw new Error("The saved stock setting could not be verified. Refresh the menu.");
+      return true;
+    }
+    if (!reviewed.item.active || reviewed.item.visible === visible)
+      throw new OpsRequestError("conflict", "The kitchen menu setting changed. Refresh the menu before choosing another change.");
+    publicationContextRead(await setMenuVisibilityChecked(scope, reviewed, visible));
+    return true;
+  }
+
   async function toggleVisibility(item: OpsMenuItem) {
     if (!localWrite || !writable || !item.active) return;
     await commit(
       `visibility:${item.item_id}`,
-      async () => {
-        const reviewed = await readMenuPublicationContext({ tenantId, locationId }, item.item_id);
-        if (reviewed.item.visible !== item.visible || reviewed.item.active !== item.active)
-          throw new Error(
-            "The kitchen menu setting changed. Reload it before choosing another change.",
-          );
-        const saved = await setMenuVisibilityChecked(
-          { tenantId, locationId },
-          reviewed,
-          !item.visible,
-        );
-        publicationContextRead(saved);
-      },
+      async () => { await saveKitchenVisibility(item.item_id, !item.visible); },
       item.visible
         ? `${item.item_name} is hidden from this kitchen's MealDeck menu.`
         : `${item.item_name} is shown in this kitchen's MealDeck menu settings.`,
@@ -632,12 +650,7 @@ function MenuManager({
       onProgress: (done, total) => setBulkProgress({ done, total }),
       transport: {
         read: readMenu,
-        setVisibility: async (itemId, visible) => {
-          const reviewed = await readMenuPublicationContext({ tenantId, locationId }, itemId);
-          const saved = await setMenuVisibilityChecked({ tenantId, locationId }, reviewed, visible);
-          publicationContextRead(saved);
-          return true;
-        },
+        setVisibility: saveKitchenVisibility,
         updateProduct: async (item, expected) => {
           const request = buildMenuMasterUpdateInput(tenantId, expected, {
             name: item.item_name,

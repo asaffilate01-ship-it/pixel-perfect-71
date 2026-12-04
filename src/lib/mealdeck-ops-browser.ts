@@ -81,6 +81,7 @@ export class OpsRequestError extends Error {
   constructor(
     public readonly code: OpsRequestErrorCode,
     message: string,
+    public readonly missingFunction?: string,
   ) {
     super(message);
     this.name = "OpsRequestError";
@@ -94,6 +95,13 @@ export async function opsRpc<T>(
   const db = getMealDeckOpsClient();
   // Every private RPC checks the signed-in user via auth.uid() and verifies
   // explicit per-tenant/location permissions. UI visibility is not authority.
+  if (name === "mealdeck_ops_set_menu_visibility") {
+    const { data, error } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (error || !data?.currentLevel || clients.get() !== db)
+      throw new OpsRequestError("unauthenticated", "Sign in again to update kitchen stock.");
+    if (data.nextLevel === "aal2" && data.currentLevel !== "aal2")
+      throw new OpsRequestError("forbidden", "Complete staff two-step verification before updating kitchen stock.");
+  }
   const { data, error } = await db.rpc(name, parameters);
   if (clients.get() !== db) {
     throw new OpsRequestError(
@@ -137,7 +145,7 @@ export async function opsRpc<T>(
     }
     if (/^mealdeck_ops_menu_(publication_(context|targets|history|change|close)|prepare_publication|create_checked|create_request|visibility_checked|route_checked)$/.test(name)) {
       if (error.code === "PGRST202")
-        throw new OpsRequestError("unconfigured", "Reviewed product publication and safe draft creation need database setup for this kitchen. Your pending action is retained.");
+        throw new OpsRequestError("unconfigured", "Reviewed product publication and safe draft creation need database setup for this kitchen. Your pending action is retained.", name);
       if (/mealdeck_publication_request_closed/.test(error.message))
         throw new OpsRequestError("invalid_transition", "This publication request is permanently closed. Check its saved outcome, then review the current product before starting another action.");
       if (/mealdeck_publication_(conflict|create_conflict|create_closed)/.test(error.message))

@@ -168,6 +168,14 @@ for (const [engineName, engine] of engines) {
         return route.abort();
       });
       try {
+        await page.goto(fixtureUrl + "?stockOnly=1");
+        const hide = page.getByRole("button", { name: "Mark out of stock: Existing catalogue fixture in this kitchen", exact: true });
+        const restore = page.getByRole("button", { name: "Mark back in stock: Existing catalogue fixture in this kitchen", exact: true });
+        await hide.click();
+        await restore.waitFor();
+        await page.reload();
+        await restore.click();
+        await hide.waitFor();
         await page.goto(fixtureUrl);
         await page.getByRole("heading", { name: "Menu workspace", exact: true }).waitFor();
         await page

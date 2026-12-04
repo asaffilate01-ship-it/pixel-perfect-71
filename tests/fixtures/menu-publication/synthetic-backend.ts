@@ -56,6 +56,7 @@ type Ledger = {
     foodWrites: number;
   };
 };
+const stockOnly = new URL(location.href).searchParams.get("stockOnly") === "1";
 const readOnly = new URL(location.href).searchParams.get("readonly") === "1";
 function product(itemId: string, name: string, legacy = false): Product {
   const item: OpsMenuItem = {
@@ -174,6 +175,7 @@ export class OpsRequestError extends Error {
   constructor(
     public readonly code: string,
     message: string,
+    public readonly missingFunction?: string,
   ) {
     super(message);
     this.name = "OpsRequestError";
@@ -522,7 +524,13 @@ export async function opsRpc<T>(name: string, p: Record<string, unknown> = {}): 
       locationId: scope.locationId,
       itemId: value.item.item_id,
     };
-    if (name === "mealdeck_ops_menu_publication_context") {
+    if (name === "mealdeck_ops_set_menu_visibility") {
+      if (!stockOnly || readOnly) throw new OpsRequestError("forbidden", "Stock writes are unavailable.");
+      value.item.visible = p.p_visible === true;
+      mutate();
+      result = true;
+    } else if (name === "mealdeck_ops_menu_publication_context") {
+      if (stockOnly) throw new OpsRequestError("unconfigured", "Publication is not installed.", name);
       if (failedDetail) {
         failedDetail--;
         throw new OpsRequestError("unavailable", "Synthetic current product detail failed.");
