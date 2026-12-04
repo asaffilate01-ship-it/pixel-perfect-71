@@ -64,6 +64,27 @@ begin
   return deadline;
 end $$;
 
+-- Compare the displayed deadline inside the write. An expired or replaced
+-- hold must be reviewed before a staff member changes its duration.
+create or replace function public.mealdeck_ops_keep_sold_out(
+  p_tenant uuid,p_location uuid,p_item uuid,p_expected_until timestamptz
+) returns boolean language plpgsql security definer set search_path='' set lock_timeout='3s' as $$
+begin
+  if not mealdeck_ops_private.can(p_tenant,p_location,'menu.write') then raise exception 'mealdeck_ops_forbidden'; end if;
+  if exists(select from auth.mfa_factors where user_id=auth.uid() and status='verified')
+    and (auth.jwt()->>'aal') is distinct from 'aal2' then raise exception 'mealdeck_stock_mfa_required'; end if;
+  update public.menu_item_channel_rules set mealdeck_restock_at=null,updated_at=now()
+    where tenant_id=p_tenant and location_id=p_location and menu_item_id=p_item and channel_key='mealdeck'
+      and not visible and mealdeck_restock_at=p_expected_until and mealdeck_restock_at>clock_timestamp();
+  if not found then raise exception 'mealdeck_stock_hold_changed' using errcode='40001'; end if;
+  insert into public.mealdeck_ops_audit_log(tenant_id,location_id,actor_id,action,entity_type,entity_id,previous_value,next_value)
+    values(p_tenant,p_location,auth.uid(),'menu.cancel_restock','menu_item',p_item,
+      jsonb_build_object('until',p_expected_until),jsonb_build_object('visible',false));
+  return true;
+end $$;
+revoke all on function public.mealdeck_ops_keep_sold_out(uuid,uuid,uuid,timestamptz) from public,anon,service_role;
+grant execute on function public.mealdeck_ops_keep_sold_out(uuid,uuid,uuid,timestamptz) to authenticated;
+
 create or replace function mealdeck_private.expire_menu_stock() returns void
 language sql security definer set search_path='' as $$
   with expired as (
