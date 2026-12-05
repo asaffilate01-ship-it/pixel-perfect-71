@@ -160,6 +160,7 @@ function MenuManager({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [reviewedBatch, setReviewedBatch] = useState<{ action: MenuBulkAction; ids: Set<string> } | null>(null);
   const bulkAction = reviewedBatch?.action;
+  const [batchReport, setBatchReport] = useState<{ id: string; name: string; brand: string; outcome: string }[]>([]);
   const [bulkProgress, setBulkProgress] = useState({ done: 0, total: 0 });
   const [confirmDeactivation, setConfirmDeactivation] = useState(false);
   const editorHeading = useRef<HTMLHeadingElement>(null);
@@ -705,10 +706,11 @@ function MenuManager({
     const cycle = generation.current;
     actionLock.current = true;
     setPending("bulk");
+    setBatchReport([]);
     setActionError("");
     setSuccess("");
     setBulkProgress({ done: 0, total: bulkTargets.length });
-    const { completed, skipped, failure, cancelled } = await executeMenuAvailabilityChanges({
+    const { completed, skipped, failure, stoppedAt, cancelled } = await executeMenuAvailabilityChanges({
       action,
       selectedIds: requested,
       isCurrent: () => cycle === generation.current,
@@ -760,10 +762,16 @@ function MenuManager({
           setSuccess(savedMessage);
           notice(savedMessage);
         }
-        if (failure)
-          setActionError(
-            `${completed.size} changes confirmed. Processing stopped: ${failure} Review the refreshed menu before retrying the remaining selection.`,
-          );
+        if (failure) {
+          setBatchReport(bulkTargets.map(item => {
+            let outcome = "Not started";
+            if (completed.has(item.item_id)) outcome = "Confirmed";
+            else if (skipped.has(item.item_id)) outcome = "Skipped after recheck";
+            else if (item.item_id === stoppedAt) outcome = "Needs review";
+            return { id: item.item_id, name: item.item_name, brand: item.brand_name ?? "Unassigned brand", outcome };
+          }));
+          setActionError(`Bulk update stopped. ${failure}`);
+        }
       }
     }
   }
@@ -876,6 +884,24 @@ function MenuManager({
               ))}
             </div>
           )}
+        </section>
+      )}
+      {batchReport.length > 0 && (
+        <section className="md-ops-card md-menu-batch-report" aria-labelledby={id + "-batch-report"}>
+          <h3 id={id + "-batch-report"}>Interrupted stock update</h3>
+          <p>{batchReport.filter(row => row.outcome === "Confirmed").length} of {batchReport.length} reviewed changes confirmed.</p>
+          <details>
+            <summary>Review results by product</summary>
+            <ul>
+              {batchReport.map(row => (
+                <li key={row.id}>
+                  <div><strong>{row.name}</strong><small>{row.brand}</small></div>
+                  <span>{row.outcome}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+          <button type="button" className="md-menu-reset" onClick={() => setBatchReport([])}>Dismiss results</button>
         </section>
       )}
       <details className="md-ops-card p-4">

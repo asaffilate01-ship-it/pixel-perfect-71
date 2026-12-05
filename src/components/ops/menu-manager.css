@@ -573,6 +573,37 @@
   display: block;
   color: var(--ops-muted);
 }
+.md-menu-batch-report {
+  padding: 16px;
+}
+.md-menu-batch-report h3 {
+  font-size: 1rem;
+  font-weight: 800;
+}
+.md-menu-batch-report p, .md-menu-batch-report small {
+  display: block;
+  color: var(--ops-muted);
+}
+.md-menu-batch-report summary {
+  cursor: pointer;
+  padding-block: 12px;
+  min-height: 44px;
+  font-weight: 700;
+}
+.md-menu-batch-report ul {
+  max-height: min(40vh, 20rem);
+  overflow: auto;
+}
+.md-menu-batch-report li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-block: 8px;
+  border-top: 1px solid var(--ops-line);
+  overflow-wrap: anywhere;
+}
 .md-menu-review h3 {
   font-size: 14px;
   font-weight: 800;
