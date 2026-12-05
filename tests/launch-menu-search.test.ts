@@ -48,7 +48,7 @@ describe("MealDeck real-menu desktop/mobile search quality", () => {
     expect(source).toContain(".filter((item) => item.available !== false)");
     expect(source).toContain("!query ||");
     expect(source).toContain("option.available !== false");
-    expect(source).toContain("findOtherBrandMenuMatches(query, catalogue, currentBrandId)");
+    expect(source).toContain("findOtherBrandMenuMatches(query, catalogue, currentBrandId, Infinity)");
     expect(source).toContain("publicMenu.ready && currentBrandId");
     expect(source).toContain("discoveryEntries.map((entry)");
     expect(source).toContain("disabled={!publicMenu.ready || entry.item.available === false}");
@@ -96,6 +96,16 @@ describe("Cross-brand search over verified live items", () => {
     ])];
     expect(findOtherBrandMenuMatches("korean bbq", catalogue, "skorch-burgers").map((entry) => entry.item.id)).toEqual(["has-bbq"]);
     expect(findOtherBrandMenuMatches("dynamite", catalogue, "skorch-burgers")).toEqual([]);
+  });
+  test("ranks a later exact dish and name matches ahead of earlier description matches", () => {
+    const catalogue = [menu("tavo-chicken", [
+      ...Array.from({ length: 13 }, (_, i) => item("side-" + i, { name: "Meal deal", description: "with chilli bites" })),
+      item("large", { name: "Large Chilli Bites" }),
+      item("exact", { name: "Chilli Bites" }),
+    ])];
+    const matches = findOtherBrandMenuMatches("chilli bites", catalogue, "loadd", Infinity);
+    expect(matches).toHaveLength(15);
+    expect(matches.slice(0, 3).map(match => match.item.id)).toEqual(["exact", "large", "side-0"]);
   });
   test("preserves stable catalogue ordering and limits result cards", () => {
     const catalogue = [menu("tavo-chicken", Array.from({ length: 20 }, (_, i) => item("dish-" + i)))];

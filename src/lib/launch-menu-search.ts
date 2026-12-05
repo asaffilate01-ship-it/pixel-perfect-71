@@ -100,9 +100,13 @@ export function findOtherBrandMenuMatches(
   query: string,
   catalogue: readonly LaunchMenuBrand[],
   currentBrandId: string,
+  limit = OTHER_BRAND_SEARCH_LIMIT,
 ): OtherBrandMenuMatch[] {
   if (!query.trim() || query.trim().length > 120) return [];
-  const matches: OtherBrandMenuMatch[] = [];
+  const terms = searchableWords(query);
+  if (!terms.length || terms.length > 8) return [];
+  const phrase = terms.join(" ");
+  const matches: { entry: OtherBrandMenuMatch; rank: number }[] = [];
   for (const brand of catalogue) {
     if (brand.id === currentBrandId || !isLaunchBrandPriceApproved(brand.id)) continue;
     for (const section of brand.sections) {
@@ -128,10 +132,13 @@ export function findOtherBrandMenuMatches(
           item.description,
           ...optionLabels,
         ])) continue;
-        matches.push({ brand, section, item });
-        if (matches.length === OTHER_BRAND_SEARCH_LIMIT) return matches;
+        const name = searchableWords(item.name);
+        let rank = 2;
+        if (name.join(" ") === phrase) rank = 0;
+        else if (terms.every(term => name.some(word => word.includes(term)))) rank = 1;
+        matches.push({ entry: { brand, section, item }, rank });
       }
     }
   }
-  return matches;
+  return matches.sort((a, b) => a.rank - b.rank).slice(0, limit).map(match => match.entry);
 }

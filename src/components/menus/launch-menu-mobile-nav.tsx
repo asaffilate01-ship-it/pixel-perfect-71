@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Search, X } from "lucide-react";
-import { OTHER_BRAND_SEARCH_LIMIT } from "@/lib/launch-menu-search";
 
 type MenuChoice = { id: string; name: string };
 
@@ -125,7 +124,7 @@ export function LaunchMenuMobileNav({
       </div>
       <p className="lm-mobile-result-count" role="status">
         {count} {count === 1 ? "item" : "items"} in {brandName}
-        {search.trim() && otherCount > 0 && ` · ${otherCount}${otherCount === OTHER_BRAND_SEARCH_LIMIT ? "+" : ""} across other menus`}
+        {search.trim() && otherCount > 0 && ` · ${otherCount} across other menus`}
       </p>
     </div>
   );
