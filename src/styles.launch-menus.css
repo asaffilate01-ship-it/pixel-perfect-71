@@ -263,7 +263,11 @@
 .lm-result-count {
   color: #655f57;
   font-size: 12px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+.lm-show-matches {
+  margin-top: 12px;
+  min-height: 44px;
 }
 .lm-your-picks-button {
   display: flex;

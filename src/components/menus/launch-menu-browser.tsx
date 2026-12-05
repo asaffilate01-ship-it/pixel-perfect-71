@@ -166,7 +166,12 @@ export function LaunchMenuBrowser({
   const hasAnySimpleProducts = catalogue.some((entry) => entry.sections.some((section) => section.items.some((item) => item.publication)));
   const menuPage = getMealDeckMenuPage(brand?.id);
   const pendingBrand = marketingBrands.find((entry) => entry.id === requestedBrandId);
-  const [search, setSearch] = useState("");
+  const [search, setSearchValue] = useState("");
+  const [matchLimit, setMatchLimit] = useState(OTHER_BRAND_SEARCH_LIMIT);
+  function setSearch(value: string) {
+    setSearchValue(value);
+    setMatchLimit(OTHER_BRAND_SEARCH_LIMIT);
+  }
   const [editingMethod, setEditingMethod] = useState(false);
   const [editingTiming, setEditingTiming] = useState(false);
   const [editingPostcode, setEditingPostcode] = useState(false);
@@ -594,7 +599,7 @@ export function LaunchMenuBrowser({
   const currentBrandId = brand?.id;
   const otherMatches = useMemo(
     () => publicMenu.ready && currentBrandId
-      ? findOtherBrandMenuMatches(query, catalogue, currentBrandId)
+      ? findOtherBrandMenuMatches(query, catalogue, currentBrandId, Infinity)
       : [],
     [query, catalogue, currentBrandId, publicMenu.ready],
   );
@@ -614,7 +619,7 @@ export function LaunchMenuBrowser({
       const item = section?.items.find((item) => item.available !== false);
       return pairing && section && item ? [{ brand: pairing, section, item }] : [];
     });
-  const discoveryEntries = query ? otherMatches : pairings;
+  const discoveryEntries = query ? otherMatches.slice(0, matchLimit) : pairings;
   const pickProps = {
     picks,
     onClear: emptyBasket,
@@ -849,7 +854,7 @@ export function LaunchMenuBrowser({
               </label>
               <span className="lm-result-count" role="status">
                 {visibleCount} {visibleCount === 1 ? "item" : "items"} in {brand.name}
-                {query && otherMatches.length > 0 && ` · ${otherMatches.length}${otherMatches.length === OTHER_BRAND_SEARCH_LIMIT ? "+" : ""} across other menus`}
+                {query && otherMatches.length > 0 && ` · ${otherMatches.length} across other menus`}
               </span>
             </div>
             <nav className="lm-category-nav" aria-label={brand.name + " menu sections"}>
@@ -992,7 +997,7 @@ export function LaunchMenuBrowser({
                     <span className="lm-eyebrow">Across the deck</span>
                     <h2 id="pairing-title">{query ? "Matches from other brands" : "Something on the side?"}</h2>
                     <p>{query
-                      ? "Current dishes across the other menus. Refine your search to see more specific results."
+                      ? `Showing ${discoveryEntries.length} of ${otherMatches.length} matching ${otherMatches.length === 1 ? "dish" : "dishes"}.`
                       : "Add another brand to your basket. Each dish is a separate extra; meal upgrades stay with your main."}</p>
                   </div>
                   <div className="lm-pairing-grid">
@@ -1023,6 +1028,12 @@ export function LaunchMenuBrowser({
                       </button>
                     ))}
                   </div>
+                  {query && discoveryEntries.length < otherMatches.length && (
+                    <button type="button" className="lm-primary lm-show-matches"
+                      onClick={() => setMatchLimit(limit => limit + OTHER_BRAND_SEARCH_LIMIT)}>
+                      Show more matching dishes
+                    </button>
+                  )}
                 </section>
                 )}
               </div>
