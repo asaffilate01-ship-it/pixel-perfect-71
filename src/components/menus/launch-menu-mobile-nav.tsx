@@ -16,6 +16,7 @@ export function LaunchMenuMobileNav({
   onBrand,
   onSection,
   onSearch,
+  onShowMatches,
 }: {
   brandId: string;
   brandName: string;
@@ -28,6 +29,7 @@ export function LaunchMenuMobileNav({
   onBrand: (id: string) => void;
   onSection: (id: string | undefined) => void;
   onSearch: (value: string) => void;
+  onShowMatches: () => void;
 }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -124,7 +126,11 @@ export function LaunchMenuMobileNav({
       </div>
       <p className="lm-mobile-result-count" role="status">
         {count} {count === 1 ? "item" : "items"} in {brandName}
-        {search.trim() && otherCount > 0 && ` · ${otherCount} across other menus`}
+        {search.trim() && otherCount > 0 && (
+          <button type="button" className="lm-match-jump" onClick={onShowMatches}>
+            View {otherCount} across other menus
+          </button>
+        )}
       </p>
     </div>
   );
