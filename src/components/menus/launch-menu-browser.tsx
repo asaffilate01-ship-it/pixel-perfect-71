@@ -168,7 +168,14 @@ export function LaunchMenuBrowser({
   const pendingBrand = marketingBrands.find((entry) => entry.id === requestedBrandId);
   const [search, setSearchValue] = useState("");
   const [matchLimit, setMatchLimit] = useState(OTHER_BRAND_SEARCH_LIMIT);
+  const [matchBrand, setMatchBrand] = useState("");
+  const matchesHeading = useRef<HTMLHeadingElement>(null);
+  function jumpToMatches() {
+    matchesHeading.current?.focus({ preventScroll: true });
+    matchesHeading.current?.scrollIntoView({ block: "start" });
+  }
   function setSearch(value: string) {
+    setMatchBrand("");
     setSearchValue(value);
     setMatchLimit(OTHER_BRAND_SEARCH_LIMIT);
   }
@@ -619,7 +626,10 @@ export function LaunchMenuBrowser({
       const item = section?.items.find((item) => item.available !== false);
       return pairing && section && item ? [{ brand: pairing, section, item }] : [];
     });
-  const discoveryEntries = query ? otherMatches.slice(0, matchLimit) : pairings;
+  const matchingBrands = catalogue.filter(entry => otherMatches.some(match => match.brand.id === entry.id));
+  const activeMatchBrand = matchingBrands.some(entry => entry.id === matchBrand) ? matchBrand : "";
+  const filteredMatches = activeMatchBrand ? otherMatches.filter(match => match.brand.id === activeMatchBrand) : otherMatches;
+  const discoveryEntries = query ? filteredMatches.slice(0, matchLimit) : pairings;
   const pickProps = {
     picks,
     onClear: emptyBasket,
@@ -829,6 +839,7 @@ export function LaunchMenuBrowser({
               otherCount={otherMatches.length}
               onBrand={(id) => browse(id)}
               onSection={(id) => browse(brand.id, id, "items")}
+              onShowMatches={jumpToMatches}
               onSearch={setSearch}
             />
             <div className="lm-menu-toolbar">
@@ -854,7 +865,11 @@ export function LaunchMenuBrowser({
               </label>
               <span className="lm-result-count" role="status">
                 {visibleCount} {visibleCount === 1 ? "item" : "items"} in {brand.name}
-                {query && otherMatches.length > 0 && ` · ${otherMatches.length} across other menus`}
+                {query && otherMatches.length > 0 && (
+                  <button type="button" className="lm-match-jump" onClick={jumpToMatches}>
+                    View {otherMatches.length} across other menus
+                  </button>
+                )}
               </span>
             </div>
             <nav className="lm-category-nav" aria-label={brand.name + " menu sections"}>
@@ -995,11 +1010,23 @@ export function LaunchMenuBrowser({
                 <section className="lm-pairings" aria-labelledby="pairing-title">
                   <div>
                     <span className="lm-eyebrow">Across the deck</span>
-                    <h2 id="pairing-title">{query ? "Matches from other brands" : "Something on the side?"}</h2>
+                    <h2 id="pairing-title" ref={matchesHeading} tabIndex={-1}>{query ? "Matches from other brands" : "Something on the side?"}</h2>
                     <p>{query
-                      ? `Showing ${discoveryEntries.length} of ${otherMatches.length} matching ${otherMatches.length === 1 ? "dish" : "dishes"}.`
+                      ? `Showing ${discoveryEntries.length} of ${filteredMatches.length} matching ${filteredMatches.length === 1 ? "dish" : "dishes"}.`
                       : "Add another brand to your basket. Each dish is a separate extra; meal upgrades stay with your main."}</p>
                   </div>
+                  {query && matchingBrands.length > 1 && (
+                    <label className="lm-match-filter">
+                      Filter matches by brand
+                      <select value={activeMatchBrand} onChange={event => {
+                        setMatchBrand(event.target.value);
+                        setMatchLimit(OTHER_BRAND_SEARCH_LIMIT);
+                      }}>
+                        <option value="">All matching brands</option>
+                        {matchingBrands.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                      </select>
+                    </label>
+                  )}
                   <div className="lm-pairing-grid">
                     {discoveryEntries.map((entry) => (
                       <button
@@ -1028,7 +1055,7 @@ export function LaunchMenuBrowser({
                       </button>
                     ))}
                   </div>
-                  {query && discoveryEntries.length < otherMatches.length && (
+                  {query && discoveryEntries.length < filteredMatches.length && (
                     <button type="button" className="lm-primary lm-show-matches"
                       onClick={() => setMatchLimit(limit => limit + OTHER_BRAND_SEARCH_LIMIT)}>
                       Show more matching dishes

@@ -265,6 +265,35 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.lm-match-jump {
+  margin-inline-start: .5rem;
+  min-height: 44px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+.lm-match-filter {
+  display: grid;
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  margin-block: 12px;
+  font-weight: 700;
+}
+.lm-match-filter select {
+  max-width: 100%;
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--lm-line);
+  border-radius: 6px;
+  background: var(--lm-paper);
+}
+#pairing-title {
+  scroll-margin-top: 100px;
+}
+@media (max-width: 800px) {
+  #pairing-title { scroll-margin-top: min(40vh, 280px); }
+}
 .lm-show-matches {
   margin-top: 12px;
   min-height: 44px;
