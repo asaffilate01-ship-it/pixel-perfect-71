@@ -249,6 +249,7 @@ describe("Menu manager — scoped availability changes", () => {
     expect(writes).toEqual([id(1), id(2)]);
     expect([...result.completed]).toEqual([id(1)]);
     expect(result.failure).toContain("change was not confirmed");
+    expect(result.stoppedAt).toBe(id(2));
     expect(progress).toEqual([0, 1]);
   });
 

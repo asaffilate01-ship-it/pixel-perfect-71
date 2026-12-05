@@ -147,11 +147,12 @@ export async function executeMenuAvailabilityChanges(input: {
   const skipped = new Set<string>();
   let targetCount = 0;
   let failure = "";
+  let currentItemId: string | null = null;
   let cancelled = false;
   try {
-    if (!input.isCurrent()) return { completed, skipped, targetCount, failure, cancelled: true };
+    if (!input.isCurrent()) return { completed, skipped, targetCount, failure, stoppedAt: null, cancelled: true };
     const rows = await input.transport.read();
-    if (!input.isCurrent()) return { completed, skipped, targetCount, failure, cancelled: true };
+    if (!input.isCurrent()) return { completed, skipped, targetCount, failure, stoppedAt: null, cancelled: true };
     const targets = menuBulkTargets(rows, input.selectedIds, input.action);
     targetCount = targets.length;
     const targetIds = new Set(targets.map((item) => item.item_id));
@@ -162,6 +163,7 @@ export async function executeMenuAvailabilityChanges(input: {
         cancelled = true;
         break;
       }
+      currentItemId = target.item_id;
       let saved: unknown;
       if (input.action === "deactivate") {
         // A deactivation also writes name/description/price. Read its current
@@ -192,7 +194,7 @@ export async function executeMenuAvailabilityChanges(input: {
     failure =
       reason instanceof Error ? reason.message : "The availability change could not be confirmed.";
   }
-  return { completed, skipped, targetCount, failure, cancelled };
+  return { completed, skipped, targetCount, failure, stoppedAt: failure ? currentItemId : null, cancelled };
 }
 
 export function menuProductDraft(item: OpsMenuItem): MenuProductDraft {
