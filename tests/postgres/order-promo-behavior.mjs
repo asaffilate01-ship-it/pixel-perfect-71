@@ -45,9 +45,32 @@ try {
   const read = () => f.scalar("select public.mealdeck_my_cinema_entry($1)", [a.orderId]);
   assert.ok(await asActor(db, f.customer, read));
   assert.equal(await asActor(db, f.otherCustomer, read), null);
+  // Reuse the same campaign, registered orders and raffle reference across the rule change.
+  const originalReference = await asActor(db, f.customer, read);
+  await db.exec("update mealdeck_private.order_promos set opens_at='2026-12-03',closes_at='2026-12-07',draws_at='2026-12-07 19:00Z'");
+  await db.exec(await readFile(new URL("../../drizzle/migrations/0008_december_cinema_spend.sql", import.meta.url), "utf8"));
+  await db.exec("update auth.users set email_confirmed_at='2026-12-01'; update mealdeck_private.customer_profiles set created_at='2026-12-01'");
+  await db.exec("update public.orders set paid_at='2026-12-11 23:59:59Z' where paid_at is not null");
+  // Use different product identities from the previous eligible items.
+  await db.exec("update mealdeck_private.order_promos set (item_a,item_b)=(select ids[1],ids[2] from (select array_agg(id) ids from public.menu_items where id not in(select menu_item_id from public.order_items)) other)");
+  for (const [id, pence] of [[a.orderId,1000],[b.orderId,999],[guest.orderId,1500]]) {
+    await db.query("update public.orders set subtotal_pence=$2,total_pence=$2 where id=$1", [id,pence]);
+    await db.query("update mealdeck_private.stripe_orders set captured_pence=$2 where order_id=$1", [id,pence]);
+  }
+  assert.equal((await asActor(db,f.owner,entries)).entries.length,1);
+  assert.equal(await asActor(db,f.customer,read),originalReference);
+  await db.query("update public.orders set paid_at='2026-12-12 00:00Z' where id=$1",[a.orderId]);
+  assert.equal(await asActor(db,f.customer,read),null);
+  await db.query("update public.orders set paid_at='2026-12-03 00:00Z' where id=$1",[a.orderId]);
+  assert.equal(await asActor(db,f.customer,read),originalReference);
+  const campaign = await f.scalar("select public.mealdeck_cinema_public()");
+  assert.equal(campaign.minimumPaidPence,1000);
+  assert.equal(Date.parse(campaign.drawsAt),Date.parse("2026-12-12T19:00:00Z"));
   await db.exec(
-    "update mealdeck_private.order_promos set opens_at=now()-interval '2 days',closes_at=now(),draws_at=now()",
+    "update mealdeck_private.order_promos set opens_at=least(now()-interval '2 days',timestamptz '2026-12-02'),closes_at=now(),draws_at=now()",
   );
+  await db.query("update public.orders set paid_at=now()-interval '1 minute' where id=$1",[a.orderId]);
+  await db.exec("update mealdeck_private.customer_profiles set created_at=least(created_at,now()-interval '1 day'); update auth.users set email_confirmed_at=least(email_confirmed_at,now()-interval '1 day')");
   const winner = await asActor(db, f.owner, draw);
   assert.equal(await asActor(db, f.owner, draw), winner);
   assert.equal((await f.scalar("select public.mealdeck_cinema_public()")).winner, winner);

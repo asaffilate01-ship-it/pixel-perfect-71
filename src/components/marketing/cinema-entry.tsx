@@ -72,7 +72,7 @@ function DrawReceipt({ reference }: { reference: string }) {
     <aside className="rounded-xl border border-amber-500 p-4">
       <strong>{confirmation}</strong>
       <p className="mt-2">Your raffle reference <b className="select-all font-mono">{reference}</b></p>
-      <p>Watch the live draw on 7 December 2026 at 7pm UK time on TikTok @mealdeckofficial.
+      <p>Watch the live draw on 12 December 2026 at 7pm UK time on TikTok @mealdeckofficial.
         The winner has 48 hours after the draw to claim the tickets.</p>
       <div className="mt-2 flex flex-wrap items-center gap-x-4">
         <button type="button" className="min-h-11 rounded-lg border px-3 font-semibold"

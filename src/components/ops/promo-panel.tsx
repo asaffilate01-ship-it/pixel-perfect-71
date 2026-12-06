@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MUNCHBOX_CINEMA_SCHEDULE } from "@/lib/mealdeck-cinema-promotion";
 import { opsRpc } from "@/lib/mealdeck-ops-browser";
 
 type Entry = {
@@ -25,11 +26,15 @@ export function PromoPanel({ tenant, location }: { tenant: string; location: str
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let current = true;
-    opsRpc<Draw | null>("mealdeck_ops_cinema_entries", { p_tenant: tenant, p_location: location })
+    opsRpc<{ minimumPaidPence?: number; drawsAt?: string } | null>("mealdeck_cinema_public")
+      .then(config => config?.minimumPaidPence === MUNCHBOX_CINEMA_SCHEDULE.minimumPaidPence &&
+        Date.parse(config.drawsAt ?? "") === Date.parse(MUNCHBOX_CINEMA_SCHEDULE.drawsAt)
+        ? opsRpc<Draw | null>("mealdeck_ops_cinema_entries", { p_tenant: tenant, p_location: location })
+        : null)
       .then((data) => {
         if (current) {
           setDraw(data);
-          setMessage(data ? "" : "The two qualifying products have not been configured.");
+          setMessage(data ? "" : "The £10 draw is awaiting database activation.");
         }
       })
       .catch(() => {
@@ -66,11 +71,11 @@ export function PromoPanel({ tenant, location }: { tenant: string; location: str
   ) ?? [];
   return (
     <section className="md-ops-card p-5">
-      <h2 className="text-xl font-black">Promos · Munchbox cinema draw</h2>
-      <img src="/promos/munchbox-tickets.webp" width={1200} height={800}
+      <h2 className="text-xl font-black">Promos · Avengers cinema draw</h2>
+      <img src="/promos/december-ticket-draw.webp" width={1200} height={800}
         className="my-3 block h-auto w-full max-w-lg rounded-xl"
         alt="MealDeck Avengers: Doomsday ticket draw at Cineworld Luton, 16 December 2026 at 7:20pm" />
-      <p>3–6 December 2026 · One entry per qualifying paid order</p>
+      <p>3–11 December 2026 · One entry per registered MealDeck order with a final paid total of £10 or more</p>
       <button className="md-ops-button" onClick={() => refresh((n) => n + 1)}>
         Refresh entries
       </button>
@@ -79,7 +84,7 @@ export function PromoPanel({ tenant, location }: { tenant: string; location: str
         <>
           <p>
             {draw.entries.length} entries ·{" "}
-            {draw.winner ? "Winning reference " + draw.winner : "Draw on 7 December at 7pm"}
+            {draw.winner ? "Winning reference " + draw.winner : "Draw on 12 December at 7pm"}
           </p>
           {draw.drawReady && !draw.winner && (
             <button
@@ -102,7 +107,7 @@ export function PromoPanel({ tenant, location }: { tenant: string; location: str
               : ""}
           </p>
           {matches.length > 0 && <table className="block w-full text-left text-sm lg:table">
-            <caption className="sr-only">Registered Munchbox draw entries</caption>
+            <caption className="sr-only">Registered MealDeck draw entries</caption>
             <thead className="sr-only lg:not-sr-only lg:table-header-group">
               <tr>{["Order", "Raffle reference", "Handover code", "Paid (UK time)", "Customer"].map((title) =>
                 <th className="p-2" scope="col" key={title}>{title}</th>)}</tr>

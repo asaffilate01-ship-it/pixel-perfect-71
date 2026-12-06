@@ -12,7 +12,7 @@ export async function readLiveCinemaPromoStatus(
   fetcher = fetch,
 ): Promise<CinemaPromoSnapshot> {
   const config = readMealDeckBackendConfig(env);
-  let products: string[] = [];
+  let configured = false;
   let claimBy: string | null = null;
   let winner: string | null = null;
   if (
@@ -29,11 +29,11 @@ export async function readLiveCinemaPromoStatus(
     });
     const data = response.ok ? await response.json() : null;
     if (
-      Array.isArray(data?.products) &&
-      data.products.length === 2 &&
-      data.products.every((v: unknown) => typeof v === "string" && v.length > 0)
+      data?.minimumPaidPence === MUNCHBOX_CINEMA_SCHEDULE.minimumPaidPence &&
+      Date.parse(data.closesAt) === Date.parse(MUNCHBOX_CINEMA_SCHEDULE.endsAt) &&
+      Date.parse(data.drawsAt) === Date.parse(MUNCHBOX_CINEMA_SCHEDULE.drawsAt)
     ) {
-      products = data.products;
+      configured = true;
       if (typeof data.claimBy === "string" && Number.isFinite(Date.parse(data.claimBy)))
         claimBy = data.claimBy;
       winner =
@@ -41,11 +41,10 @@ export async function readLiveCinemaPromoStatus(
     }
   }
   const now = clock();
-  const approved = products.length === 2 && now < Date.parse(MUNCHBOX_CINEMA_SCHEDULE.screeningAt);
+  const approved = configured && now < Date.parse(MUNCHBOX_CINEMA_SCHEDULE.screeningAt);
   return {
     approved,
     phase: cinemaPromoPhase(now, approved),
-    eligibleProducts: products,
     winner,
     claimBy,
     serverNow: new Date(now).toISOString(),

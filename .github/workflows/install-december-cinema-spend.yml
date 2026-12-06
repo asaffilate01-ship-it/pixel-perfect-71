@@ -1,0 +1,32 @@
+name: Install December cinema spend offer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "drizzle/migrations/0008_december_cinema_spend.sql"
+      - ".github/workflows/install-december-cinema-spend.yml"
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix tests/postgres
+      - run: node tests/postgres/order-promo-behavior.mjs
+      - name: Install cinema eligibility and dates
+        env:
+          PGDATABASE: ${{ secrets.LOVABLE_DB_MIGRATION_URL }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: 12
+        run: |
+          set -eu
+          test -n "$PGDATABASE" || { echo "::error::Set LOVABLE_DB_MIGRATION_URL for MealDeck"; exit 1; }
+          psql --single-transaction -X --no-password -v ON_ERROR_STOP=1 -f drizzle/migrations/0008_december_cinema_spend.sql
