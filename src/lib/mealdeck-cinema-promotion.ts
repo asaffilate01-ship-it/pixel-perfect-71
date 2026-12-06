@@ -3,7 +3,9 @@ export const MUNCHBOX_CINEMA_SCHEDULE = {
   campaign: "munchbox-cinema-20261203",
   advertiseAt: "2026-12-02T20:00:00.000Z",
   startsAt: "2026-12-03T00:00:00.000Z",
-  endsAt: "2026-12-07T00:00:00.000Z",
+  endsAt: "2026-12-12T00:00:00.000Z",
+  drawsAt: "2026-12-12T19:00:00.000Z",
+  minimumPaidPence: 1000,
   screeningAt: "2026-12-16T19:20:00.000Z",
   timezone: "Europe/London",
 } as const;
@@ -16,7 +18,7 @@ export type CinemaPromoSnapshot = {
   approved: boolean;
   claimBy: string | null;
   winner: string | null;
-  eligibleProducts: string[];
+
 };
 
 export function cinemaPromoPhase(now: number, approved: boolean): CinemaPromoPhase {
