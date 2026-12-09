@@ -1,16 +1,36 @@
 import { CheckoutProblem } from "./mealdeck-checkout-selection";
-import { dashboardReceipt, dashboardRequest, type DashboardReceipt } from "./mealdeck-uber-dashboard-preview";
 import {
-  PAYMENT_NO_STORE, paymentObject, readPaymentInput, requirePaymentOrigin,
+  dashboardReceipt,
+  dashboardRequest,
+  type DashboardReceipt,
+} from "./mealdeck-uber-dashboard-preview";
+import {
+  PAYMENT_NO_STORE,
+  paymentObject,
+  readPaymentInput,
+  requirePaymentOrigin,
 } from "./mealdeck-payment-server-core";
 import { readMealDeckRuntimeConfig, type MealDeckRuntimeEnv } from "./mealdeck-runtime-config";
 
 const json = (body: object, status: number) =>
   Response.json(body, { status, headers: PAYMENT_NO_STORE });
 const ambiguous = () =>
-  json({ error: "check_original_claim", message: "The original dashboard claim was not confirmed. Read its saved status before doing anything in Uber." }, 503);
+  json(
+    {
+      error: "check_original_claim",
+      message:
+        "The original dashboard claim was not confirmed. Read its saved status before doing anything in Uber.",
+    },
+    503,
+  );
 const forbidden = () =>
-  json({ error: "not_permitted", message: "A scoped staff account and verified two-step session are required." }, 403);
+  json(
+    {
+      error: "not_permitted",
+      message: "A scoped staff account and verified two-step session are required.",
+    },
+    403,
+  );
 const unavailable = () => json({ error: "dashboard_preview_unavailable" }, 404);
 
 const rpcNames = {
@@ -34,8 +54,10 @@ export async function handleUberDashboardPreview(
   env: MealDeckRuntimeEnv,
   fetcher: typeof fetch = fetch,
 ): Promise<Response> {
-  if (env.MEALDECK_UBER_DASHBOARD_PREVIEW_ENABLED !== "true" ||
-      env.MEALDECK_UBER_DASHBOARD_PREVIEW_APPROVAL !== "internal-review-only")
+  if (
+    env["MEALDECK_UBER_DASHBOARD_PREVIEW_ENABLED"] !== "true" ||
+    env["MEALDECK_UBER_DASHBOARD_PREVIEW_APPROVAL"] !== "internal-review-only"
+  )
     return unavailable();
 
   try {
@@ -52,23 +74,34 @@ export async function handleUberDashboardPreview(
     if (input.tenantId !== config.tenantId || input.locationId !== config.locationId)
       return forbidden();
 
-    const scope = { p_tenant: config.tenantId, p_location: config.locationId, p_order: input.orderId };
+    const scope = {
+      p_tenant: config.tenantId,
+      p_location: config.locationId,
+      p_order: input.orderId,
+    };
     const rpc = async (method: keyof typeof rpcNames, body: object): Promise<unknown> => {
       const response = await fetcher(config.url + "/rest/v1/rpc/" + rpcNames[method], {
-        method: "POST", redirect: "error", cache: "no-store",
+        method: "POST",
+        redirect: "error",
+        cache: "no-store",
         // The Data API validates the original signed actor; the RPC checks live
         // scoped permissions, verified enrollment and AAL2. No service key,
         // unchecked browser identity, payment, or provider operation is used.
-        headers: { Authorization: token, apikey: config.anonKey, "Content-Type": "application/json" },
+        headers: {
+          Authorization: token,
+          apikey: config.anonKey,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify(body),
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(7000)]),
       });
       if ([401, 403].includes(response.status)) throw new CheckoutProblem("not_permitted", "", 403);
-      const type = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+      const type = response.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase();
       if (type !== "application/json" || !response.body) throw new Error("unexpected response");
       const reader = response.body.getReader();
       const decoder = new TextDecoder("utf-8", { fatal: true });
-      let result = "", count = 0;
+      let result = "",
+        count = 0;
       try {
         while (true) {
           const part = await reader.read();
@@ -100,40 +133,67 @@ export async function handleUberDashboardPreview(
       return receipt;
     };
     const send = (receipt: DashboardReceipt | null) =>
-      json({ tenantId: config.tenantId, locationId: config.locationId, orderId: input.orderId, receipt }, 200);
+      json(
+        {
+          tenantId: config.tenantId,
+          locationId: config.locationId,
+          orderId: input.orderId,
+          receipt,
+        },
+        200,
+      );
 
     if (input.action === "read") return send(await read());
     const receipt = dashboardReceipt.parse(
       input.action === "claim"
         ? await rpc("claim", { ...scope, p_claim: input.claimId })
         : await rpc("record", {
-          ...scope, p_claim: input.claimId, p_version: input.expectedVersion,
-          p_state: input.outcome.kind,
-          p_staff_id: input.outcome.kind === "staff_recorded" ? input.outcome.receiptId : null,
-          p_fee_pence: input.outcome.kind === "staff_recorded" ? input.outcome.feePence : null,
-        }),
+            ...scope,
+            p_claim: input.claimId,
+            p_version: input.expectedVersion,
+            p_state: input.outcome.kind,
+            p_staff_id: input.outcome.kind === "staff_recorded" ? input.outcome.receiptId : null,
+            p_fee_pence: input.outcome.kind === "staff_recorded" ? input.outcome.feePence : null,
+          }),
     );
     if (receipt.orderId !== input.orderId || (receipt.created && receipt.claimId !== input.claimId))
       return ambiguous();
-    if (input.action === "record" &&
-      (receipt.created || receipt.claimId !== input.claimId || !receipt.claimedByCurrentActor ||
-        receipt.state !== input.outcome.kind || receipt.version < input.expectedVersion ||
+    if (
+      input.action === "record" &&
+      (receipt.created ||
+        receipt.claimId !== input.claimId ||
+        !receipt.claimedByCurrentActor ||
+        receipt.state !== input.outcome.kind ||
+        receipt.version < input.expectedVersion ||
         (input.outcome.kind === "staff_recorded" &&
-          (receipt.staffDeliveryId !== input.outcome.receiptId || receipt.staffFeePence !== input.outcome.feePence))))
+          (receipt.staffDeliveryId !== input.outcome.receiptId ||
+            receipt.staffFeePence !== input.outcome.feePence)))
+    )
       return ambiguous();
 
     // A mutation may have succeeded even when a response or read-back fails.
     // Do not retry inside this handler or produce a new first-claim receipt.
     const saved = await read();
     const comparable = { ...receipt, created: false };
-    if (!saved || Object.keys(comparable).some((key) =>
-      saved[key as keyof DashboardReceipt] !== comparable[key as keyof DashboardReceipt]))
+    if (
+      !saved ||
+      Object.keys(comparable).some(
+        (key) => saved[key as keyof DashboardReceipt] !== comparable[key as keyof DashboardReceipt],
+      )
+    )
       return ambiguous();
     return send({ ...saved, created: receipt.created });
   } catch (error) {
     if (error instanceof CheckoutProblem) {
       if (error.status === 403) return forbidden();
-      if (error.status === 409) return json({ error: error.code, message: "No new dashboard submission was granted. Check the original claim." }, 409);
+      if (error.status === 409)
+        return json(
+          {
+            error: error.code,
+            message: "No new dashboard submission was granted. Check the original claim.",
+          },
+          409,
+        );
       return json({ error: error.code }, error.status);
     }
     return ambiguous();
