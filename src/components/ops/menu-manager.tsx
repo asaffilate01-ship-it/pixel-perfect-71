@@ -1193,6 +1193,7 @@ function MenuManager({
           <ul className="md-menu-product-list" aria-label="Products in this kitchen">
             {shown.map((item) => {
               const status = menuVisibility(item);
+              const scheduledReturn = timedStock?.[item.item_id];
               return (
                 <li
                   key={item.item_id}
@@ -1233,10 +1234,10 @@ function MenuManager({
                         {statusNames[status]}
                       </span>
                     </div>
-                    {!item.visible && timedStock?.[item.item_id] && (
+                    {!item.visible && scheduledReturn && (
                       <p className="md-menu-override">Scheduled return · {new Intl.DateTimeFormat("en-GB", {
                         timeZone: "Europe/London", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
-                      }).format(new Date(timedStock[item.item_id]))} UK</p>
+                      }).format(new Date(scheduledReturn))} UK</p>
                     )}
                     {item.location_price_pence !== item.price_pence && (
                       <p className="md-menu-override">
