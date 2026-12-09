@@ -384,25 +384,40 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
       // Only a confirmed staff seal transition triggers the automatic path.
       // The server re-reads paid/packed evidence under its original booking
       // locks. This is independent of the KDS mutation and never retries create.
-      if (order.fulfilment === "delivery" && action.target === "pass" &&
-          action.status === "sealed") {
+      if (
+        order.fulfilment === "delivery" &&
+        action.target === "pass" &&
+        action.status === "sealed"
+      ) {
         void requestOpsAction(
           "/api/ops/delivery/book",
           { tenantId, locationId, orderId: order.order_id, automatic: true },
           automaticCourierBookingResponseSchema,
           new AbortController().signal,
-        ).then((result) => {
-          if (!mounted.current || "automatic" in result) return;
-          if (result.tenantId !== tenantId || result.locationId !== locationId ||
-              result.booking.orderId !== order.order_id) throw new Error("Dispatch scope changed");
-          setAutomaticDispatchNotice(reference + " · " +
-            (result.booking.state === "booked"
-              ? "Courier booked. Verify collection and sealed bags before handover."
-              : "Check the existing courier booking before requesting another courier."));
-        }).catch(() => {
-          if (mounted.current) setAutomaticDispatchNotice(reference +
-            " · Automatic courier dispatch was not confirmed. Check delivery bookings and compare available drivers.");
-        });
+        )
+          .then((result) => {
+            if (!mounted.current || "automatic" in result) return;
+            if (
+              result.tenantId !== tenantId ||
+              result.locationId !== locationId ||
+              result.booking.orderId !== order.order_id
+            )
+              throw new Error("Dispatch scope changed");
+            setAutomaticDispatchNotice(
+              reference +
+                " · " +
+                (result.booking.state === "booked"
+                  ? "Courier booked. Verify collection and sealed bags before handover."
+                  : "Check the existing courier booking before requesting another courier."),
+            );
+          })
+          .catch(() => {
+            if (mounted.current)
+              setAutomaticDispatchNotice(
+                reference +
+                  " · Automatic courier dispatch was not confirmed. Check the original booking before requesting another courier.",
+              );
+          });
       }
       if (!mounted.current) return;
       setNotice(
