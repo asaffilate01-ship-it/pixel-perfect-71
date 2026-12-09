@@ -18,6 +18,7 @@ import {
 } from "@/lib/mealdeck-marketplace-actions";
 import { requestMarketplacePreparation } from "@/lib/mealdeck-marketplace-preparation";
 import { MarketplaceHistoryPanel } from "./marketplace-history-panel";
+import { UberEatsAssistedPanel } from "./uber-eats-assisted-panel";
 
 type Source = "all" | keyof typeof MARKETPLACE_LABELS;
 type View = "active" | "review" | "completed" | "all";
@@ -926,7 +927,7 @@ export function OpsMarketplaceKitchenPanel(props: MarketplacePanelProps) {
 }
 
 function MarketplaceKitchenViews(props: MarketplacePanelProps) {
-  const [view, setView] = useState<"active" | "history">("active");
+  const [view, setView] = useState<"active" | "history" | "uber_assisted">("active");
   return (
     <div className="space-y-4">
       <div role="group" aria-label="Marketplace workspace" className="flex flex-wrap gap-2">
@@ -950,8 +951,19 @@ function MarketplaceKitchenViews(props: MarketplacePanelProps) {
         >
           Saved history
         </button>
+        <button
+          type="button"
+          className={"md-ops-button " + (view === "uber_assisted" ? "md-ops-primary" : "md-ops-secondary")}
+          aria-pressed={view === "uber_assisted"}
+          disabled={props.active === false}
+          onClick={() => setView("uber_assisted")}
+        >
+          Uber Eats assisted
+        </button>
       </div>
-      {view === "history" && props.active !== false ? (
+      {view === "uber_assisted" && props.active !== false ? (
+        <UberEatsAssistedPanel tenantId={props.tenantId} locationId={props.locationId} canManage={props.canManage === true} />
+      ) : view === "history" && props.active !== false ? (
         <MarketplaceHistoryPanel tenantId={props.tenantId} locationId={props.locationId} />
       ) : (
         <MarketplaceActiveKitchenPanel {...props} />
