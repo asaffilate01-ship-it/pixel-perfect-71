@@ -215,6 +215,11 @@ jobs:
       - name: Marketplace food preparation, packing and explicit Deliveroo ready signal
         run: bun test tests/mealdeck-marketplace-preparation.test.ts tests/mealdeck-marketplace-preparation-server.test.ts tests/mealdeck-marketplace-ready-api.test.ts
 
+      - name: Staff-assisted Uber Eats kitchen state and ticket contracts
+        run: |
+          bun test tests/mealdeck-uber-eats-assisted.test.ts
+          bunx eslint src/lib/mealdeck-uber-eats-assisted.ts src/components/ops/uber-eats-assisted-panel.tsx tests/mealdeck-uber-eats-assisted.test.ts tests/postgres/uber-eats-assisted-kds-behavior.mjs --rule 'prettier/prettier: off'
+
       - name: Saved marketplace history, current staff access and safe pagination
         run: bun test tests/mealdeck-marketplace-history.test.ts tests/mealdeck-marketplace-history-ui.test.tsx
 
@@ -498,6 +503,9 @@ jobs:
 
       - name: Native marketplace ingestion and scoped kitchen board in disposable database
         run: node tests/postgres/marketplace-observe-board-behavior.mjs
+
+      - name: Staff-assisted Uber Eats lifecycle in disposable database
+        run: node tests/postgres/uber-eats-assisted-kds-behavior.mjs
 
       - name: Marketplace native acceptance ledger and confirmed source transitions
         run: node tests/postgres/marketplace-native-actions-behavior.mjs
@@ -1027,6 +1035,7 @@ jobs:
             just-eat-courier-evidence,
             marketplace-kitchen-preparation,
             marketplace-saved-history,
+            uber-eats-assisted-kds,
             product-food-information,
             food-review-history,
             food-review-queue,
