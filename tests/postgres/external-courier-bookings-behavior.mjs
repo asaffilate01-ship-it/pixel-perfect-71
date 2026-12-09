@@ -782,6 +782,174 @@ try {
       await Promise.all(clients.map((client) => client.end()));
     }
   }
+
+  // Review candidate is loaded only into this disposable harness. Never invoke
+  // provider APIs or add this file to an installation or deployment sequence.
+  const dashboardSql = await operation("operations/20261209_uber_dashboard_claim_candidate.sql");
+  await db.exec(dashboardSql);
+  await db.exec(dashboardSql);
+  const dashboardActor = async (client, actor, run, aal = "aal2") => {
+    await client.query("select set_config('request.jwt.claim.aal',$1,false)", [aal]);
+    try {
+      return await asActor(client, actor, run);
+    } finally {
+      await client.query("select set_config('request.jwt.claim.aal','',false)");
+    }
+  };
+  const dashRpc = (method, trailing, options = {}) => {
+    const { client = db, actor = f.owner, aal = "aal2", location = f.locationId } = options;
+    const args = [f.tenantId, location, ...trailing];
+    return dashboardActor(client, actor, () =>
+      scalar(
+        `select public.mealdeck_ops_uber_dashboard_${method}(${args.map((_, i) => "$" + (i + 1)).join(",")})`,
+        args,
+        client,
+      ), aal);
+  };
+  const dashClaim = (order, claimId, options) =>
+    dashRpc("claim", [order.orderId, claimId], options);
+  const dashRead = (order, options) => dashRpc("read", [order.orderId], options);
+  const dashRecord = (order, claimId, version, state, deliveryId, amount, options) =>
+    dashRpc("record", [order.orderId, claimId, version, state, deliveryId, amount], options);
+  // Native earlier tests leave their driver on an active order. Use a
+  // separate eligible driver so the new test reaches the ownership trigger.
+  const dashboardFixtureDriver = next();
+  await db.query("insert into auth.users(id,email) values($1,'manual-driver@example.test')",
+    [dashboardFixtureDriver]);
+  await db.query("insert into mealdeck_private.driver_roster(user_id,tenant_id,location_id,display_name,on_shift) values($1,$2,$3,'Fixture dashboard driver',true)",
+    [dashboardFixtureDriver, f.tenantId, f.locationId]);
+  const ownOffer = (order, client = db) =>
+    dashboardActor(client, f.owner, () =>
+      scalar("select public.mealdeck_ops_driver_offer($1,$2,$3,$4)",
+        [f.tenantId, f.locationId, order.orderId, dashboardFixtureDriver], client));
+  const approveDashboard = () => db.query(
+    "insert into mealdeck_private.uber_dashboard_approvals values($1,$2,now()+interval '60 minutes',500)",
+    [f.tenantId, f.locationId],
+  );
+  const revokeDashboard = () => db.query(
+    "delete from mealdeck_private.uber_dashboard_approvals where tenant_id=$1 and location_id=$2",
+    [f.tenantId, f.locationId],
+  );
+
+  await check("dashboard claim stays disabled without scoped approval and verified AAL2", async () => {
+    const order = await readyOrder();
+    assert.deepEqual((await canonicalDefinitions()).rows, before);
+    for (const role of ["anon", "authenticated", "service_role"])
+      for (const name of ["uber_dashboard_claims", "uber_dashboard_approvals"])
+        for (const op of ["SELECT", "INSERT", "UPDATE", "DELETE"])
+          assert.equal(await scalar("select has_table_privilege($1,$2,$3)",
+            [role, "mealdeck_private." + name, op]), false);
+    await assert.rejects(() => dashClaim(order,next()), /mfa_required/);
+    await db.query("insert into auth.mfa_factors values($1,$2,'verified')", [next(), f.owner]);
+    await assert.rejects(() => dashClaim(order,next(),{ aal: "aal1" }), /mfa_required/);
+    await assert.rejects(() => dashClaim(order,next(),{ actor: f.customer }), /forbidden/);
+    await assert.rejects(() => dashClaim(order,next(),{ location: next() }), /forbidden/);
+    await assert.rejects(() => dashClaim(order,next()), /dashboard_disabled/);
+    await approveDashboard();
+    const unsealed = await readyOrder(null,false);
+    await assert.rejects(() => dashClaim(unsealed,next()), /not_ready/);
+    assert.equal(await dashRead(order),null);
+  });
+
+  await check("dashboard uncertainty holds the original; a staff receipt never enables handover", async () => {
+    const order = await readyOrder();
+    const external = await proposed(order);
+    const claimId = next();
+    const initial = await dashClaim(order,claimId);
+    assert.equal(initial.created,true);
+    assert.equal(initial.claimedByCurrentActor,true);
+    assert.equal(initial.storeOrderId,await scalar("select mealdeck_private.paid_order_number($1)", [order.orderId]));
+    assert.equal((await dashClaim(order,next())).created,false);
+    assert.equal((await dashRead(order)).claimId,claimId);
+    await assert.rejects(() => prepare(external), /booking_exists/);
+    await assert.rejects(() => ownOffer(order), /booking_exists/);
+    const transition = () => dashboardActor(db,f.owner,() => scalar(
+      "select public.mealdeck_ops_kds_transition_local_driver($1,$2,$3,$4,$5)",
+      [f.tenantId,f.locationId,order.orderId,driverVersion,"with_driver"],
+    ));
+    const driverVersion = (await f.card(order.orderId)).driverVersion;
+    await assert.rejects(transition,/handover_unverified/);
+    const unknown = await dashRecord(order,claimId,1,"uncertain",null,null);
+    assert.equal(unknown.version,2);
+    assert.equal((await dashRecord(order,claimId,1,"uncertain",null,null)).version,2);
+    await assert.rejects(() => dashRecord(order,next(),2,"staff_recorded","del_fixture",600), /not_found/);
+    await assert.rejects(() => dashRecord(order,claimId,1,"staff_recorded","del_fixture",600), /stale/);
+    await revokeDashboard();
+    assert.equal((await dashClaim(order,claimId)).created,false);
+    const recovered = await dashRecord(order,claimId,2,"staff_recorded","del_fixture",600);
+    assert.equal(recovered.feeReviewRequired,true);
+    assert.equal(recovered.state,"staff_recorded");
+    assert.equal(recovered.version,3);
+    assert.equal((await dashRecord(order,claimId,2,"staff_recorded","del_fixture",600)).version,3);
+    await assert.rejects(() => dashRecord(order,claimId,3,"staff_recorded","del_changed",600), /stale/);
+    await assert.rejects(transition,/handover_unverified/);
+    assert.equal(await get(order),null);
+    assert.equal((await facts(order)).driver,"awaiting_driver");
+    assert.equal((await facts(order)).payment,"paid");
+    await approveDashboard();
+    const another = await readyOrder();
+    const anotherId = next();
+    await dashClaim(another,anotherId);
+    await assert.rejects(() => dashRecord(another,anotherId,1,"staff_recorded","del_fixture",200), /unique/);
+    assert.equal((await dashRead(another)).state,"claimed");
+  });
+
+  if (db.native) {
+    const clients = [new pg.Client(db.config),new pg.Client(db.config)];
+    try {
+      await Promise.all(clients.map((client) => client.connect()));
+      for (const client of clients) client.exec = (sql) => client.query(sql);
+      const [first,second] = clients;
+      const hold = async (winner,loser,checkLoser) => {
+        await first.query("begin");
+        try {
+          await winner(first);
+          const result = checkLoser(loser(second));
+          for (let tries=0; tries<100; tries++) {
+            if (await scalar("select exists(select 1 from pg_stat_activity where pid=$1 and wait_event_type='Lock')",
+              [second.processID])) {
+              await first.query("commit");
+              await result;
+              return;
+            }
+            await new Promise((resolve) => setTimeout(resolve,20));
+          }
+          assert.fail("expected contender to wait on canonical order lock");
+        } finally {
+          await first.query("rollback");
+        }
+      };
+      await check("native shared lock permits exactly one owner in dashboard/API/own races", async () => {
+        for (const lane of ["api","own","dashboard"]) {
+          for (const dashboardWins of [true,false]) {
+            if (lane==="dashboard" && !dashboardWins) continue;
+            const order = await readyOrder();
+            const external = await proposed(order);
+            const expectedClaim = next(), extraClaim = next();
+            const dashboard = (client) => dashClaim(order,expectedClaim,{client});
+            const other = (client) => lane==="api" ? prepare(external,f.owner,client)
+              : lane==="own" ? ownOffer(order,client) : dashClaim(order,extraClaim,{client});
+            const expectLoss = (result) => lane==="dashboard"
+              ? result.then((x) => {
+                assert.equal(x.created,false);
+                assert.equal(x.claimId,expectedClaim);
+              })
+              : assert.rejects(result,/booking_exists/);
+            if (dashboardWins) {
+              await hold(dashboard,other,expectLoss);
+              assert.equal((await dashRead(order)).claimId,expectedClaim);
+            } else {
+              await hold(other,dashboard,expectLoss);
+              assert.equal(await dashRead(order),null);
+            }
+          }
+        }
+      });
+    } finally {
+      await Promise.all(clients.map((client) => client.end()));
+    }
+  }
+
   console.log(
     `Verified ${passed} external courier behavior groups${db.native ? " including native races" : " with PGlite"}.`,
   );
