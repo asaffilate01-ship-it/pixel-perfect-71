@@ -375,7 +375,7 @@ export async function handleCourierBookingRequest(
         "This kitchen is not available for courier booking.",
         403,
       );
-    const actor = await verifiedPaymentUser(request, clients.publicClient, true);
+    const actor = await verifiedPaymentUser(request, clients.publicClient, automatic ? "always" : true);
     const existing = await rpcRecord(
       clients,
       "mealdeck_courier_booking_get",
