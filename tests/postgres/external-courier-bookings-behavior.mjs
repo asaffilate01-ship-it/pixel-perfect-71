@@ -811,10 +811,17 @@ try {
   const dashRead = (order, options) => dashRpc("read", [order.orderId], options);
   const dashRecord = (order, claimId, version, state, deliveryId, amount, options) =>
     dashRpc("record", [order.orderId, claimId, version, state, deliveryId, amount], options);
+  // Native earlier tests leave their driver on an active order. Use a
+  // separate eligible driver so the new test reaches the ownership trigger.
+  const dashboardFixtureDriver = next();
+  await db.query("insert into auth.users(id,email) values($1,'manual-driver@example.test')",
+    [dashboardFixtureDriver]);
+  await db.query("insert into mealdeck_private.driver_roster(user_id,tenant_id,location_id,display_name,on_shift) values($1,$2,$3,'Fixture dashboard driver',true)",
+    [dashboardFixtureDriver, f.tenantId, f.locationId]);
   const ownOffer = (order, client = db) =>
     dashboardActor(client, f.owner, () =>
       scalar("select public.mealdeck_ops_driver_offer($1,$2,$3,$4)",
-        [f.tenantId, f.locationId, order.orderId, f.customer], client));
+        [f.tenantId, f.locationId, order.orderId, dashboardFixtureDriver], client));
   const approveDashboard = () => db.query(
     "insert into mealdeck_private.uber_dashboard_approvals values($1,$2,now()+interval '60 minutes',500)",
     [f.tenantId, f.locationId],
