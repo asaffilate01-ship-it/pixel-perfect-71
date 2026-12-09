@@ -12,6 +12,32 @@ import type { DeliveryQuote } from "./mealdeck-delivery-selection";
  * Effective service day is parsed in Europe/London, not device-local time.
  */
 export type DeliveryPricingPhase = "own_driver_free" | "quoted_delivery";
+export type DeliveryFunding =
+  | { mode: "customer_funded" }
+  | { mode: "merchant_funded" }
+  | { mode: "subsidised"; subsidyPence: number };
+
+/** Split one all-in cost for the entire order, never one fee per brand.
+ * Integer minor units only; no markup or negative merchant contribution. */
+export function splitDeliveryFunding(costPence: number, funding: DeliveryFunding) {
+  if (!Number.isSafeInteger(costPence) || costPence < 0 || !funding) return null;
+  let merchantPence: number;
+  switch (funding.mode) {
+    case "customer_funded":
+      merchantPence = 0;
+      break;
+    case "merchant_funded":
+      merchantPence = costPence;
+      break;
+    case "subsidised":
+      if (!Number.isSafeInteger(funding.subsidyPence) || funding.subsidyPence < 0) return null;
+      merchantPence = Math.min(costPence, funding.subsidyPence);
+      break;
+    default:
+      return null;
+  }
+  return { customerPence: costPence - merchantPence, merchantPence };
+}
 export type DeliveryPricingPolicy = {
   phase: DeliveryPricingPhase;
   minimumFoodPence: number;
@@ -69,6 +95,10 @@ export function priceMealDeckDelivery(input: {
   trustedCourierQuote?: DeliveryQuote | null;
   /** Not a browser/checkout setting; future trusted pricing integration only. */
   pricingMode?: DeliveryPricingPhase;
+  /** Server-selected funding only; the legacy default is full pass-through. */
+  funding?: DeliveryFunding;
+  /** Quote lifetime is checked at the server decision time, not a future slot. */
+  quoteCheckedAtIso?: string;
 }): DeliveryCheckoutPrice {
   const policy = mealDeckDeliveryPolicy(input.fulfilmentAtIso, input.pricingMode);
   const food = input.foodAfterDiscountPence;
@@ -85,7 +115,7 @@ export function priceMealDeckDelivery(input: {
     quoteId: null, courier: null,
   };
   const q = input.trustedCourierQuote;
-  const now = Date.parse(input.fulfilmentAtIso);
+  const now = Date.parse(input.quoteCheckedAtIso ?? input.fulfilmentAtIso);
   if (!q || !Number.isFinite(now) || !q.serviceable ||
       q.currency !== "GBP" || !/^[A-Za-z0-9_-]{1,80}$/.test(q.quoteId) ||
       !Number.isSafeInteger(q.amountPence) || q.amountPence < 0 ||
@@ -95,12 +125,13 @@ export function priceMealDeckDelivery(input: {
     return { ready: false, reason: "quote_required",
       minimumFoodPence: policy.minimumFoodPence, shortfallPence: null,
       phase: policy.phase };
-  const total = food + q.amountPence;
-  if (!Number.isSafeInteger(total))
+  const split = splitDeliveryFunding(q.amountPence, input.funding ?? { mode: "customer_funded" });
+  const total = split ? food + split.customerPence : NaN;
+  if (!split || !Number.isSafeInteger(total))
     return { ready: false, reason: "invalid", minimumFoodPence: null,
       shortfallPence: null, phase: null };
   return { ready: true, foodPence: food,
     minimumFoodPence: policy.minimumFoodPence,
-    deliveryPence: q.amountPence, payablePence: total, phase: policy.phase,
+    deliveryPence: split.customerPence, payablePence: total, phase: policy.phase,
     quoteId: q.quoteId, courier: q.provider };
 }
