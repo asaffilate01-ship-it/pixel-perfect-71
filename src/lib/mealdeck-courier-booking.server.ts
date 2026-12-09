@@ -6,7 +6,7 @@ import {
   courierBookingSummarySchema,
   EXTERNAL_COURIER_PROVIDERS,
 } from "./mealdeck-courier-booking";
-import { courierBookingProviderEnabled } from "./mealdeck-courier-booking-config.server";
+import { courierBookingProviderEnabled, uberAutomaticDispatchCeiling } from "./mealdeck-courier-booking-config.server";
 import {
   buildJustEatGoDeliveryRequest,
   buildUberDirectDeliveryRequest,
@@ -41,6 +41,10 @@ const bookingInputSchema = scopeSchema.extend({
   // Only the explicit "Finish saved booking" action can claim an earlier prepared attempt.
   attemptId: z.uuid().optional(),
 });
+// Automatic callers provide only the canonical order scope, never a provider,
+// quote, price ceiling, destination or prepared-attempt resume authority.
+const automaticBookingInputSchema = scopeSchema.extend({ automatic: z.literal(true) });
+const bookingRequestSchema = z.union([bookingInputSchema, automaticBookingInputSchema]);
 const recoveryInputSchema = scopeSchema.extend({
   providerBookingId: z
     .string()
@@ -347,10 +351,19 @@ export async function handleCourierBookingRequest(
         { status: 405, headers: { ...PAYMENT_NO_STORE, Allow: "POST" } },
       );
     requirePaymentOrigin(request);
-    const parsed = bookingInputSchema.safeParse(await readPaymentInput(request, 2048));
+    const parsed = bookingRequestSchema.safeParse(await readPaymentInput(request, 2048));
     if (!parsed.success)
       throw new CheckoutProblem("invalid_request", "Choose a reviewed delivery option.", 400);
-    const input = parsed.data;
+    const automatic = "automatic" in parsed.data;
+    const automaticMax = automatic ? uberAutomaticDispatchCeiling(env) : null;
+    // Disabled is an honest no-op, not a booking or a recoverable failure.
+    if (automatic && automaticMax === null)
+      return Response.json({ automatic: "disabled" }, { headers: PAYMENT_NO_STORE });
+    const input = "automatic" in parsed.data
+      ? { tenantId: parsed.data.tenantId, locationId: parsed.data.locationId,
+          orderId: parsed.data.orderId, provider: "uber_direct" as const,
+          maxAmountPence: automaticMax ?? 0, attemptId: undefined }
+      : parsed.data;
     const clients = createPaymentClients(env, fetcher);
     if (!clients) throw unavailable();
     if (
@@ -371,7 +384,9 @@ export async function handleCourierBookingRequest(
       true,
     );
     if (existing) {
-      if (!input.attemptId || existing.booking.state !== "prepared")
+      // Automation never resumes a prepared request or replaces ANY existing
+      // intent (including a manual booking, failure or uncertain response).
+      if (automatic || !input.attemptId || existing.booking.state !== "prepared")
         return safeResponse(clients, existing, clock);
       if (
         input.attemptId !== existing.booking.attemptId ||
@@ -402,7 +417,9 @@ export async function handleCourierBookingRequest(
       !quote ||
       quote.provider !== input.provider ||
       quote.amountPence > input.maxAmountPence ||
-      quote.priceBasis !== "all_in"
+      quote.priceBasis !== "all_in" ||
+      (automatic && (uberAutomaticDispatchCeiling(env) === null ||
+        quote.amountPence > (uberAutomaticDispatchCeiling(env) ?? -1)))
     )
       throw changed();
     const attemptId = randomUUID(),
@@ -471,6 +488,9 @@ export async function handleCourierBookingRequest(
     );
     if (!stored) throw recoveryRequired();
     if (stored.created !== true) return safeResponse(clients, stored, clock);
+    if (automatic && (uberAutomaticDispatchCeiling(env) === null ||
+      stored.quote.amountPence > (uberAutomaticDispatchCeiling(env) ?? -1)))
+      throw recoveryRequired();
     if (
       stored.booking.attemptId !== attemptId ||
       stored.account !== account ||

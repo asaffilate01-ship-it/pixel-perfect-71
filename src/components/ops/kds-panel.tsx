@@ -27,6 +27,8 @@ import { StaffAlertControls, StaffSoundUnlock, useStaffAlerts } from "./staff-al
 import { StaffMobileNav, StaffMobileSheet } from "./staff-mobile-navigation";
 import type { OpsPermission } from "@/lib/mealdeck-ops-access";
 import { OpsRequestError, opsRpc } from "@/lib/mealdeck-ops-browser";
+import { requestOpsAction } from "@/lib/mealdeck-ops-action";
+import { automaticCourierBookingResponseSchema } from "@/lib/mealdeck-courier-booking";
 import { parseKdsMutation, type KdsOrder } from "@/lib/mealdeck-kds";
 import { scheduledKdsHeadline, scheduledPrepCue } from "@/lib/mealdeck-scheduled-orders";
 import {
@@ -162,6 +164,7 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
   const [feedError, setFeedError] = useState("");
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
+  const [automaticDispatchNotice, setAutomaticDispatchNotice] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [lastSync, setLastSync] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now);
@@ -378,6 +381,29 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
       });
       parseKdsMutation(raw, { orderId: order.order_id, status: action.status });
       saved = true;
+      // Only a confirmed staff seal transition triggers the automatic path.
+      // The server re-reads paid/packed evidence under its original booking
+      // locks. This is independent of the KDS mutation and never retries create.
+      if (order.fulfilment === "delivery" && action.target === "pass" &&
+          action.status === "sealed") {
+        void requestOpsAction(
+          "/api/ops/delivery/book",
+          { tenantId, locationId, orderId: order.order_id, automatic: true },
+          automaticCourierBookingResponseSchema,
+          new AbortController().signal,
+        ).then((result) => {
+          if (!mounted.current || "automatic" in result) return;
+          if (result.tenantId !== tenantId || result.locationId !== locationId ||
+              result.booking.orderId !== order.order_id) throw new Error("Dispatch scope changed");
+          setAutomaticDispatchNotice(reference + " · " +
+            (result.booking.state === "booked"
+              ? "Courier booked. Verify collection and sealed bags before handover."
+              : "Check the existing courier booking before requesting another courier."));
+        }).catch(() => {
+          if (mounted.current) setAutomaticDispatchNotice(reference +
+            " · Automatic courier dispatch was not confirmed. Check delivery bookings and compare available drivers.");
+        });
+      }
       if (!mounted.current) return;
       setNotice(
         `${reference} · ${action.status === "accepted" ? "Accepted · receipt queued" : action.status === "completed" ? "Done · handover confirmed" : action.status === "with_driver" ? "Handed to our driver" : action.status === "delivered" ? "Delivery confirmed" : action.target === "item" ? "Item checklist updated" : action.status === "preparing" ? "Preparation started" : action.status === "ready" ? "Ready to pack" : action.status === "packing" ? "Packing started" : "Ready for handover"}.`,
@@ -592,6 +618,11 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
       {alerts.audioError && (
         <p role="status" className="text-sm md-ops-muted">
           {alerts.audioError}
+        </p>
+      )}
+      {automaticDispatchNotice && (
+        <p role="status" className="rounded-xl border p-3 text-sm md-ops-ink">
+          {automaticDispatchNotice}
         </p>
       )}
       {notice && (

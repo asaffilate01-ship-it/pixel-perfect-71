@@ -22,7 +22,7 @@ jobs:
           test "$(bun --version)" = "1.4.4"
       - run: bun install --frozen-lockfile
       - name: Ongoing free own-driver delivery and December cutoff regressions
-        run: bun test tests/mealdeck-delivery-pricing-policy.test.ts tests/mealdeck-hosted-delivery-minimum.test.ts
+        run: bun test tests/mealdeck-delivery-pricing-policy.test.ts tests/mealdeck-hosted-delivery-minimum.test.ts tests/mealdeck-uber-checkout-pricing.test.ts
       - name: Expired unpaid checkout labels and strict KDS payment release contract
         run: bun test tests/mealdeck-expired-checkout.test.ts tests/mealdeck-customer-orders.test.ts
       - name: Expired checkout and staff history lint

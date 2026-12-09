@@ -137,3 +137,36 @@ describe("MealDeck ongoing free own-driver delivery policy", () => {
     expect(mealDeckDeliveryPolicy(dec, "free" as never)).toBeNull();
   });
 });
+
+describe("One quoted delivery fee with reviewed funding", () => {
+  const request = { fulfilmentAtIso: dec, foodAfterDiscountPence: 1000,
+    pricingMode: "quoted_delivery" as const, trustedCourierQuote: quote };
+  test("customer, merchant and subsidised options retain the £10 food minimum", () => {
+    for (const [funding, fee] of [
+      [{ mode: "customer_funded" } as const, 485],
+      [{ mode: "merchant_funded" } as const, 0],
+      [{ mode: "subsidised", subsidyPence: 200 } as const, 285],
+      [{ mode: "subsidised", subsidyPence: 1000 } as const, 0],
+    ] as const) {
+      expect(priceMealDeckDelivery({ ...request, funding })).toMatchObject({
+        ready: true, minimumFoodPence: 1000, deliveryPence: fee, payablePence: 1000 + fee,
+      });
+      expect(priceMealDeckDelivery({ ...request, funding, foodAfterDiscountPence: 999 }))
+        .toMatchObject({ ready: false, reason: "below_minimum" });
+    }
+  });
+  test("invalid subsidy and expired quotes fail even when merchant funds all", () => {
+    for (const subsidyPence of [-1, 0.5, Infinity]) {
+      expect(priceMealDeckDelivery({ ...request, funding: { mode: "subsidised", subsidyPence } }))
+        .toMatchObject({ ready: false, reason: "invalid" });
+    }
+    expect(priceMealDeckDelivery({ ...request, funding: { mode: "merchant_funded" },
+      quoteCheckedAtIso: quote.expiresAt })).toMatchObject({ ready: false, reason: "quote_required" });
+  });
+  test("separate decision clock supports a future slot without reusing an expired quote", () => {
+    expect(priceMealDeckDelivery({ ...request, fulfilmentAtIso: jan,
+      quoteCheckedAtIso: dec })).toMatchObject({ ready: true, payablePence: 1485 });
+    expect(priceMealDeckDelivery({ ...request, fulfilmentAtIso: jan,
+      quoteCheckedAtIso: jan })).toMatchObject({ ready: false, reason: "quote_required" });
+  });
+});

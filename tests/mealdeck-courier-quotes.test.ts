@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  getJustEatGoAccessToken, getUberDirectAccessToken, quoteJustEatGo, quoteUberDirect,
+  getJustEatGoAccessToken, getUberDirectAccessToken, quoteJustEatGo, quoteUberDirect, quoteUberDirectCheckout,
   type JustEatGoQuoteConfig, type SmartDeliveryQuoteRequest, type UberDirectQuoteConfig,
 } from "../src/lib/mealdeck-courier-quotes.server";
 
@@ -161,5 +161,39 @@ describe("documented courier quote contracts", () => {
     expect(await getJustEatGoAccessToken({ ...credential, environment: "sandbox", userAgent: "MealDeck/1.0" }, fetcher)).toBe(token);
     expect(await getUberDirectAccessToken(credential, respond({ access_token: token, token_type: "Basic", expires_in: 3600 }))).toBeNull();
     expect(await getJustEatGoAccessToken({ ...credential, environment: "sandbox", userAgent: "MealDeck\r\nInjected" }, fetcher)).toBeNull();
+  });
+});
+
+describe("Separate Uber prepayment quote", () => {
+  const checkout = {
+    tenantId: request.order.tenantId, locationId: request.order.locationId,
+    checkoutQuoteId: request.order.orderId, requestHash: "c".repeat(64),
+    requestedAt: now, pickup: request.pickup, dropoff: request.dropoff,
+  };
+  test("shares quote-only endpoint without paid-order or contact data", async () => {
+    const fetcher = (async (url: string, init: RequestInit) => {
+      expect(url).toEndWith("/delivery_quotes");
+      const body = JSON.parse(String(init.body));
+      expect(JSON.stringify(body)).not.toContain(request.dropoff.phoneNumber);
+      expect(JSON.stringify(body)).not.toContain("synthetic@example.test");
+      expect(body).not.toHaveProperty("order_id");
+      return Response.json(uber);
+    }) as typeof fetch;
+    const result = await quoteUberDirectCheckout(checkout, uberConfig, fetcher);
+    expect(result).toMatchObject({ checkoutQuoteId: checkout.checkoutQuoteId,
+      requestHash: checkout.requestHash, account: uberConfig.customerId, amountPence: 450 });
+    expect(result).not.toHaveProperty("orderId");
+    expect(result?.addressFingerprint).toHaveLength(64);
+    const changed = await quoteUberDirectCheckout({
+      ...checkout, requestHash: "d".repeat(64),
+    }, uberConfig, respond(uber));
+    expect(changed?.addressFingerprint).not.toBe(result?.addressFingerprint);
+  });
+  test("unverified price and invalid scope never access provider", async () => {
+    let count = 0;
+    const fetcher = (async () => { count++; return Response.json(uber); }) as typeof fetch;
+    expect(await quoteUberDirectCheckout(checkout, { ...uberConfig, priceBasis: "unverified" }, fetcher)).toBeNull();
+    expect(await quoteUberDirectCheckout({ ...checkout, checkoutQuoteId: "fake" }, uberConfig, fetcher)).toBeNull();
+    expect(count).toBe(0);
   });
 });
