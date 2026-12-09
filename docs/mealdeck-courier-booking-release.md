@@ -55,6 +55,52 @@ progress for an external booking, and verified `delivered` for final completion.
 If the provider reports delivery without the staff handover having been recorded,
 the system retains the discrepancy for review instead of inventing a handover.
 
+## Dashboard-only Uber fallback (design only)
+
+MealDeck has **no dashboard-only claim or handover integration**. Until it
+does, keep the normal own-driver workflow when available. Use Uber Dashboard
+only if MealDeck management has already approved the account and this
+manual operating procedure:
+
+1. A designated dispatcher owns the order in the existing staff process.
+   Before opening Uber, check both the KDS driver assignment and the external
+   booking register. If either has an existing assignment, attempt or hold,
+   resolve that route instead. Do not use dashboard dispatch where the
+   kitchen cannot reliably prevent concurrent own-driver or API dispatch;
+   a staff note is not a system lock. Do not change settings from this guide.
+2. For one paid, ready, sealed direct order, enter its canonical sequential
+   MealDeck order number as Uber's **Store Order ID**. Do not use a reusable
+   handover code. Review all bags and the fee before submission. Keep the
+   provider ID and fee in the authorised staff record as dashboard evidence,
+   not as an API-verified booking. Do not recharge a paid customer.
+3. If the submission outcome is unclear, hold the original order and search
+   Uber by that same Store Order ID. Never retry from silence or dispatch on a
+   different route. Escalate to the shift lead if the evidence is inconclusive.
+   A dashboard receipt does not by itself verify collection, delivery, or a
+   MealDeck KDS handover. Follow the approved physical verification and
+   exception process; do not mark an unsupported state as verified.
+
+### Implementation contract
+
+- Default off, independent of API approvals. A same-origin server action
+  requires a current staff actor, verified MFA and scoped `orders.status`.
+  Resolve tenant, location, order number and readiness on the server. No
+  browser-supplied amount, destination or provider status authorises action.
+- Reserve one private, durable claim per canonical order under the existing
+  `public.orders FOR UPDATE` lock. Extend both own-driver and API booking
+  exclusion guards to reject a dashboard claim under that same lock. Claim
+  creation rejects existing assignments and API intents. Replays are reads of
+  the same original claim; use scoped, versioned writes and audit history.
+- Keep dashboard-recorded ID, fee and timestamp separate from the quote-bound
+  provider register. Record uncertain submissions without releasing their
+  claim or automatically falling back. Use an explicit, separately reviewed
+  resolution path. Extend the KDS handover guard for this new ownership lane;
+  don't synthesize provider pickup, delivery, or a physical handover.
+- Require native PostgreSQL concurrency tests across all three ownership
+  paths, proving a single winner, and rejection for missing approval, wrong
+  scope, stale writes and uncertain handover. Rehearse a lost dashboard reply
+  offline before considering any live commissioning.
+
 ## Installation order
 
 These operations are source files for a reviewed owner installation. They have
