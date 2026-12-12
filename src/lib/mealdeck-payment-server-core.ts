@@ -146,7 +146,7 @@ export async function paymentRpcList(client: SupabaseClient, name: string, param
 export async function verifiedPaymentUser(
   request: Request,
   client: SupabaseClient,
-  requireStaffMfa = false,
+  requireStaffMfa: boolean | "always" = false,
 ) {
   const header = request.headers.get("Authorization") ?? "";
   if (!/^Bearer [A-Za-z0-9._~-]{20,8192}$/.test(header))
@@ -160,7 +160,14 @@ export async function verifiedPaymentUser(
     !z.uuid().safeParse(data.user.id).success
   )
     throw new CheckoutProblem("verification_required", "Sign in with your verified account.", 401);
-  if (requireStaffMfa && data.user.factors?.some((factor) => factor.status === "verified")) {
+  const hasVerifiedFactor = data.user.factors?.some((factor) => factor.status === "verified");
+  if (requireStaffMfa === "always" && !hasVerifiedFactor)
+    throw new CheckoutProblem(
+      "mfa_required",
+      "Set up two-step verification before using automatic courier dispatch.",
+      403,
+    );
+  if (requireStaffMfa && hasVerifiedFactor) {
     const verified = await client.auth.getClaims(header.slice(7));
     if (verified.error || verified.data?.claims["aal"] !== "aal2")
       throw new CheckoutProblem(
