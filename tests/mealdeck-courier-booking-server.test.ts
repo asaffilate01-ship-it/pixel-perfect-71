@@ -592,3 +592,95 @@ describe("Durable staff courier booking routes", () => {
     expect(h.stored()?.booking.state).toBe("rejected");
   });
 });
+
+describe("Guarded automatic Uber Direct dispatch", () => {
+  const automaticStaffToken = (aal: "aal1" | "aal2") =>
+    [
+      Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url"),
+      Buffer.from(
+        JSON.stringify({ sub: uid(9), exp: 2_000_000_000, iat: now / 1000, aal }),
+      ).toString("base64url"),
+      Buffer.alloc(32, 1).toString("base64url"),
+    ].join(".");
+  const automaticBooking = (
+    h: ReturnType<typeof harness>,
+    aal: "aal1" | "aal2" = "aal2",
+  ) =>
+    handleCourierBookingRequest(
+      request(automaticInput, false, { token: automaticStaffToken(aal) }),
+      automaticEnv(),
+      h.fetcher,
+      h.clock,
+    );
+  const automaticInput = { ...scope, automatic: true };
+  const automaticEnv = (): MealDeckRuntimeEnv => ({
+    ...env(),
+    MEALDECK_UBER_DIRECT_AUTO_DISPATCH_ENABLED: "true",
+    MEALDECK_UBER_DIRECT_AUTO_DISPATCH_APPROVAL: "signed-off",
+    // Synthetic fixture only; not a merchant tariff.
+    MEALDECK_UBER_DIRECT_AUTO_DISPATCH_MAX_PENCE: "500",
+  });
+  test("disabled or invalid approval and ceiling create no booking or quote", async () => {
+    for (const settings of [env(), { ...automaticEnv(), MEALDECK_UBER_DIRECT_AUTO_DISPATCH_APPROVAL: "" },
+      { ...automaticEnv(), MEALDECK_UBER_DIRECT_AUTO_DISPATCH_MAX_PENCE: "-1" },
+      { ...automaticEnv(), MEALDECK_UBER_DIRECT_AUTO_DISPATCH_MAX_PENCE: "1e3" }]) {
+      const h = harness();
+      expect(await (await book(h, automaticInput, settings)).json()).toEqual({ automatic: "disabled" });
+      expect(h.calls).toHaveLength(0);
+    }
+  });
+  test("automatic mode rejects browser price, provider, address, or attempt override", async () => {
+    for (const extra of [{ maxAmountPence: 5000 }, { provider: "uber_direct" },
+      { address: "not authoritative" }, { attemptId: uid(42) }]) {
+      const h = harness();
+      expect((await book(h, { ...automaticInput, ...extra }, automaticEnv())).status).toBe(400);
+      expect(h.creates()).toHaveLength(0);
+    }
+  });
+  test("automatic dispatch requires an enrolled factor and independently verified AAL2", async () => {
+    for (const [mfa, aal] of [[false, "aal2"], [true, "aal1"]] as const) {
+      const h = harness({ mfa });
+      expect((await automaticBooking(h, aal)).status).toBe(403);
+      expect(h.calls.every((call) => call.path === "/auth/v1/user")).toBe(true);
+      expect(h.creates()).toHaveLength(0);
+    }
+  });
+  test("automatic dispatch keeps the server price ceiling and selected provider", async () => {
+    for (const options of [{ quoteAmount: 501 }, { provider: "just_eat_go" as const }]) {
+      const h = harness({ ...options, mfa: true });
+      expect((await automaticBooking(h)).status).toBe(409);
+      expect(h.calls.some((call) => call.path.endsWith("mealdeck_smart_delivery_context"))).toBe(true);
+      expect(h.creates()).toHaveLength(0);
+    }
+  });
+  test("one multi-bag order creates once; repeats and a manual request recover the original", async () => {
+    const h = harness({ mfa: true });
+    const first = await automaticBooking(h);
+    expect(first.status).toBe(200);
+    expect((await first.json()).booking.state).toBe("booked");
+    expect(h.creates()).toHaveLength(1);
+    expect(h.creates()[0]?.args["manifest_items"]).toEqual([
+      { name: "MealDeck sealed food bag", quantity: 2 },
+    ]);
+    await automaticBooking(h);
+    const manual = await handleCourierBookingRequest(
+      request(bookInput, false, { token: automaticStaffToken("aal2") }),
+      env(),
+      h.fetcher,
+      h.clock,
+    );
+    expect((await manual.json()).booking.state).toBe("booked");
+    expect(h.creates()).toHaveLength(1);
+  });
+  test("uncertain create, losing durable prepare and expiry after claim never auto-retry", async () => {
+    for (const options of [{ createTimeout: true }, { newerIntentWins: true },
+      { claimAlready: true }, { advanceOnClaim: 121_000 }]) {
+      const h = harness({ ...options, mfa: true });
+      await automaticBooking(h);
+      const count = h.creates().length;
+      expect(count).toBe("createTimeout" in options ? 1 : 0);
+      await automaticBooking(h);
+      expect(h.creates()).toHaveLength(count);
+    }
+  });
+});

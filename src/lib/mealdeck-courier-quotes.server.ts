@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { SmartCourierQuote, SmartDeliveryOrder } from "./mealdeck-smart-delivery";
 
@@ -126,16 +127,42 @@ function binding(order: SmartDeliveryOrder) {
     orderId: order.orderId, addressFingerprint: order.addressFingerprint };
 }
 
-function uberAddress(address: CourierAddress): string {
+export type UberQuoteAddress = Pick<CourierAddress,
+  "addressLines" | "city" | "postalCode" | "country" | "latitude" | "longitude">;
+
+const uberQuoteAddressSchema = z.object({
+  addressLines: z.array(safeText(200)).min(1).max(3),
+  city: safeText(50), postalCode: safeText(15), country: z.literal("GB"),
+  latitude: z.number().finite().min(-90).max(90).optional(),
+  longitude: z.number().finite().min(-180).max(180).optional(),
+}).refine(value => (value.latitude === undefined) === (value.longitude === undefined));
+
+const checkoutUberRequestSchema = z.strictObject({
+  tenantId: z.uuid(), locationId: z.uuid(), checkoutQuoteId: z.uuid(),
+  requestHash: z.string().regex(/^[a-f0-9]{64}$/),
+  requestedAt: isoSchema,
+  pickup: uberQuoteAddressSchema, dropoff: uberQuoteAddressSchema,
+});
+export type UberCheckoutQuoteRequest = z.infer<typeof checkoutUberRequestSchema>;
+export type UberCheckoutQuote = Omit<SmartCourierQuote, "orderId" | "ownDriver" | "provider"> & {
+  provider: "uber_direct";
+  checkoutQuoteId: string;
+  requestHash: string;
+  account: string;
+};
+
+function uberAddress(address: UberQuoteAddress): string {
   return JSON.stringify({ street_address: address.addressLines, city: address.city,
     zip_code: address.postalCode, country: address.country });
 }
 
-/** Requests only a price/ETA quote against the exact immutable delivery details. */
-export async function quoteUberDirect(
-  request: SmartDeliveryQuoteRequest, config: UberDirectQuoteConfig, fetcher: typeof fetch = fetch,
-): Promise<SmartCourierQuote | null> {
-  if (!validRequest(request) || !idSchema.safeParse(config.customerId).success ||
+/** Shared quote-only transport. Neither caller can create a delivery. */
+async function requestUberDirectQuote(
+  request: { pickup: UberQuoteAddress; dropoff: UberQuoteAddress; requestedAt: string },
+  config: UberDirectQuoteConfig,
+  fetcher: typeof fetch,
+) {
+  if (!idSchema.safeParse(config.customerId).success ||
       !tokenSchema.safeParse(config.accessToken).success) return null;
   const raw = await postJson(
     "https://api.uber.com/v1/customers/" + encodeURIComponent(config.customerId) + "/delivery_quotes",
@@ -156,12 +183,49 @@ export async function quoteUberDirect(
   if (created < requested - 5_000 || created > requested + 30_000 ||
       expires <= requested || expires > created + 30 * 60_000 || dropoff <= requested ||
       data.pickup_duration > data.duration) return null;
-  return { ...binding(request.order), provider: "uber_direct", quoteId: data.id,
+  return { provider: "uber_direct" as const, quoteId: data.id,
     amountPence: data.fee, currency: "GBP", serviceable: true,
     // Use the conservative total when provider duration and absolute ETA differ.
     estimatedMinutes: Math.max(data.duration, Math.ceil((dropoff - requested) / 60_000)),
     pickupMinutes: data.pickup_duration, quotedAt: data.created, expiresAt: data.expires,
-    priceBasis: config.priceBasis === "all_in" ? "all_in" : "unverified" };
+    priceBasis: config.priceBasis === "all_in" ? "all_in" as const : "unverified" as const };
+}
+
+/** Existing ready-order quote retains the complete paid/packed guard. */
+export async function quoteUberDirect(
+  request: SmartDeliveryQuoteRequest, config: UberDirectQuoteConfig, fetcher: typeof fetch = fetch,
+): Promise<SmartCourierQuote | null> {
+  if (!validRequest(request)) return null;
+  const quote = await requestUberDirectQuote(request, config, fetcher);
+  return quote ? { ...binding(request.order), ...quote } : null;
+}
+
+/** Hash only the exact server-normalised route, account and canonical basket.
+ * This is private binding evidence, not an authorisation token or public ID. */
+export function uberCheckoutQuoteBinding(request: UberCheckoutQuoteRequest, account: string) {
+  const parsed = checkoutUberRequestSchema.safeParse(request);
+  if (!parsed.success || !idSchema.safeParse(account).success) return null;
+  const { tenantId, locationId, checkoutQuoteId, requestHash, pickup, dropoff } = parsed.data;
+  const addressFingerprint = createHash("sha256").update(JSON.stringify({
+    tenantId, locationId, checkoutQuoteId, requestHash, account, pickup, dropoff,
+  })).digest("hex");
+  return { tenantId, locationId, checkoutQuoteId, requestHash, account, addressFingerprint };
+}
+
+/** Prepayment QUOTE ONLY: no fake paid order, contact details or booking
+ * authority. Caller must use a DB-verified checkout quote/actor, canonical
+ * basket, current kitchen coverage and server configuration. */
+export async function quoteUberDirectCheckout(
+  request: UberCheckoutQuoteRequest,
+  config: UberDirectQuoteConfig,
+  fetcher: typeof fetch = fetch,
+): Promise<UberCheckoutQuote | null> {
+  const parsed = checkoutUberRequestSchema.safeParse(request);
+  if (!parsed.success || config.priceBasis !== "all_in") return null;
+  const scoped = uberCheckoutQuoteBinding(parsed.data, config.customerId);
+  if (!scoped) return null;
+  const quote = await requestUberDirectQuote(parsed.data, config, fetcher);
+  return quote ? { ...scoped, ...quote } : null;
 }
 
 /** UK JET Go ASAP estimate. A real recipient email is mandatory in this API;
