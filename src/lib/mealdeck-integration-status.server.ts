@@ -28,6 +28,8 @@ import {
   integrationStatusSchema,
   type MealDeckIntegrationCheck,
 } from "./mealdeck-integration-status";
+import { courierBookingProviderEnabled, uberAutomaticDispatchCeiling } from "./mealdeck-courier-booking-config.server";
+import { readUberCheckoutFunding } from "./mealdeck-uber-checkout-pricing.server";
 import { readMarketplaceReadiness } from "./mealdeck-marketplace-readiness.server";
 
 const inputSchema = z.strictObject({
@@ -387,6 +389,12 @@ export async function handleIntegrationStatusRequest(
         mode: stripe ? (stripe.livemode ? "live" : "test") : "unconfigured",
         acceptingOnlineOrders: online.available && providerAccountChecked,
         marketplaces,
+        courierConfiguration: {
+          uberDirectBookingApproval: courierBookingProviderEnabled(env, "uber_direct"),
+          justEatGoBookingApproval: courierBookingProviderEnabled(env, "just_eat_go"),
+          uberAutomaticDispatchApproval: uberAutomaticDispatchCeiling(env) !== null,
+          uberQuotedCheckoutSettingsPresent: readUberCheckoutFunding(env) !== null,
+        },
         checks,
       }),
       { headers: PAYMENT_NO_STORE },

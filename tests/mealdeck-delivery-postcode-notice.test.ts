@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { deliveryAreaRejectionMessage } from "../src/lib/mealdeck-delivery-postcode-notice";
+import { deliveryAreaRejectionMessage, parseDeliveryAreaReadback } from "../src/lib/mealdeck-delivery-postcode-notice";
 
 describe("customer-facing delivery postcode rejection", () => {
   test("unverified postcode is not incorrectly labelled outside the radius", () => {
@@ -14,4 +14,14 @@ describe("customer-facing delivery postcode rejection", () => {
     expect(text).toContain("outside MealDeck's 4 km delivery area");
     expect(text).not.toContain("couldn't verify");
   });
+});
+
+test("readback must match the exact postcode and contain a finite canonical distance", () => {
+  const expected = "LU4 8NU";
+  const area = { postcode: expected, eligible: true, distanceMetres: 4000 };
+  expect(parseDeliveryAreaReadback(area, expected)).toEqual(area);
+  for (const bad of [null, [], { ...area, postcode: "LU1 1AA" }, { ...area, eligible: "true" }, ...[NaN, Infinity, -1, 2.5, 4001, null, "4000"].map(distanceMetres => ({ ...area, distanceMetres }))]) expect(parseDeliveryAreaReadback(bad, expected)).toBeNull();
+  expect(parseDeliveryAreaReadback({ ...area, eligible: false, distanceMetres: null }, expected)?.eligible).toBe(false);
+  expect(parseDeliveryAreaReadback({ ...area, eligible: false, distanceMetres: 4001 }, expected)?.distanceMetres).toBe(4001);
+  expect(deliveryAreaRejectionMessage(3000)).not.toContain("outside MealDeck");
 });

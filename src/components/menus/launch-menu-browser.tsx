@@ -53,6 +53,7 @@ import {
 } from "@/lib/launch-menu-display-prices";
 import "@/styles.launch-prices.css";
 import { normaliseUkPostcode } from "@/lib/mealdeck-own-driver-delivery";
+import { deliveryAreaRejectionMessage, parseDeliveryAreaReadback } from "@/lib/mealdeck-delivery-postcode-notice";
 import { requestMealDeckCheckout } from "@/lib/mealdeck-checkout-browser";
 import { prepareLaunchCheckout } from "@/lib/launch-basket-transfer";
 import {
@@ -187,6 +188,9 @@ export function LaunchMenuBrowser({
   const [postcodeIssue, setPostcodeIssue] = useState("");
   const [checkingPostcode, setCheckingPostcode] = useState(false);
   const postcodeGeneration = useRef(0);
+  const focusMenusAfterTiming = useRef(false);
+  const brandSelectorRef = useRef<HTMLElement>(null);
+  useEffect(() => () => { postcodeGeneration.current += 1; }, []);
   const [orderMethod, setOrderMethod] = useState<OrderMethod | null>(null);
   const [orderContextReady, setOrderContextReady] = useState(false);
   useEffect(() => {
@@ -208,17 +212,33 @@ export function LaunchMenuBrowser({
   const [timingConfirmed, setTimingConfirmed] = useState(false);
   const methodReady = orderMethod !== null && (orderMethod !== "delivery" || (deliveryLive && verifiedPostcode !== null && verifiedPostcode === normaliseUkPostcode(deliveryPostcode)));
   const menuReady = methodReady && timingConfirmed && !editingMethod && !editingTiming && !editingPostcode;
+  useEffect(() => {
+    if (menuReady && focusMenusAfterTiming.current) {
+      focusMenusAfterTiming.current = false;
+      brandSelectorRef.current?.focus({ preventScroll: true });
+    }
+  }, [menuReady]);
+  useEffect(() => {
+    if (!deliveryLive && orderMethod === "delivery") {
+      postcodeGeneration.current += 1;
+      setCheckingPostcode(false);
+      setVerifiedPostcode(null);
+      setTimingConfirmed(false);
+    }
+  }, [deliveryLive, orderMethod]);
   function rememberOrderContext(method: OrderMethod, asap: boolean) {
     try { sessionStorage.setItem(ORDER_CONTEXT_KEY, encodeOrderContext(method, asap)); }
     catch { /* Navigation remains usable without browser storage. */ }
   }
   function confirmTiming() {
     if (!methodReady || !orderMethod) return;
+    focusMenusAfterTiming.current = true;
     setTimingConfirmed(true);
     setEditingTiming(false);
     rememberOrderContext(orderMethod, true);
   }
   async function validateDeliveryPostcode() {
+    if (!deliveryLive || orderMethod !== "delivery") return;
     setTimingConfirmed(false);
     rememberOrderContext("delivery", false);
     setCheckingPostcode(false);
@@ -229,10 +249,12 @@ export function LaunchMenuBrowser({
     if (!postcode) { setPostcodeIssue("Enter a valid UK postcode."); return; }
     setCheckingPostcode(true);
     try {
-      const result = await requestMealDeckCheckout<{ eligible?: boolean; postcode?: string; distanceMetres?: number }>("guest", { action: "delivery_area", postcode }, async () => null);
+      const result = await requestMealDeckCheckout<unknown>("guest", { action: "delivery_area", postcode }, async () => null);
       if (generation !== postcodeGeneration.current) return;
-      if (result.eligible === true && result.postcode === postcode && typeof result.distanceMetres === "number") { setVerifiedPostcode(postcode); setEditingPostcode(false); }
-      else setPostcodeIssue("Delivery is unavailable for this postcode. Choose pickup or kerbside, or check another postcode.");
+      const area = parseDeliveryAreaReadback(result, postcode);
+      if (!area) throw new Error("Invalid delivery coverage response.");
+      if (area.eligible) { setVerifiedPostcode(postcode); setEditingPostcode(false); }
+      else setPostcodeIssue(deliveryAreaRejectionMessage(area.distanceMetres));
     } catch { if (generation === postcodeGeneration.current) setPostcodeIssue("Unable to check your postcode. Please try again."); }
     finally { if (generation === postcodeGeneration.current) setCheckingPostcode(false); }
   }
@@ -255,6 +277,7 @@ export function LaunchMenuBrowser({
   }
   function restartOrderPreferences() {
     postcodeGeneration.current += 1;
+    focusMenusAfterTiming.current = false;
     setCheckingPostcode(false);
     setOrderMethod(null);
     setTimingConfirmed(false);
@@ -751,6 +774,8 @@ export function LaunchMenuBrowser({
         <MenuInstallPrompt />
         <nav
           id="launch-brand-selector"
+          ref={brandSelectorRef}
+          tabIndex={-1}
           className="lm-brand-selector"
           aria-label="Choose a brand menu"
         >
