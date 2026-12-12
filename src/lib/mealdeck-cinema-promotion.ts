@@ -41,3 +41,20 @@ export function cinemaPromoRefreshDelay(snapshot: CinemaPromoSnapshot, elapsedMs
     Date.parse(snapshot.nextTransitionAt) - Date.parse(snapshot.serverNow) - Math.max(0, elapsedMs);
   return Math.max(250, Math.min(60_000, Number.isFinite(transition) ? transition : 60_000));
 }
+
+/** Expired campaigns never advertise. Only the dedicated Offers page may show a published result. */
+export function cinemaPromoPresentation(
+  snapshot: CinemaPromoSnapshot | null,
+  allowResult = false,
+): "hidden" | "advertising" | "result" {
+  if (!snapshot?.approved || snapshot.phase === "hidden") return "hidden";
+  const now = Date.parse(snapshot.serverNow);
+  if (!Number.isFinite(now)) return "hidden";
+  if (snapshot.phase === "ended") {
+    return allowResult && snapshot.winner && /^\d{4,}-\d{4}$/.test(snapshot.winner) &&
+      now >= Date.parse(MUNCHBOX_CINEMA_SCHEDULE.drawsAt) &&
+      now < Date.parse(MUNCHBOX_CINEMA_SCHEDULE.screeningAt)
+      ? "result" : "hidden";
+  }
+  return now < Date.parse(MUNCHBOX_CINEMA_SCHEDULE.endsAt) ? "advertising" : "hidden";
+}

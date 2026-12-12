@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readLiveCinemaPromoStatus } from "../src/lib/mealdeck-cinema-promotion.server";
-import { cinemaPromoRefreshDelay } from "../src/lib/mealdeck-cinema-promotion";
+import { cinemaPromoRefreshDelay, cinemaPromoPresentation } from "../src/lib/mealdeck-cinema-promotion";
 const env = {
   MEALDECK_SUPABASE_URL: "https://menufixture.supabase.co",
   MEALDECK_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_menu_fixture_public",
@@ -25,4 +25,21 @@ test("only a published raffle reference reaches the winner notice", async () => 
   expect((await status(now, { ...campaign, winner: "0712-0053" })).winner).toBe("0712-0053");
   expect((await status(now, { ...campaign, winner: "customer@example.com" })).winner).toBeNull();
   expect((await status("2026-12-16T19:20Z", campaign)).phase).toBe("hidden");
+});
+
+test("expired cinema advertising is hidden everywhere; a published result is Offers-only", async () => {
+  const active = await status("2026-12-11T23:59:59Z", campaign);
+  expect(cinemaPromoPresentation(active)).toBe("advertising");
+  expect(cinemaPromoPresentation(active, true)).toBe("advertising");
+  const ended = await status("2026-12-12T00:00Z", campaign);
+  expect(cinemaPromoPresentation(ended)).toBe("hidden");
+  expect(cinemaPromoPresentation(ended, true)).toBe("hidden");
+  expect(cinemaPromoPresentation({ ...active, serverNow: ended.serverNow })).toBe("hidden");
+  const published = await status("2026-12-12T19:05Z", { ...campaign, winner: "0712-0053" });
+  expect(cinemaPromoPresentation(published)).toBe("hidden");
+  expect(cinemaPromoPresentation(published, true)).toBe("result");
+  expect(cinemaPromoPresentation({ ...published, winner: "customer@example.com" }, true)).toBe("hidden");
+  expect(cinemaPromoPresentation({ ...published, serverNow: ended.serverNow }, true)).toBe("hidden");
+  expect(cinemaPromoPresentation(await status("2026-12-16T19:20Z", campaign), true)).toBe("hidden");
+  expect(cinemaPromoPresentation(null, true)).toBe("hidden");
 });
