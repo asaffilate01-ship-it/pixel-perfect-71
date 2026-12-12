@@ -23,7 +23,7 @@ function OffersPage() {
       <SiteHeader />
       <main className="md-offers-page">
         <div className="md-offers-page-inner">
-          <MunchboxCinemaBanner />
+          <MunchboxCinemaBanner showResult />
           <header className="md-offers-page-heading">
             <p className="md-current-offers-kicker">MealDeck · Member benefits</p>
             <h1>
