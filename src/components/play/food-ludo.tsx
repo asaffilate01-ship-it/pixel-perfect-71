@@ -182,6 +182,7 @@ export function FoodLudo() {
   const [syncState, setSyncState] = useState<"ready" | "offline" | "checking">("ready");
   const [syncError, setSyncError] = useState("");
   const roomVersion = useRef(0);
+  const refreshRoom = useRef<(() => void) | null>(null);
   const [rolling, setRolling] = useState(false);
   const [canShare, setCanShare] = useState(false);
   useEffect(() => setCanShare(typeof navigator.share === "function"), []);
@@ -284,6 +285,7 @@ export function FoodLudo() {
         if (request === controller) request = null;
       }
     }
+    refreshRoom.current = () => void refresh();
     function resume() {
       pause();
       void refresh();
@@ -295,6 +297,7 @@ export function FoodLudo() {
     window.addEventListener("offline", pause);
     return () => {
       stopped = true;
+      refreshRoom.current = null;
       request?.abort();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", resume);
@@ -531,6 +534,16 @@ export function FoodLudo() {
                    : syncError || "Checking the latest turn before you play…"}</p>
               )}
             </div>
+            {board.winner === null && syncState === "checking" && (
+              <button
+                type="button"
+                className="secondary"
+                disabled={pending}
+                onClick={() => refreshRoom.current?.()}
+              >
+                Check connection again
+              </button>
+            )}
             {board.occupied < board.capacity && (
               <>
                 <label>
