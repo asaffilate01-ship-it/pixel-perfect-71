@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { useCinemaPromotion } from "./use-cinema-promotion";
+import { cinemaPromoPresentation } from "@/lib/mealdeck-cinema-promotion";
 import "@/styles.mealdeck-cinema-banner.css";
 
 const entryHeadline = "Spend £10 or more in one MealDeck order";
@@ -80,35 +81,29 @@ function CinemaPopup({ teaser }: { teaser: boolean }) {
   );
 }
 
-export function MunchboxCinemaBanner({ compact = false }: { compact?: boolean }) {
+export function MunchboxCinemaBanner({ compact = false, showResult = false }: { compact?: boolean; showResult?: boolean }) {
   const promo = useCinemaPromotion();
-  if (!promo?.approved || promo.phase === "hidden") return null;
+  const presentation = cinemaPromoPresentation(promo, showResult && !compact);
+  if (!promo || presentation === "hidden") return null;
   const draw = <a href="https://www.tiktok.com/@mealdeckofficial">TikTok @mealdeckofficial</a>;
-  if (promo.phase === "ended")
+  if (presentation === "result")
     return (
-      <section className="md-cinema-promo-closed">
-        <h2>Avengers: Doomsday ticket draw</h2>
-        {promo.winner ? (
-          <p>
-            Winning raffle reference <strong>{promo.winner}</strong>. Email{" "}
-            <a href="mailto:info@mealdeck.co.uk">info@mealdeck.co.uk</a>{" "}
-            {promo.claimBy
-              ? "by " +
-                new Intl.DateTimeFormat("en-GB", {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                  timeZone: "Europe/London",
-                }).format(new Date(promo.claimBy)) +
-                " UK time"
-              : "within 48 hours of the draw"}{" "}
-            to claim your pair of tickets.
-          </p>
-        ) : (
-          <p>
-            Entries are closed. Watch the live draw on 12 December at 7pm on {draw}. The winning code
-            will appear here.
-          </p>
-        )}
+      <section className="md-cinema-promo-closed" aria-label="Cinema draw result">
+        <h2>Avengers: Doomsday ticket draw result</h2>
+        <p>
+          Winning raffle reference <strong>{promo.winner}</strong>. Email{" "}
+          <a href="mailto:info@mealdeck.co.uk">info@mealdeck.co.uk</a>{" "}
+          {promo.claimBy
+            ? "by " +
+              new Intl.DateTimeFormat("en-GB", {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone: "Europe/London",
+              }).format(new Date(promo.claimBy)) +
+              " UK time"
+            : "within 48 hours of the draw"}{" "}
+          to claim your pair of tickets.
+        </p>
       </section>
     );
   return (
