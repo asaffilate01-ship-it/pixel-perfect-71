@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readLiveCinemaPromoStatus } from "../src/lib/mealdeck-cinema-promotion.server";
-import { cinemaPromoRefreshDelay, cinemaPromoPresentation } from "../src/lib/mealdeck-cinema-promotion";
+import { cinemaPromoRefreshDelay, cinemaPromoPresentation, cinemaPromoConfigMatches } from "../src/lib/mealdeck-cinema-promotion";
 const env = {
   MEALDECK_SUPABASE_URL: "https://menufixture.supabase.co",
   MEALDECK_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_menu_fixture_public",
@@ -42,4 +42,14 @@ test("expired cinema advertising is hidden everywhere; a published result is Off
   expect(cinemaPromoPresentation({ ...published, serverNow: ended.serverNow }, true)).toBe("hidden");
   expect(cinemaPromoPresentation(await status("2026-12-16T19:20Z", campaign), true)).toBe("hidden");
   expect(cinemaPromoPresentation(null, true)).toBe("hidden");
+});
+
+test("draw preflight rejects missing or mismatched closing time, minimum and draw time", async () => {
+  expect(cinemaPromoConfigMatches(campaign)).toBe(true);
+  for (const config of [null, {}, { ...campaign, minimumPaidPence: "1000" },
+    { ...campaign, closesAt: "2026-12-07T00:00Z" },
+    { ...campaign, closesAt: undefined }, { ...campaign, drawsAt: "2026-12-07T19:00Z" }]) {
+    expect(cinemaPromoConfigMatches(config)).toBe(false);
+    expect((await status("2026-12-12T19:05Z", config)).approved).toBe(false);
+  }
 });

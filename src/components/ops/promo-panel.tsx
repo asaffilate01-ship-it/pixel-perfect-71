@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MUNCHBOX_CINEMA_SCHEDULE } from "@/lib/mealdeck-cinema-promotion";
+import { cinemaPromoConfigMatches } from "@/lib/mealdeck-cinema-promotion";
 import { opsRpc } from "@/lib/mealdeck-ops-browser";
 
 type Entry = {
@@ -19,42 +19,50 @@ const ukTime = new Intl.DateTimeFormat("en-GB", {
 });
 
 export function PromoPanel({ tenant, location }: { tenant: string; location: string }) {
-  const [draw, setDraw] = useState<Draw | null>(null);
+  const [loaded, setLoaded] = useState<{ scope: string; draw: Draw } | null>(null);
   const [message, setMessage] = useState("Loading promotion…");
   const [revision, refresh] = useState(0);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const scope = JSON.stringify([tenant, location, revision]);
+  const draw = loaded?.scope === scope ? loaded.draw : null;
   useEffect(() => {
     let current = true;
-    opsRpc<{ minimumPaidPence?: number; drawsAt?: string } | null>("mealdeck_cinema_public")
-      .then(config => config?.minimumPaidPence === MUNCHBOX_CINEMA_SCHEDULE.minimumPaidPence &&
-        Date.parse(config.drawsAt ?? "") === Date.parse(MUNCHBOX_CINEMA_SCHEDULE.drawsAt)
+    setMessage("Loading promotion…");
+    opsRpc<unknown>("mealdeck_cinema_public")
+      .then(config => cinemaPromoConfigMatches(config)
         ? opsRpc<Draw | null>("mealdeck_ops_cinema_entries", { p_tenant: tenant, p_location: location })
         : null)
       .then((data) => {
         if (current) {
-          setDraw(data);
+          setLoaded(data ? { scope, draw: data } : null);
           setMessage(data ? "" : "The £10 draw is awaiting database activation.");
         }
       })
       .catch(() => {
         if (current) {
-          setDraw(null);
+          setLoaded(null);
           setMessage("Could not load promotion entries. Check your access and retry.");
         }
       });
     return () => {
       current = false;
     };
-  }, [tenant, location, revision]);
+  }, [tenant, location, scope]);
   async function publishWinner() {
     if (
-      busy ||
+      busy || !draw?.drawReady || draw.winner || !draw.entries.length ||
       !window.confirm("Draw one random winning order and publish its raffle reference on MealDeck?")
     )
       return;
     setBusy(true);
     try {
+      const configuration = await opsRpc<unknown>("mealdeck_cinema_public");
+      if (!cinemaPromoConfigMatches(configuration)) {
+        setLoaded(null);
+        setMessage("Draw blocked: the £10 minimum, closing date or draw time is not verified. Check the MealDeck database.");
+        return;
+      }
       await opsRpc("mealdeck_ops_draw_cinema", { p_tenant: tenant, p_location: location });
       refresh((n) => n + 1);
     } catch {
