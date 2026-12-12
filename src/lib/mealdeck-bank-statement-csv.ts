@@ -55,7 +55,7 @@ function parseCsvLine(line: string): string[] | null {
   let closedQuote = false;
 
   for (let index = 0; index < line.length; index += 1) {
-    const char = line[index];
+    const char = line.charAt(index);
     if (quoted) {
       if (char === '"') {
         if (line[index + 1] === '"') {
@@ -90,7 +90,9 @@ function parseCsvLine(line: string): string[] | null {
 
 function validDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split("-").map(Number);
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year &&
     date.getUTCMonth() === month - 1 &&
@@ -126,7 +128,7 @@ export function parseUntrustedBankStatementCsv(input: string): StatementCsvResul
 
   const lines = input.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
   while (lines.length && lines[lines.length - 1] === "") lines.pop();
-  const header = lines.length ? parseCsvLine(lines[0]) : null;
+  const header = lines.length ? parseCsvLine(lines[0] ?? "") : null;
   if (!header || header.length !== HEADERS.length ||
       header.some((cell, index) => cell.trim().toLowerCase() !== HEADERS[index])) {
     const result = empty();
@@ -146,13 +148,13 @@ export function parseUntrustedBankStatementCsv(input: string): StatementCsvResul
 
   for (let index = 1; index < lines.length; index += 1) {
     const rowNumber = index + 1;
-    const cells = parseCsvLine(lines[index]);
+    const cells = parseCsvLine(lines[index] ?? "");
     if (!cells || cells.length !== HEADERS.length) {
       result.rejected.push({ rowNumber, reason: "malformed_csv_row" });
       continue;
     }
 
-    const [transactionId, bookedOn, amount, currency, direction, payee, reference, reversedText] =
+    const [transactionId = "", bookedOn = "", amount = "", currency = "", direction = "", payee = "", reference = "", reversedText = ""] =
       cells.map((cell) => cell.trim());
 
     if (!/^[A-Za-z0-9._:-]{1,160}$/.test(transactionId)) {

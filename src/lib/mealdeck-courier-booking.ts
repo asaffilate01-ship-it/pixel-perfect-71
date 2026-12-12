@@ -97,6 +97,12 @@ export const courierBookingResponseSchema = z.strictObject({
   serverTime: timestamp,
   booking: courierBookingSummarySchema,
 });
+// This response is only for the separately approved automatic KDS path.
+export const automaticCourierBookingResponseSchema = z.union([
+  courierBookingResponseSchema,
+  z.strictObject({ automatic: z.literal("disabled") }),
+]);
+
 export const courierBookingBoardSchema = z
   .strictObject({
     version: z.literal(1),

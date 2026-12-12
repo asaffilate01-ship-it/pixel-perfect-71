@@ -62,7 +62,7 @@ export function cinemaPromoPresentation(
 /** Match the exact approved campaign configuration before displaying entries or allowing a draw. */
 export function cinemaPromoConfigMatches(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
-  const config = value as Record<string, unknown>;
+  const config = value as { minimumPaidPence?: unknown; closesAt?: unknown; drawsAt?: unknown };
   return config.minimumPaidPence === MUNCHBOX_CINEMA_SCHEDULE.minimumPaidPence &&
     typeof config.closesAt === "string" &&
     Date.parse(config.closesAt) === Date.parse(MUNCHBOX_CINEMA_SCHEDULE.endsAt) &&
