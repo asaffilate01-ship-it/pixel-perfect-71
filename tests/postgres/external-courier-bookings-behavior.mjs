@@ -782,6 +782,127 @@ try {
       await Promise.all(clients.map((client) => client.end()));
     }
   }
+
+  // Manual courier operation is loaded ONLY in this isolated fixture.
+  await db.exec(await operation("operations/20261213_manual_courier_claim_candidate.sql"));
+  const manualActor = async (client, actor, run, aal = "aal2") => {
+    await client.query("select set_config('request.jwt.claim.aal',$1,false)", [aal]);
+    try { return await asActor(client,actor,run); }
+    finally { await client.query("select set_config('request.jwt.claim.aal','',false)"); }
+  };
+  const manualRpc = (method,trailing,options={}) => {
+    const {client=db,actor=f.owner,aal="aal2",location=f.locationId}=options;
+    const args=[f.tenantId,location,...trailing];
+    return manualActor(client,actor,()=>scalar(
+      "select public.mealdeck_ops_manual_courier_"+method+"("+args.map((_,i)=>"$"+(i+1)).join(",")+")",args,client),aal);
+  };
+  const claimManual=(order,claim,provider="stuart",account="fixture-account",options)=>manualRpc("claim",[order.orderId,claim,provider,account],options);
+  const readManual=(order,options)=>manualRpc("read",[order.orderId],options);
+  const recordManual=(order,claim,version,action,ref=null,fee=null,options)=>manualRpc("record",[order.orderId,claim,version,action,ref,fee,true],options);
+  const approveManual=(provider,cap=500)=>db.query(
+    "insert into mealdeck_private.manual_courier_approvals(tenant_id,location_id,provider,account_ref,permission_reference,approved_until,max_fee_pence) values($1,$2,$3,'fixture-account','disposable approval',now()+interval '1 hour',$4) on conflict(tenant_id,location_id,provider,account_ref) do update set max_fee_pence=excluded.max_fee_pence,approved_until=excluded.approved_until",
+    [f.tenantId,f.locationId,provider,cap]);
+  const driverFixture=next();
+  await db.query("insert into auth.users(id,email) values($1,'manual-fixture-driver@example.test')",[driverFixture]);
+  await db.query("insert into mealdeck_private.driver_roster(user_id,tenant_id,location_id,display_name,on_shift) values($1,$2,$3,'Manual fixture driver',true)",[driverFixture,f.tenantId,f.locationId]);
+  const offerManual=(order,client=db)=>manualActor(client,f.owner,()=>scalar(
+    "select public.mealdeck_ops_driver_offer($1,$2,$3,$4)",[f.tenantId,f.locationId,order.orderId,driverFixture],client));
+  await check("manual claims require independent approval, MFA, ready direct order and no public table access",async()=>{
+    assert.deepEqual((await canonicalDefinitions()).rows,before);
+    for(const role of ["anon","authenticated","service_role"])
+      for(const table of ["manual_courier_claims","manual_courier_approvals","manual_courier_events"])
+        for(const permission of ["SELECT","INSERT","UPDATE","DELETE"])
+          assert.equal(await scalar("select has_table_privilege($1,$2,$3)",[role,"mealdeck_private."+table,permission]),false);
+    const order=await readyOrder();
+    await db.query("insert into auth.mfa_factors values($1,$2,'verified') on conflict(id) do nothing",[next(),f.owner]);
+    await assert.rejects(()=>claimManual(order,next(),"stuart","fixture-account",{aal:"aal1"}),/mfa_required/);
+    await assert.rejects(()=>claimManual(order,next(),"stuart","fixture-account",{actor:f.customer}),/forbidden/);
+    await assert.rejects(()=>claimManual(order,next(),"stuart","fixture-account",{location:next()}),/forbidden/);
+    await assert.rejects(()=>claimManual(order,next()),/disabled/);
+    for(const provider of ["uber_direct","just_eat_go","deliveroo_express","stuart","third_party"]) await approveManual(provider);
+    const unsealed=await readyOrder(null,false);
+    await assert.rejects(()=>claimManual(unsealed,next()),/not_ready/);
+    assert.equal(await readManual(order),null);
+  });
+  await check("each manual provider preserves original ownership and staff evidence, with explicit atomic handover",async()=>{
+    for(const provider of ["uber_direct","just_eat_go","deliveroo_express","stuart","third_party"]){
+      const order=await readyOrder(), external=await proposed(order), claim=next();
+      const created=await claimManual(order,claim,provider);
+      assert.equal(created.created,true);
+      assert.equal(created.provider,provider);
+      assert.equal((await claimManual(order,next(),"stuart")).created,false);
+      assert.equal((await readManual(order)).claimId,claim);
+      await assert.rejects(()=>prepare(external),/booking_exists/);
+      await assert.rejects(()=>offerManual(order),/booking_exists/);
+      const transition=async()=>manualActor(db,f.owner,async()=>scalar(
+        "select public.mealdeck_ops_kds_transition_local_driver($1,$2,$3,$4,$5)",
+        [f.tenantId,f.locationId,order.orderId,(await f.card(order.orderId)).driverVersion,"with_driver"]));
+      await assert.rejects(transition,/handover_unverified/);
+      const unknown=await recordManual(order,claim,1,"uncertain");
+      assert.equal(unknown.version,2);
+      assert.equal((await recordManual(order,claim,1,"uncertain")).version,2);
+      const bookingRef=(provider==="uber_direct"?"del_":"booking_")+next().replaceAll("-","");
+      const booked=await recordManual(order,claim,2,"confirm_booking",bookingRef,450);
+      assert.equal(booked.state,"staff_recorded");
+      await assert.rejects(transition,/handover_unverified/);
+      await assert.rejects(()=>recordManual(order,claim,booked.version,"delivered","proof-first"),/transition_invalid/);
+      const handed=await recordManual(order,claim,booked.version,"handover","pickup-check");
+      assert.equal(handed.state,"handover_recorded");
+      assert.equal((await facts(order)).driver,"with_driver");
+      assert.equal((await recordManual(order,claim,booked.version,"handover","pickup-check")).version,handed.version);
+      const done=await recordManual(order,claim,handed.version,"delivered","delivery-proof");
+      assert.equal(done.state,"delivered_recorded");
+      assert.equal((await facts(order)).driver,"delivered");
+      assert.equal((await facts(order)).payment,"paid");
+      assert.equal(await get(order),null);
+    }
+  });
+  await check("manager fee exception needs current reviewed cap and preserves original customer payment",async()=>{
+    const order=await readyOrder(),claim=next();
+    await claimManual(order,claim);
+    const booked=await recordManual(order,claim,1,"confirm_booking","expensive-fixture",600);
+    assert.equal(booked.feeReviewRequired,true);
+    await assert.rejects(()=>recordManual(order,claim,booked.version,"handover","pickup-proof"),/fee_review_required/);
+    await assert.rejects(()=>recordManual(order,claim,booked.version,"approve_fee","review-ref"),/fee_review_required/);
+    await approveManual("stuart",650);
+    const reviewed=await recordManual(order,claim,booked.version,"approve_fee","review-ref");
+    assert.equal(reviewed.feeReviewRequired,false);
+    const handed=await recordManual(order,claim,reviewed.version,"handover","pickup-proof");
+    assert.equal(handed.state,"handover_recorded");
+    assert.equal((await facts(order)).payment,"paid");
+  });
+  if(db.native){
+    const clients=[new pg.Client(db.config),new pg.Client(db.config)];
+    try{
+      await Promise.all(clients.map(c=>c.connect()));
+      for(const client of clients) client.exec=sql=>client.query(sql);
+      const [first,second]=clients;
+      const race=async(winner,loser,expectLoser)=>{
+        await first.query("begin");
+        try{
+          await winner(first);
+          const outcome=expectLoser(loser(second));
+          for(let tries=0;tries<100;tries++){
+            if(await scalar("select exists(select 1 from pg_stat_activity where pid=$1 and wait_event_type='Lock')",[second.processID])){
+              await first.query("commit");await outcome;return;
+            }
+            await new Promise(resolve=>setTimeout(resolve,20));
+          }
+          assert.fail("expected contender to wait on shared order lock");
+        } finally {await first.query("rollback");}
+      };
+      await check("native manual, API and own-driver claims serialize on one order",async()=>{
+        for(const lane of ["api","own","manual"]){
+          const order=await readyOrder(),external=await proposed(order),claim=next();
+          const manual=client=>claimManual(order,claim,"stuart","fixture-account",{client});
+          const other=client=>lane==="api"?prepare(external,f.owner,client):lane==="own"?offerManual(order,client):claimManual(order,next(),"deliveroo_express","fixture-account",{client});
+          await race(manual,other,p=>lane==="manual"?p.then(x=>{assert.equal(x.created,false);assert.equal(x.claimId,claim);}):assert.rejects(p,/booking_exists/));
+          assert.equal((await readManual(order)).claimId,claim);
+        }
+      });
+    }finally{await Promise.all(clients.map(c=>c.end()));}
+  }
+
   console.log(
     `Verified ${passed} external courier behavior groups${db.native ? " including native races" : " with PGlite"}.`,
   );
