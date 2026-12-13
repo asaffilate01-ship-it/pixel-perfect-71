@@ -24,4 +24,4 @@ jobs:
         with:
           node-version: '22'
       - name: Offline regression tests
-        run: node --test integrations/taxnuvia-finance-draft/exporter.test.mjs
+        run: node --test integrations/taxnuvia-finance-draft/exporter.test.mjs integrations/taxnuvia-finance-draft/source-reader.check.mjs
