@@ -100,6 +100,7 @@ try {
     await db.query("update mealdeck_private.uber_assisted_approvals set enabled=false where connector_id=$1",[id]);
     await call("cancel",saved.version,{connector:id});
     await db.query("update mealdeck_private.marketplace_connectors set ingestion_mode='native_api' where id=$1",[id]);
+    await assert.rejects(()=>db.query("update mealdeck_private.marketplace_connectors set external_store_id=$2 where id=$1",[id,store+"-replacement"]),/identity_immutable/);
     await assert.rejects(()=>db.query("insert into mealdeck_private.marketplace_orders(connector_id,tenant_id,location_id,external_order_id) values($1,$2,$3,$4)",[id,f.tenantId,f.locationId,saved.externalOrderId]),/duplicate_requires_reconciliation/);
   }
   assert.deepEqual((await counts()).rows,before,"no direct or native orders created by assisted capture");
