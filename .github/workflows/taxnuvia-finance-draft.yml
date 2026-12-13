@@ -1,0 +1,27 @@
+name: TaxNuvia synthetic finance draft contract
+on:
+  pull_request:
+    paths:
+      - 'integrations/taxnuvia-finance-draft/**'
+      - '.github/workflows/taxnuvia-finance-draft.yml'
+  push:
+    branches:
+      - 'review/taxnuvia-finance-draft-exporters-20261213'
+    paths:
+      - 'integrations/taxnuvia-finance-draft/**'
+      - '.github/workflows/taxnuvia-finance-draft.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Offline regression tests
+        run: node --test integrations/taxnuvia-finance-draft/exporter.test.mjs
