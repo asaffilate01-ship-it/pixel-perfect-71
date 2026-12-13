@@ -23,6 +23,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Canonical delivery postcode readback and rejection copy
         run: bun test tests/mealdeck-delivery-postcode-notice.test.ts
+      - name: Bank statement intake regressions and lint
+        run: |
+          bun test tests/mealdeck-bank-statement-csv.test.ts
+          bunx eslint src/lib/mealdeck-bank-statement-csv.ts tests/mealdeck-bank-statement-csv.test.ts --rule 'prettier/prettier: off'
+      - name: Food Ludo safe connection retry contract
+        run: bun test tests/mealdeck-food-ludo-recovery.test.ts
       - name: Ongoing free own-driver delivery and December cutoff regressions
         run: bun test tests/mealdeck-delivery-pricing-policy.test.ts tests/mealdeck-hosted-delivery-minimum.test.ts tests/mealdeck-uber-checkout-pricing.test.ts
       - name: Expired unpaid checkout labels and strict KDS payment release contract

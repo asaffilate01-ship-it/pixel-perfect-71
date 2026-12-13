@@ -1,5 +1,6 @@
 import { readMealDeckBackendConfig, type MealDeckRuntimeEnv } from "./mealdeck-runtime-config";
 import {
+  cinemaPromoConfigMatches,
   cinemaPromoNextTransition,
   cinemaPromoPhase,
   MUNCHBOX_CINEMA_SCHEDULE,
@@ -28,11 +29,7 @@ export async function readLiveCinemaPromoStatus(
       cache: "no-store",
     });
     const data = response.ok ? await response.json() : null;
-    if (
-      data?.minimumPaidPence === MUNCHBOX_CINEMA_SCHEDULE.minimumPaidPence &&
-      Date.parse(data.closesAt) === Date.parse(MUNCHBOX_CINEMA_SCHEDULE.endsAt) &&
-      Date.parse(data.drawsAt) === Date.parse(MUNCHBOX_CINEMA_SCHEDULE.drawsAt)
-    ) {
+    if (cinemaPromoConfigMatches(data)) {
       configured = true;
       if (typeof data.claimBy === "string" && Number.isFinite(Date.parse(data.claimBy)))
         claimBy = data.claimBy;

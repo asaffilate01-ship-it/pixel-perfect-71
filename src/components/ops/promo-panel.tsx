@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { MUNCHBOX_CINEMA_SCHEDULE } from "@/lib/mealdeck-cinema-promotion";
+import { useEffect, useRef, useState } from "react";
+import { cinemaPromoConfigMatches } from "@/lib/mealdeck-cinema-promotion";
 import { opsRpc } from "@/lib/mealdeck-ops-browser";
 
 type Entry = {
@@ -18,49 +18,73 @@ const ukTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/London",
 });
 
-export function PromoPanel({ tenant, location }: { tenant: string; location: string }) {
-  const [draw, setDraw] = useState<Draw | null>(null);
+export function PromoPanel(props: { tenant: string; location: string }) {
+  return <ScopedPromoPanel key={JSON.stringify([props.tenant, props.location])} {...props} />;
+}
+
+function ScopedPromoPanel({ tenant, location }: { tenant: string; location: string }) {
+  const [loaded, setLoaded] = useState<{ scope: string; draw: Draw } | null>(null);
   const [message, setMessage] = useState("Loading promotion…");
   const [revision, refresh] = useState(0);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const mounted = useRef(false);
+  const drawInFlight = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const scope = JSON.stringify([tenant, location, revision]);
+  const draw = loaded?.scope === scope ? loaded.draw : null;
   useEffect(() => {
     let current = true;
-    opsRpc<{ minimumPaidPence?: number; drawsAt?: string } | null>("mealdeck_cinema_public")
-      .then(config => config?.minimumPaidPence === MUNCHBOX_CINEMA_SCHEDULE.minimumPaidPence &&
-        Date.parse(config.drawsAt ?? "") === Date.parse(MUNCHBOX_CINEMA_SCHEDULE.drawsAt)
+    setMessage("Loading promotion…");
+    opsRpc<unknown>("mealdeck_cinema_public")
+      .then(config => cinemaPromoConfigMatches(config)
         ? opsRpc<Draw | null>("mealdeck_ops_cinema_entries", { p_tenant: tenant, p_location: location })
         : null)
       .then((data) => {
         if (current) {
-          setDraw(data);
+          setLoaded(data ? { scope, draw: data } : null);
           setMessage(data ? "" : "The £10 draw is awaiting database activation.");
         }
       })
       .catch(() => {
         if (current) {
-          setDraw(null);
+          setLoaded(null);
           setMessage("Could not load promotion entries. Check your access and retry.");
         }
       });
     return () => {
       current = false;
     };
-  }, [tenant, location, revision]);
+  }, [tenant, location, scope]);
   async function publishWinner() {
     if (
-      busy ||
+      busy || drawInFlight.current || !draw?.drawReady || draw.winner || !draw.entries.length ||
       !window.confirm("Draw one random winning order and publish its raffle reference on MealDeck?")
     )
       return;
+    drawInFlight.current = true;
     setBusy(true);
     try {
+      const configuration = await opsRpc<unknown>("mealdeck_cinema_public");
+      if (!mounted.current) return;
+      if (!cinemaPromoConfigMatches(configuration)) {
+        setLoaded(null);
+        setMessage("Draw blocked: the £10 minimum, closing date or draw time is not verified. Check the MealDeck database.");
+        return;
+      }
       await opsRpc("mealdeck_ops_draw_cinema", { p_tenant: tenant, p_location: location });
-      refresh((n) => n + 1);
+      if (mounted.current) refresh((n) => n + 1);
     } catch {
-      setMessage("Could not confirm the draw. Refresh to check the recorded result.");
+      if (mounted.current) {
+        setLoaded(null);
+        setMessage("Could not confirm the draw. Refresh to check the recorded result.");
+      }
     } finally {
-      setBusy(false);
+      drawInFlight.current = false;
+      if (mounted.current) setBusy(false);
     }
   }
   const term = query.trim().toLowerCase();
@@ -76,7 +100,7 @@ export function PromoPanel({ tenant, location }: { tenant: string; location: str
         className="my-3 block h-auto w-full max-w-lg rounded-xl"
         alt="MealDeck Avengers: Doomsday ticket draw at Cineworld Luton, 16 December 2026 at 7:20pm" />
       <p>3–11 December 2026 · One entry per registered MealDeck order with a final paid total of £10 or more</p>
-      <button className="md-ops-button" onClick={() => refresh((n) => n + 1)}>
+      <button className="md-ops-button" disabled={busy} onClick={() => refresh((n) => n + 1)}>
         Refresh entries
       </button>
       <p role="status">{message}</p>
