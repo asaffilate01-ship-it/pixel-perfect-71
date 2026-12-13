@@ -1,0 +1,71 @@
+{
+  "version": "taxnuvia-finance-draft.v1",
+  "businessRef": "demo-business",
+  "currency": "GBP",
+  "records": [
+    {
+      "source": "mealdeck",
+      "eventId": "demo-mealdeck-original-order",
+      "economicRef": "demo-shared-order",
+      "kind": "sale",
+      "date": "2026-12-01",
+      "amountPence": 10000
+    },
+    {
+      "source": "mealdeck",
+      "eventId": "demo-mealdeck-allocation-1",
+      "economicRef": "demo-shared-refund-1",
+      "kind": "refund",
+      "date": "2026-12-02",
+      "amountPence": 600
+    },
+    {
+      "source": "mealdeck",
+      "eventId": "demo-mealdeck-allocation-2",
+      "economicRef": "demo-shared-refund-2",
+      "kind": "refund",
+      "date": "2026-12-02",
+      "amountPence": 400
+    },
+    {
+      "source": "dishbee",
+      "eventId": "demo-dishbee-pos-mirror",
+      "economicRef": "demo-shared-order",
+      "kind": "sale",
+      "date": "2026-12-01",
+      "amountPence": 10000
+    },
+    {
+      "source": "zoryn-pay",
+      "eventId": "demo-zoryn-pay-psp-refund-1",
+      "economicRef": "demo-shared-refund-1",
+      "kind": "refund",
+      "date": "2026-12-02",
+      "amountPence": 600
+    },
+    {
+      "source": "zoryn-pay",
+      "eventId": "demo-zoryn-pay-psp-refund-2",
+      "economicRef": "demo-shared-refund-2",
+      "kind": "refund",
+      "date": "2026-12-02",
+      "amountPence": 400
+    },
+    {
+      "source": "zoryn-pay",
+      "eventId": "demo-zoryn-pay-provider-fee",
+      "economicRef": "demo-fee-1",
+      "kind": "fee",
+      "date": "2026-12-02",
+      "amountPence": 200
+    },
+    {
+      "source": "zoryn-pay",
+      "eventId": "demo-zoryn-pay-payout-1",
+      "economicRef": "demo-settlement-1",
+      "kind": "settlement",
+      "date": "2026-12-03",
+      "amountPence": 8800
+    }
+  ]
+}
