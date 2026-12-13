@@ -2,7 +2,6 @@
 function makeContract() {
   const version = "taxnuvia-finance-draft.v1";
   const sources = ["mealdeck", "dishbee", "zoryn-pay"];
-  const kinds = ["sale", "refund", "fee", "settlement"];
   const units = { sale: "order-gross", refund: "refund-component", fee: "charged-fee", settlement: "merchant-payout" };
   const allowed = { mealdeck: ["sale", "refund"], dishbee: ["sale", "refund"], "zoryn-pay": ["refund", "fee", "settlement"] };
   const fail = (code) => { throw new Error(code); };
@@ -60,7 +59,12 @@ function makeContract() {
       "invalid_batch_size");
     return c;
   };
-  function normalize(source, r, s) {
+  function normalize(source, r, s, now) {
+    const recordDate = (timestamp) => {
+      const day = london(timestamp);
+      require(Date.parse(timestamp) <= Date.parse(now), "future_source_event");
+      return day;
+    };
     require(r && typeof r === "object", "invalid_source_row");
     // Narrow allowlisted projections of repository evidence, NOT unrestricted DB rows.
     if (source === "zoryn-pay") {
@@ -74,7 +78,7 @@ function makeContract() {
         r.account_role === "mapped-business" && allowed[source].includes(r.kind),
         "unverified_provider_finality");
       require(amount(r.amount_minor), "invalid_pence");
-      return [{localEventId:r.id,kind:r.kind,date:london(r.occurred_at),amountPence:r.amount_minor}];
+      return [{localEventId:r.id,kind:r.kind,date:recordDate(r.occurred_at),amountPence:r.amount_minor}];
     }
     require(r.tenant_id === s.tenantRef && r.location_id === s.scopeRef &&
       r.currency === "GBP" && ref(r.id), "source_scope_or_currency");
@@ -87,7 +91,7 @@ function makeContract() {
         r.review_hold === false && stamp(r.paid_at), "order_not_exportable");
       require(amount(r.total_pence), "invalid_pence");
       // One original order gross, NOT one row per tender/capture; refunded orders retain gross.
-      return [{localEventId:r.id,kind:"sale",date:london(r.paid_at),amountPence:r.total_pence}];
+      return [{localEventId:r.id,kind:"sale",date:recordDate(r.paid_at),amountPence:r.total_pence}];
     }
     if (source === "mealdeck" && r.type === "refund_allocation") {
       exact(r, ["type","id","tenant_id","location_id","currency","order_id","order_source",
@@ -96,7 +100,7 @@ function makeContract() {
         "refund_not_final");
       require(amount(r.amount_pence), "invalid_pence");
       // Existing report uses allocation creation date; do not override a conflicting provider date.
-      return [{localEventId:r.id,kind:"refund",date:london(r.created_at),amountPence:r.amount_pence}];
+      return [{localEventId:r.id,kind:"refund",date:recordDate(r.created_at),amountPence:r.amount_pence}];
     }
     if (source === "dishbee" && r.type === "epos_refund") {
       exact(r, ["type","id","tenant_id","location_id","currency","order_id","order_source",
@@ -111,7 +115,7 @@ function makeContract() {
         m.providerRefunded === (m.cardAmountPence > 0) &&
         m.providerOutcome === (m.cardAmountPence > 0 ? "confirmed" : "not_required"),
         "refund_allocations_need_review");
-      const d = london(m.completedAt);
+      const d = recordDate(m.completedAt);
       // Export components only. The parent refund is NEVER also exported.
       return [["card",m.cardAmountPence],["cash",m.cashAmountPence]].filter(x=>x[1]>0)
         .map(([t,p]) => ({localEventId:r.id+":"+t,kind:"refund",date:d,amountPence:p}));
@@ -169,7 +173,7 @@ function makeContract() {
     }
     const records=[], used=new Set();
     for (const r of input.rows) {
-      for (const event of normalize(source,r,input.scope)) {
+      for (const event of normalize(source,r,input.scope,now)) {
         const m=byLocal.get(event.localEventId);
         require(m && m.kind===event.kind && m.date===event.date && m.amountPence===event.amountPence,
           "missing_or_conflicting_mapping");
