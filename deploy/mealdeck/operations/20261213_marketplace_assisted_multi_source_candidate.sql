@@ -27,6 +27,13 @@ $$;
 create or replace function mealdeck_private.uber_assisted_exclude_live()
 returns trigger language plpgsql security definer set search_path='' as $$
 begin
+  -- A connector with any historical assisted order cannot be repurposed for another store.
+  -- Cutover is a change of ingestion mode, never a change of economic source identity.
+  if (new.platform is distinct from old.platform or new.external_store_id<>old.external_store_id
+      or new.tenant_id<>old.tenant_id or new.location_id<>old.location_id
+      or new.station_id<>old.station_id or new.brand_id is distinct from old.brand_id)
+    and exists(select 1 from mealdeck_private.uber_assisted_orders where connector_id=old.id)
+  then raise exception 'mealdeck_assisted_marketplace_identity_immutable'; end if;
   if (new.observe_enabled or new.enabled or new.ingestion_mode<>'bridge'
       or new.platform is distinct from old.platform or new.external_store_id<>old.external_store_id
       or new.tenant_id<>old.tenant_id or new.location_id<>old.location_id
