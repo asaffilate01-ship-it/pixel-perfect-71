@@ -112,6 +112,28 @@ function registerTests(test, contract, fixtures, exporterSource, exportedBuild, 
     eq(build("mealdeck",p).records[0].date,"2026-06-02");
     rejects(()=>build("mealdeck",mutate(p,x=>x.rows[0].paid_at="2026-06-31T12:00:00Z")),"order_not_exportable");
   });
+  test("distinct refunds with identical amounts and dates stay distinct",()=>{
+    const p=mutate(mealdeck,x=>{x.rows[2].amount_pence=600;x.mappings[2].amountPence=600;});
+    eq(contract.validatePack(build("mealdeck",p)).refundsPence,1200);
+  });
+  test("settlement input replay counts once and distinct payout aliases conflict",()=>{
+    const p=mutate(zoryn,x=>x.rows.push(x.rows.at(-1)));
+    eq(contract.validatePack(build("zoryn-pay",p)).settlementsPence,8800);
+    eq(contract.validatePack(build("zoryn-pay",p)).duplicateEvents,1);
+    const q=mutate(zoryn,x=>{
+      x.rows.push({...x.rows.at(-1),id:"demo-payout-second-alias"});
+      x.mappings.push({...x.mappings.at(-1),localEventId:"demo-payout-second-alias",eventId:"demo-zoryn-pay-other-payout"});
+    });
+    rejects(()=>build("zoryn-pay",q),"ambiguous_mapping");
+  });
+  test("future source facts cannot be represented as already final",()=>{
+    const p=mutate(mealdeck,x=>{
+      x.rows=[x.rows[0]];x.mappings=[x.mappings[0]];
+      x.rows[0].paid_at="2026-12-13T08:00:00Z";x.mappings[0].date="2026-12-13";
+      x.consent.to="2026-12-13";
+    });
+    rejects(()=>build("mealdeck",p),"future_source_event");
+  });
   test("unknown kinds, dates and envelope fields fail receiver bounds",()=>{
     rejects(()=>contract.validatePack({...combined,consent:"demo"}),"invalid_pack");
     rejects(()=>contract.validatePack(mutate(combined,x=>x.records[0].date="2026-02-31")),"invalid_record");
