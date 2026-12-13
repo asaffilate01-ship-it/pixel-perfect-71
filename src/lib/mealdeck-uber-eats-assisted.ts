@@ -4,6 +4,11 @@ const identity = z.string().min(1).max(200).refine((s) => s === s.trim() && !/[\
 const text = (max: number) => z.string().max(max).refine((s) => !/[\p{Cc}\p{Cf}]/u.test(s));
 const time = z.iso.datetime({ offset: true });
 const version = z.number().int().positive().safe();
+export const ASSISTED_MARKETPLACE_PLATFORMS = ["uber_eats", "just_eat", "deliveroo"] as const;
+export type AssistedMarketplacePlatform = (typeof ASSISTED_MARKETPLACE_PLATFORMS)[number];
+export const ASSISTED_MARKETPLACE_NAMES: Record<AssistedMarketplacePlatform, string> = {
+  uber_eats: "Uber Eats", just_eat: "Just Eat", deliveroo: "Deliveroo",
+};
 export const assistedUberSnapshotSchema = z.strictObject({
   displayReference: identity.refine((s) => s.length <= 80),
   fulfilment: z.enum(["collection", "platform_delivery"]),
@@ -42,6 +47,8 @@ export const assistedUberBoardSchema = z.strictObject({
   checkedAt: time,
   connections: z.array(z.strictObject({
     id: z.uuid(), label: z.string(), storeId: identity, station: z.string(),
+    // The older Uber-only board has no platform field.
+    platform: z.enum(ASSISTED_MARKETPLACE_PLATFORMS).default("uber_eats"),
     brand: z.string().nullable(), available: z.boolean(),
   })).max(100),
   orders: z.array(assistedUberOrderSchema).max(100),
@@ -77,14 +84,15 @@ export function assistedUberActions(order: AssistedUberOrder, available: boolean
 }
 
 /** Text only; never sent to a printer as a paid direct order. */
-export function assistedUberKitchenSlip(order: AssistedUberOrder, brand: string, station: string) {
+export function assistedUberKitchenSlip(order: AssistedUberOrder, brand: string, station: string, platform: AssistedMarketplacePlatform = "uber_eats") {
+  const name = ASSISTED_MARKETPLACE_NAMES[platform];
   return [
-    "MEALDECK · UBER EATS UK",
+    "MEALDECK · " + name.toUpperCase() + " UK",
     "STAFF TRANSCRIPTION — CHECK ORIGINAL MERCHANT ORDER",
     brand + " · " + station,
     "Order " + order.snapshot.displayReference,
     "Source ID " + order.externalOrderId,
-    order.snapshot.fulfilment === "collection" ? "Customer collection" : "Uber Eats courier",
+    order.snapshot.fulfilment === "collection" ? "Customer collection" : name + " courier",
     ...order.snapshot.items.flatMap((item) => [
       item.quantity + " × " + item.name,
       ...(item.modifiers ? ["  Modifiers: " + item.modifiers] : []),

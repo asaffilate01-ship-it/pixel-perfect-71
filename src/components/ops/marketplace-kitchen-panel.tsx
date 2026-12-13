@@ -958,7 +958,7 @@ function MarketplaceKitchenViews(props: MarketplacePanelProps) {
           disabled={props.active === false}
           onClick={() => setView("uber_assisted")}
         >
-          Uber Eats assisted
+          Staff-assisted orders
         </button>
       </div>
       {view === "uber_assisted" && props.active !== false ? (

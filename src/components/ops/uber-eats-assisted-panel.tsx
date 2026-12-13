@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { opsRpc } from "@/lib/mealdeck-ops-browser";
 import {
+  ASSISTED_MARKETPLACE_NAMES,
   assistedUberActions,
   assistedUberBoardSchema,
   assistedUberFresh,
@@ -21,10 +22,10 @@ const blankItem = () => ({ name: "", quantity: 1, modifiers: "", instructions: "
 const ukTime = (value: string) =>
   new Date(value).toLocaleString("en-GB", { timeZone: "Europe/London" }) + " UK";
 const confirmation: Record<ConfirmAction, string> = {
-  verify: "I checked the original Uber Eats order, exact store and order ID, food, allergens, acceptance, and zero cash due. It is still valid for preparation.",
-  ready: "All items are packed. I recorded readiness in the original Uber Eats merchant app and checked its current state.",
+  verify: "I checked the original merchant order, exact store and order ID, food, allergens, acceptance, and zero cash due. It is still valid for preparation.",
+  ready: "All items are packed. I recorded readiness in the original merchant app and checked its current state.",
   handover: "I physically checked the correct courier or collection customer, the original order reference and all sealed bags. Handover occurred.",
-  cancel: "I checked the original Uber Eats merchant app and confirmed this order was cancelled. Stop preparation.",
+  cancel: "I checked the original merchant app and confirmed this order was cancelled. Stop preparation.",
 };
 const confirmLabels: Record<ConfirmAction, string> = {
   verify: "Check original order",
@@ -88,8 +89,8 @@ function CaptureForm({
     }
   }
   return (
-    <section className="md-ops-card space-y-3 p-4" aria-label="Capture Uber Eats order">
-      <h3 className="font-bold md-ops-ink">Transcribe an Uber Eats order</h3>
+    <section className="md-ops-card space-y-3 p-4" aria-label={"Capture " + ASSISTED_MARKETPLACE_NAMES[connection.platform] + " order"}>
+      <h3 className="font-bold md-ops-ink">Transcribe a {ASSISTED_MARKETPLACE_NAMES[connection.platform]} order</h3>
       <p className="text-sm md-ops-muted">{connection.brand ?? connection.label} · {connection.station} · Store {connection.storeId}. Copy food data only. Do not include customer contact or payment information.</p>
       <fieldset disabled={disabled} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2" onChange={() => setConfirmed(false)}>
@@ -107,7 +108,7 @@ function CaptureForm({
           </label>
           <label className="text-sm font-semibold md-ops-ink">Fulfilment
             <select className="md-ops-field mt-1 w-full" value={fulfilment} onChange={(e) => setFulfilment(e.target.value === "collection" ? "collection" : "platform_delivery")}>
-              <option value="platform_delivery">Uber Eats courier</option><option value="collection">Customer collection</option>
+              <option value="platform_delivery">{ASSISTED_MARKETPLACE_NAMES[connection.platform]} courier</option><option value="collection">Customer collection</option>
             </select>
           </label>
         </div>
@@ -157,17 +158,18 @@ function AssistedTicket({
   const [copyNotice, setCopyNotice] = useState("");
   const allowed = assistedUberActions(order, connection?.available === true, now);
   const terminal = ["cancelled", "handover_recorded"].includes(order.state);
+  const platformName = connection ? ASSISTED_MARKETPLACE_NAMES[connection.platform] : "Marketplace (store unavailable)";
   return (
-    <article className="md-ops-card min-w-0 space-y-3 p-4" aria-label={"Assisted Uber Eats order " + order.snapshot.displayReference}>
+    <article className="md-ops-card min-w-0 space-y-3 p-4" aria-label={"Assisted " + platformName + " order " + order.snapshot.displayReference}>
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-xs font-bold uppercase md-ops-muted">Uber Eats · Staff-assisted · {connection?.brand ?? connection?.label ?? "Store unavailable"}</p>
+          <p className="text-xs font-bold uppercase md-ops-muted">{platformName} · Staff-assisted · {connection?.brand ?? connection?.label ?? "Store unavailable"}</p>
           <h3 className="break-all font-mono text-2xl font-black md-ops-ink">{order.snapshot.displayReference}</h3>
           <p className="break-all text-xs md-ops-muted">Original ID: {order.externalOrderId}</p>
         </div>
         <span className="rounded-lg border px-3 py-2 text-sm font-semibold">{assistedUberStateLabels[order.state]}</span>
       </header>
-      <p className="text-sm md-ops-muted">{order.snapshot.fulfilment === "collection" ? "Customer collection" : "Uber Eats courier"} · Placed {ukTime(order.snapshot.placedAt)}</p>
+      <p className="text-sm md-ops-muted">{order.snapshot.fulfilment === "collection" ? "Customer collection" : platformName + " courier"} · Placed {ukTime(order.snapshot.placedAt)}</p>
       {order.snapshot.notBefore && <p className="text-sm font-semibold">Prepare no earlier than {ukTime(order.snapshot.notBefore)}</p>}
       <p className="text-xs md-ops-muted">{order.checkedAt ? "Last staff source check: " + ukTime(order.checkedAt) : "Original order has not been confirmed by staff."}</p>
       {order.checkedAt && !assistedUberFresh(order.checkedAt, now, 15 * 60_000) && !terminal && <p className="rounded-lg border border-amber-300 p-2 text-sm font-semibold">Recheck the merchant order before continuing.</p>}
@@ -195,7 +197,7 @@ function AssistedTicket({
         {connection && !terminal && order.checkedAt && <button type="button" className="md-ops-button md-ops-secondary" disabled={disabled || !connection.available || !assistedUberFresh(order.checkedAt, now, 15 * 60_000)}
           onClick={async () => {
             try {
-              await navigator.clipboard.writeText(assistedUberKitchenSlip(order, connection.brand ?? connection.label, connection.station));
+              await navigator.clipboard.writeText(assistedUberKitchenSlip(order, connection.brand ?? connection.label, connection.station, connection.platform));
               setCopyNotice("Kitchen slip copied. No printer job was sent.");
             } catch { setCopyNotice("Clipboard unavailable. Use the original merchant ticket."); }
           }}>Copy kitchen slip</button>}
@@ -244,7 +246,7 @@ function AssistedSession({ tenantId, locationId, canManage }: Scope) {
       await read();
       if (alive.current) setNotice("");
     } catch {
-      if (alive.current) { setBoard(null); setNotice("Assisted connector not available. Use the original Uber Eats merchant app or ask your administrator to review setup."); }
+      if (alive.current) { setBoard(null); setNotice("Assisted connector not available. Use the original merchant app or ask your administrator to review setup."); }
     } finally {
       inFlight.current = false;
       if (alive.current) setBusy(false);
@@ -276,7 +278,7 @@ function AssistedSession({ tenantId, locationId, canManage }: Scope) {
       const current = await read();
       if (!current || !current.orders.some((o) => o.id === result.id && o.connectorId === connector && o.externalOrderId === external && o.version >= result.version))
         throw new Error("Unconfirmed readback");
-      setNotice("Saved staff evidence. Check the original Uber Eats order before further actions.");
+      setNotice("Saved staff evidence. Check the original merchant order before further actions.");
       return true;
     } catch {
       if (alive.current) {
@@ -292,21 +294,21 @@ function AssistedSession({ tenantId, locationId, canManage }: Scope) {
   const connection = board?.connections.find((c) => c.id === selected && c.available);
   const writable = canManage && fresh && !busy;
   return (
-    <section className="space-y-4" aria-label="Uber Eats UK assisted kitchen connector">
+    <section className="space-y-4" aria-label="Marketplace assisted kitchen connector">
       <div className="md-ops-card space-y-2 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-bold md-ops-ink">Uber Eats UK · Staff-assisted orders</h3>
+          <h3 className="font-bold md-ops-ink">Marketplace · Staff-assisted orders</h3>
           <button type="button" className="md-ops-button md-ops-secondary" disabled={busy} onClick={() => void refresh()}>{busy ? "Checking…" : "Refresh"}</button>
         </div>
         <p className="text-sm md-ops-muted">Use the original merchant app for acceptance, payment verification, ready updates and cancellations. MealDeck records staff evidence separately; no live feed is claimed.</p>
         {notice && <p role="status" className="text-sm font-semibold">{notice}</p>}
-        {board && !board.connections.some((c) => c.available) && <p className="text-sm font-semibold">No store has a current assisted-connector approval.</p>}
+        {board && !board.connections.some((c) => c.available) && <p className="text-sm font-semibold">No store has a current assisted-connector approval. Uber Eats, Just Eat and Deliveroo require individually verified store mappings.</p>}
         {board?.limited && <p role="alert" className="text-sm font-semibold">The board is limited. Check the original merchant app for other orders.</p>}
         {board && canManage && (
-          <label className="block text-sm font-semibold">Approved Uber Eats store
+          <label className="block text-sm font-semibold">Approved marketplace store
             <select className="md-ops-field mt-1 w-full" disabled={!writable} value={selected} onChange={(e) => setSelected(e.target.value)}>
               <option value="">Select store and brand</option>
-              {board.connections.filter((c) => c.available).map((c) => <option key={c.id} value={c.id}>{c.brand ?? c.label} · {c.station} · {c.storeId}</option>)}
+              {board.connections.filter((c) => c.available).map((c) => <option key={c.id} value={c.id}>{ASSISTED_MARKETPLACE_NAMES[c.platform]} · {c.brand ?? c.label} · {c.station} · {c.storeId}</option>)}
             </select>
           </label>
         )}
@@ -315,7 +317,7 @@ function AssistedSession({ tenantId, locationId, canManage }: Scope) {
         onCapture={(external, snapshot) => write(connection.id, external, "capture", 0, snapshot)} />}
       <div className="grid gap-3 lg:grid-cols-2">
         {board?.orders.map((order) => <AssistedTicket key={order.id + ":" + order.version} order={order}
-          connection={board.connections.find((c) => c.id === order.connectorId)} disabled={!writable} now={now}
+          connection={board.connections.find((c) => c.id === order.connectorId)} disabled={!writable || !board.connections.some(c => c.id === order.connectorId)} now={now}
           onAction={async (action, position, value) => { await write(order.connectorId, order.externalOrderId, action, order.version, null, position ?? null, value ?? null); }} />)}
       </div>
       {board && board.orders.length === 0 && <p className="text-sm md-ops-muted">No staff-assisted orders saved for this kitchen.</p>}
