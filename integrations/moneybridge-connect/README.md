@@ -1,0 +1,7 @@
+# MealDeck → MoneyBridge Connect (development contract only)
+
+Uses the exact portable MoneyBridge v1 server client from source commit 1979fd64ae5529f487dc8c593760de1f85379aff, blob 2110214d6d982deeacac31ddbd3b9ccc6ee23dc7. The adapter fixes the MealDeck product identity and sends one synthetic GBP-to-PK example. It has no runtime import, route, database access, invoice, order, kitchen, customer, employee, franchise or supplier data. It does not affect Stripe checkout, KDS, delivery or Dishbee data separation.
+
+Run `node --test integrations/moneybridge-connect/contract.test.mjs` in an isolated checkout. CI injects a synthetic transport and no secret or provider call. No external smoke or financial operation is performed.
+
+Future acceptance requires separately approved MoneyBridge sandbox and credentials, a distinct MealDeck principal/key, exact operator and tenant/location binding, explicit finance-role authorization and consent, authoritative supplier invoice or franchise settlement reference, durable request idempotency and reconciliation, signed event outbox, credential rotation and revocation. Do not pass buyer payment details or route restaurant checkout through this remittance adapter. Merchant acquiring and restaurant settlement remain separate. Never enable any live financial action merely because this contract passes.
