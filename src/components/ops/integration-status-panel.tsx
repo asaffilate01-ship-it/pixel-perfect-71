@@ -7,6 +7,7 @@ import {
   integrationStatusSchema,
   type MealDeckIntegrationStatus,
   type MealDeckMarketplaceReadiness,
+  type MealDeckCourierConfiguration,
 } from "@/lib/mealdeck-integration-status";
 
 const marketplaceNames = { deliveroo: "Deliveroo", uber_eats: "Uber Eats", just_eat: "Just Eat" };
@@ -131,6 +132,30 @@ export function MarketplaceReadinessCards({
   );
 }
 
+export function CourierConfigurationCards({ configuration }: { configuration: MealDeckCourierConfiguration | undefined }) {
+  const rows = configuration ? [
+    { label: "Uber Direct staff booking", present: configuration.uberDirectBookingApproval },
+    { label: "Just Eat Go staff booking", present: configuration.justEatGoBookingApproval },
+    { label: "Uber Direct automatic dispatch", present: configuration.uberAutomaticDispatchApproval },
+    { label: "Uber Direct quoted checkout", present: configuration.uberQuotedCheckoutSettingsPresent },
+  ] : [];
+  return (
+    <section className="border-t border-current/10 pt-4" aria-labelledby="courier-configuration-title">
+      <h3 id="courier-configuration-title" className="font-semibold md-ops-text">Courier dispatch and checkout</h3>
+      <p className="mt-1 text-sm leading-6 md-ops-muted">Approval settings only. No courier account, booking, database installation or live delivery was verified by this check.</p>
+      {!configuration ? <p role="status" className="mt-3 text-sm md-ops-muted">Courier configuration checks are not supplied by this server.</p> : (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {rows.map(row => <article key={row.label} className="min-w-0 rounded-xl border border-current/15 p-4">
+            <h4 className="font-semibold md-ops-text">{row.label}</h4>
+            <p className="mt-1 text-sm md-ops-muted">{row.present ? "Approval settings present · not commissioned by this check" : "Approval settings absent or invalid"}</p>
+          </article>)}
+        </div>
+      )}
+      <p className="mt-3 text-sm md-ops-muted">Quoted courier checkout is not connected to payment or receipt persistence. Continue using the current approved delivery policy until the new checkout and dispatch path is commissioned.</p>
+    </section>
+  );
+}
+
 export function IntegrationStatusPanel({
   tenantId,
   locationId,
@@ -236,7 +261,7 @@ export function IntegrationStatusPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="integration-status-title" className="text-lg font-semibold md-ops-text">
-            Payments, email &amp; marketplace connections
+            Payments, email, marketplace &amp; courier connections
           </h2>
           <p className="mt-1 text-sm md-ops-muted">
             Check the Luton setup and recorded marketplace activity without taking a payment or
@@ -337,6 +362,7 @@ export function IntegrationStatusPanel({
             ))}
           </ul>
           <MarketplaceReadinessCards reports={currentReport.marketplaces} />
+          <CourierConfigurationCards configuration={currentReport.courierConfiguration} />
           {copyFeedback && (
             <p className="text-sm md-ops-muted" role="status">
               {copyFeedback}

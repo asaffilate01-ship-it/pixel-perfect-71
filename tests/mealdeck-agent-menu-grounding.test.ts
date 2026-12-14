@@ -69,3 +69,15 @@ describe("MealDeck agent menu grounding — no live model", () => {
     expect(resolveAgentMenuSuggestions([], menu(), checkedAt, now)).toEqual([]);
   });
 });
+
+test("an unavailable or unpriced duplicate also invalidates the SKU in either ordering", () => {
+  for (const patch of [{ available: false }, { pricePence: null }]) {
+    for (const first of [true, false]) {
+      const catalogue = menu();
+      const items = catalogue[0]!.sections[0]!.items;
+      const duplicate = { ...items[0]!, ...patch };
+      if (first) items.unshift(duplicate); else items.push(duplicate);
+      expect(resolveAgentMenuSuggestions(["wings-6", "tenders"], catalogue, checkedAt, now).map(x => x.itemId)).toEqual(["tenders"]);
+    }
+  }
+});

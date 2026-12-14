@@ -296,20 +296,32 @@ for (const [engineName, engine] of engines) {
         await editor
           .getByRole("combobox", { name: "Preparation station", exact: true })
           .selectOption({ label: "Second preparation counter" });
+        const reviewedRouteWrites = (await currentCounts(page)).routeWrites;
         await editor.getByRole("button", { name: "Assign to kitchen", exact: true }).click();
-        await editor
-          .getByRole("button", { name: "Remove preparation route: Drinks counter", exact: true })
-          .click();
-        await waitFor(
-          async () =>
-            await editor
-              .getByRole("button", {
-                name: "Remove preparation route: Second preparation counter",
-                exact: true,
-              })
-              .isDisabled(),
-          "Last active route remains protected.",
-        );
+        const currentRouteState = () => page.evaluate(() => {
+          const product = window.__menuPublicationFixture.exportState().products.find(
+            (row) => row.item.item_name === "QA citrus cooler",
+          );
+          return { active: product?.item.active === true, routes: product?.routes.length ?? 0 };
+        });
+        const removeFirst = editor.getByRole("button", { name: "Remove preparation route: Drinks counter", exact: true });
+        const removeLast = editor.getByRole("button", { name: "Remove preparation route: Second preparation counter", exact: true });
+        await waitFor(async () => {
+          const state = await currentRouteState();
+          return state.active && state.routes === 2 &&
+            (await currentCounts(page)).routeWrites === reviewedRouteWrites + 1 &&
+            await removeFirst.isEnabled() && await removeLast.isEnabled();
+        }, "Second route must be durably saved and both route controls reconciled before removal.");
+        await removeFirst.click();
+        await waitFor(async () => {
+          const state = await currentRouteState();
+          return state.active && state.routes === 1 &&
+            (await currentCounts(page)).routeWrites === reviewedRouteWrites + 2 &&
+            (await removeFirst.count()) === 0 &&
+            (await removeLast.count()) === 1 &&
+            await removeLast.isDisabled() &&
+            await editor.getByText(/An active product must keep an active route/).isVisible();
+        }, "Last active route remains protected after the exact persisted removal is confirmed.");
         await page
           .getByRole("button", { name: "Simulate lost visibility reply", exact: true })
           .click();
