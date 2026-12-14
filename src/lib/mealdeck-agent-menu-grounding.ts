@@ -43,22 +43,23 @@ export function resolveAgentMenuSuggestions(
 
   const verified = new Map<string, VerifiedAgentMenuSuggestion>();
   const ambiguous = new Set<string>();
+  const encountered = new Set<string>();
   for (const brand of hydratedMenu) {
     for (const section of brand.sections) {
       for (const item of section.items) {
+        // Conflicting source identities are ambiguous even when one copy is unavailable or unpriced.
+        if (encountered.has(item.id)) {
+          verified.delete(item.id);
+          ambiguous.add(item.id);
+          continue;
+        }
+        encountered.add(item.id);
         if (
           item.available !== true ||
           item.pricePence === null ||
           !Number.isSafeInteger(item.pricePence) ||
           item.pricePence < 0
         ) continue;
-        // A conflicting SKU in the hydrated catalogue can no longer ground
-        // any agent answer, even when one of its records looks valid.
-        if (verified.has(item.id) || ambiguous.has(item.id)) {
-          verified.delete(item.id);
-          ambiguous.add(item.id);
-          continue;
-        }
         verified.set(item.id, {
           itemId: item.id,
           brandId: brand.id,
@@ -80,7 +81,7 @@ export function resolveAgentMenuSuggestions(
     ) continue;
     seen.add(candidate);
     const item = verified.get(candidate);
-    if (!item) continue;
+    if (!item || ambiguous.has(candidate)) continue;
     results.push(item);
     if (results.length === MAX_RESULTS) break;
   }

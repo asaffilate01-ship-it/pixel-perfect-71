@@ -757,3 +757,21 @@ describe("private payment and email setup checks", () => {
     }
   });
 });
+
+test("courier approval checks are read-only and cannot claim live commissioning", async () => {
+  const f = fixture();
+  const off = await inspect(f);
+  expect(off.report.courierConfiguration).toEqual({ uberDirectBookingApproval: false, justEatGoBookingApproval: false, uberAutomaticDispatchApproval: false, uberQuotedCheckoutSettingsPresent: false });
+  const signed = await inspect(fixture(), { ...env,
+    MEALDECK_COURIER_BOOKING_ENABLED: "true", MEALDECK_COURIER_BOOKING_APPROVAL: "signed-off",
+    MEALDECK_UBER_DIRECT_BOOKING_APPROVAL: "signed-off", MEALDECK_JUST_EAT_GO_BOOKING_APPROVAL: "signed-off",
+    MEALDECK_UBER_DIRECT_AUTO_DISPATCH_ENABLED: "true", MEALDECK_UBER_DIRECT_AUTO_DISPATCH_APPROVAL: "signed-off",
+    MEALDECK_UBER_DIRECT_AUTO_DISPATCH_MAX_PENCE: "500", MEALDECK_UBER_DIRECT_ALL_IN_PRICE_APPROVAL: "signed-off",
+    MEALDECK_UBER_DIRECT_CHECKOUT_ENABLED: "true", MEALDECK_UBER_DIRECT_CHECKOUT_APPROVAL: "signed-off", MEALDECK_UBER_DIRECT_APPROVAL: "signed-off",
+    MEALDECK_UBER_DIRECT_CHECKOUT_MAX_COST_PENCE: "500", MEALDECK_UBER_DIRECT_CHECKOUT_MAX_MERCHANT_PENCE: "300",
+    MEALDECK_UBER_DIRECT_CHECKOUT_POLICY_VERSION: "fixture-v1", MEALDECK_UBER_DIRECT_CHECKOUT_FUNDING: "subsidised", MEALDECK_UBER_DIRECT_CHECKOUT_SUBSIDY_PENCE: "200",
+  });
+  expect(signed.report.courierConfiguration).toEqual({ uberDirectBookingApproval: true, justEatGoBookingApproval: true, uberAutomaticDispatchApproval: true, uberQuotedCheckoutSettingsPresent: true });
+  expect(JSON.stringify(signed.report.courierConfiguration)).not.toContain("fixture-v1");
+  expect(f.calls.every(call => ["integrationfixture.supabase.co", "api.stripe.com"].includes(call.host))).toBe(true);
+});

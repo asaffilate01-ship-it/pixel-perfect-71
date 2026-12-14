@@ -248,4 +248,31 @@ grant execute on function public.mealdeck_ops_manual_courier_claim(uuid,uuid,uui
   public.mealdeck_ops_manual_courier_read(uuid,uuid,uuid),
   public.mealdeck_ops_manual_courier_record(uuid,uuid,uuid,uuid,integer,text,text,integer,boolean)
   to authenticated;
+-- Authenticated staff board, not an authority to submit a dashboard job.
+-- No addresses, phone numbers, credentials or provider network calls.
+create function public.mealdeck_ops_manual_courier_board(p_tenant uuid,p_location uuid)
+returns jsonb language plpgsql stable security definer set search_path='' set timezone='UTC' as $$
+declare accounts jsonb; claims jsonb; limited boolean;
+begin
+  perform mealdeck_private.manual_courier_assert_scope(p_tenant,p_location);
+  select coalesce(jsonb_agg(jsonb_build_object('provider',a.provider,'accountRef',a.account_ref,
+    'maxFeePence',a.max_fee_pence,'approvedUntil',a.approved_until) order by a.provider,a.account_ref),'[]'::jsonb)
+    into accounts from (select * from mealdeck_private.manual_courier_approvals
+      where tenant_id=p_tenant and location_id=p_location and approved_until>now()
+      order by provider,account_ref limit 100)a;
+  with candidates as (
+    select c.*,row_number() over(order by (state='delivered_recorded'),updated_at desc,order_id) as pos
+    from mealdeck_private.manual_courier_claims c where tenant_id=p_tenant and location_id=p_location
+      and (state<>'delivered_recorded' or updated_at>=now()-interval '24 hours')
+  )
+  select coalesce(jsonb_agg(mealdeck_private.manual_courier_summary(c,false) order by q.pos)
+    filter(where q.pos<=100),'[]'::jsonb),coalesce(max(q.pos)>100,false) into claims,limited
+    from candidates q join mealdeck_private.manual_courier_claims c on c.order_id=q.order_id;
+  limited:=limited or (select count(*)>100 from mealdeck_private.manual_courier_approvals
+    where tenant_id=p_tenant and location_id=p_location and approved_until>now());
+  return jsonb_build_object('tenantId',p_tenant,'locationId',p_location,'checkedAt',now(),
+    'accounts',accounts,'claims',claims,'limited',limited);
+end $$;
+revoke all on function public.mealdeck_ops_manual_courier_board(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.mealdeck_ops_manual_courier_board(uuid,uuid) to authenticated;
 commit;

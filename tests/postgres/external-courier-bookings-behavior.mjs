@@ -820,6 +820,11 @@ try {
     await assert.rejects(()=>claimManual(order,next(),"stuart","fixture-account",{location:next()}),/forbidden/);
     await assert.rejects(()=>claimManual(order,next()),/disabled/);
     for(const provider of ["uber_direct","just_eat_go","deliveroo_express","stuart","third_party"]) await approveManual(provider);
+    const report=await manualRpc("board",[]);
+    assert.equal(report.tenantId,f.tenantId); assert.equal(report.locationId,f.locationId);
+    assert.equal(report.accounts.length,5); assert.deepEqual(report.claims,[]);
+    await assert.rejects(()=>manualRpc("board",[],{actor:f.customer}),/forbidden/);
+    await assert.rejects(()=>manualRpc("board",[],{aal:"aal1"}),/mfa_required/);
     const unsealed=await readyOrder(null,false);
     await assert.rejects(()=>claimManual(unsealed,next()),/not_ready/);
     assert.equal(await readManual(order),null);
@@ -832,11 +837,18 @@ try {
       assert.equal(created.provider,provider);
       assert.equal((await claimManual(order,next(),"stuart")).created,false);
       assert.equal((await readManual(order)).claimId,claim);
+      const boardClaim=(await manualRpc("board",[])).claims.find(row=>row.orderId===order.orderId);
+      assert.equal(boardClaim.claimId,claim); assert.equal(boardClaim.created,false);
       await assert.rejects(()=>prepare(external),/booking_exists/);
       await assert.rejects(()=>offerManual(order),/booking_exists/);
-      const transition=async()=>manualActor(db,f.owner,async()=>scalar(
-        "select public.mealdeck_ops_kds_transition_local_driver($1,$2,$3,$4,$5)",
-        [f.tenantId,f.locationId,order.orderId,(await f.card(order.orderId)).driverVersion,"with_driver"]));
+      const transition=async()=>{
+        // The fixture card read uses its own asActor session. Finish it first;
+        // nesting it inside manualActor would clear auth.uid() before mutation.
+        const version=(await f.card(order.orderId)).driverVersion;
+        return manualActor(db,f.owner,()=>scalar(
+          "select public.mealdeck_ops_kds_transition_local_driver($1,$2,$3,$4,$5)",
+          [f.tenantId,f.locationId,order.orderId,version,"with_driver"]));
+      };
       await assert.rejects(transition,/handover_unverified/);
       const unknown=await recordManual(order,claim,1,"uncertain");
       assert.equal(unknown.version,2);

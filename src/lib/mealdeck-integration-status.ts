@@ -28,6 +28,14 @@ export const marketplaceReadinessSchema = z.strictObject({
 });
 export type MealDeckMarketplaceReadiness = z.infer<typeof marketplaceReadinessSchema>;
 
+export const courierConfigurationSchema = z.strictObject({
+  uberDirectBookingApproval: z.boolean(),
+  justEatGoBookingApproval: z.boolean(),
+  uberAutomaticDispatchApproval: z.boolean(),
+  uberQuotedCheckoutSettingsPresent: z.boolean(),
+});
+export type MealDeckCourierConfiguration = z.infer<typeof courierConfigurationSchema>;
+
 export const integrationStatusSchema = z
   .strictObject({
     checkedAt: z.iso.datetime(),
@@ -35,6 +43,8 @@ export const integrationStatusSchema = z
     locationId: z.uuid(),
     mode: z.enum(["test", "live", "unconfigured"]),
     acceptingOnlineOrders: z.boolean(),
+    // Optional for older servers; configuration is not proof of provider or DB commissioning.
+    courierConfiguration: courierConfigurationSchema.optional(),
     // Older deployed status handlers still return the original eight checks.
     marketplaces: z
       .array(marketplaceReadinessSchema)

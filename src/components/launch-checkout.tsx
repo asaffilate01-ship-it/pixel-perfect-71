@@ -80,7 +80,7 @@ import { parseKerbsideVehicle, type MealDeckOpeningOffer } from "@/lib/mealdeck-
 import { customerOrderElapsedMinutes } from "@/lib/mealdeck-customer-order-timing";
 import { normaliseUkPostcode, ownDriverShortfallPence, parseOwnDriverAddress } from "@/lib/mealdeck-own-driver-delivery";
 import { mealDeckDeliveryPolicy } from "@/lib/mealdeck-delivery-pricing-policy";
-import { deliveryAreaRejectionMessage } from "@/lib/mealdeck-delivery-postcode-notice";
+import { deliveryAreaRejectionMessage, parseDeliveryAreaReadback } from "@/lib/mealdeck-delivery-postcode-notice";
 import { orderDisplayNumber } from "@/lib/mealdeck-order-number";
 import {
   isExpiredUnpaidReceipt,
@@ -1416,6 +1416,10 @@ function LaunchCheckoutView({
   }
   useEffect(() => {
     if (!hold || orderId || whatsAppDraft || fulfilment !== "delivery") return;
+    deliveryLookupGeneration.current += 1;
+    setCheckingDeliveryArea(false);
+    setDeliveryArea(null);
+    setDeliveryAreaIssue(null);
     setFulfilment(null);
     setQuote(null);
     setReviewConfirmed(false);
@@ -1423,7 +1427,11 @@ function LaunchCheckoutView({
   }, [hold, orderId, whatsAppDraft, fulfilment]);
 
   function chooseFulfilment(next: Fulfilment) {
-    if (whatsAppDraft) return;
+    if (whatsAppDraft || next === fulfilment) return;
+    deliveryLookupGeneration.current += 1;
+    setCheckingDeliveryArea(false);
+    setDeliveryArea(null);
+    setDeliveryAreaIssue(null);
     setFulfilment(next);
     setQuote(null);
     setReviewConfirmed(false);
@@ -1435,7 +1443,9 @@ function LaunchCheckoutView({
     }
   }
   async function checkDeliveryArea() {
+    if (fulfilment !== "delivery" || hold) return;
     const generation = ++deliveryLookupGeneration.current;
+    setCheckingDeliveryArea(false);
     const postcode = normaliseUkPostcode(deliveryAddress.postcode);
     setDeliveryArea(null);
     setDeliveryAreaIssue(null);
@@ -1446,22 +1456,11 @@ function LaunchCheckoutView({
     setCheckingDeliveryArea(true);
     try {
       const result = await checkoutRequest("guest", { action: "delivery_area", postcode });
-      if (generation !== deliveryLookupGeneration.current) return;
-      if (
-        typeof result.eligible !== "boolean" ||
-        result.postcode !== postcode ||
-        (result.eligible
-          ? typeof result.distanceMetres !== "number"
-          : typeof result.distanceMetres !== "number" && result.distanceMetres !== null)
-      )
-        throw new Error("Please check your postcode again.");
-      setDeliveryArea({
-        postcode,
-        eligible: result.eligible,
-        distanceMetres: typeof result.distanceMetres === "number" ? result.distanceMetres : null,
-      });
-      if (!result.eligible)
-        setDeliveryAreaIssue(deliveryAreaRejectionMessage(result.distanceMetres ?? null));
+      if (!alive.current || generation !== deliveryLookupGeneration.current) return;
+      const area = parseDeliveryAreaReadback(result, postcode);
+      if (!area) throw new Error("Please check your postcode again.");
+      setDeliveryArea(area);
+      if (!area.eligible) setDeliveryAreaIssue(deliveryAreaRejectionMessage(area.distanceMetres));
     } catch (error) {
       if (generation === deliveryLookupGeneration.current)
         setDeliveryAreaIssue(
