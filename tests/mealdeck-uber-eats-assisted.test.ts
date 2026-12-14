@@ -60,3 +60,17 @@ describe("Uber Eats staff-assisted workflow contracts", () => {
     expect(assistedUberBoardSchema.safeParse({...board,orders:[{...fixture,state:"delivered"}]}).success).toBe(false);
   });
 });
+
+test("assisted board and kitchen slip distinguish three sources and retain legacy Uber readback", () => {
+  const legacy = { id: connectorId, label:"Test store", storeId:"store-a", station:"Hot", brand:null, available:true };
+  const b = { tenantId:id,locationId:connectorId,checkedAt:stamp,connections:[legacy],orders:[fixture],limited:false };
+  expect(assistedUberBoardSchema.parse(b).connections[0]?.platform).toBe("uber_eats");
+  for (const [platform, label] of [["just_eat","JUST EAT"],["deliveroo","DELIVEROO"]] as const) {
+    expect(assistedUberBoardSchema.parse({...b,connections:[{...legacy,platform}]}).connections[0]?.platform).toBe(platform);
+    const slip = assistedUberKitchenSlip(fixture,"Brand","Station",platform);
+    expect(slip).toContain("MEALDECK · " + label);
+    expect(slip).not.toContain("UBER EATS");
+    expect(slip).toContain("Not a payment receipt");
+  }
+  expect(assistedUberBoardSchema.safeParse({...b,connections:[{...legacy,platform:"stuart"}]}).success).toBe(false);
+});
