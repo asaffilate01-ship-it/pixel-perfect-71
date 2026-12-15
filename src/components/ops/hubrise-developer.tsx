@@ -3,8 +3,25 @@ import { initializeMealDeckOpsClient } from "@/lib/mealdeck-ops-browser";
 import { actions, label } from "../../../tools/hubrise-kds/actions.mjs";
 
 type Ticket = { id: string; channel: string; status: string; items: string[]; totals: string[]; created: string };
-type Result = { configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
+type Result = { ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
 type Event = { time: string; event: string; id?: string; status?: string };
+
+const issues: Record<string,string> = {
+  session_missing: "MealDeck could not recover this connection session. Check cookies on this site and restart Connect HubRise.",
+  session_changed: "Another connection was started. Use the newest MealDeck tab.",
+  code_format: "Enter only the code shown by HubRise.",
+  code_rejected: "HubRise rejected the code (400). It may have expired or already been used.",
+  credentials_rejected: "HubRise rejected the client credentials (401). Check the developer client ID and secret in Lovable before retrying.",
+  state_mismatch: "HubRise returned a different authorisation session. This connection was refused.",
+  wrong_location: "HubRise returned a different account or location. Choose Meal Deck LUTON (1jrrr-0).",
+  exchange_unreachable: "The MealDeck server could not reach the HubRise token service.",
+  exchange_failed: "The HubRise token service returned an unexpected status.",
+  invalid_reply: "HubRise did not return a usable token.",
+  orders_unavailable: "The saved HubRise session could not read orders. Refresh before reconnecting.",
+  token_missing: "HubRise approved the connection but the browser did not retain it.",
+  staff: "MealDeck could not verify staff access. Sign in again and select Luton.",
+};
+class ConnectionIssue extends Error {}
 
 export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; locationId: string }) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -25,7 +42,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
     try {
       const db = await initializeMealDeckOpsClient();
       const session = (await db.auth.getSession()).data.session;
-      if (!session) throw Error();
+      if (!session) throw new ConnectionIssue("staff");
       const post = async (command: string, payload = {}): Promise<Result> => {
         const res = await fetch("/api/ops/hubrise", {
           method: "POST", cache: "no-store", credentials: "same-origin",
@@ -33,7 +50,13 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
           body: JSON.stringify({ tenantId, locationId, action: command, ...payload }),
           signal: AbortSignal.timeout(25000),
         });
-        if (!res.ok) throw Error();
+        if (!res.ok) {
+          const failure = await res.json().catch(() => null);
+          const reason: unknown = failure?.reason;
+          if (typeof reason === "string" && Object.hasOwn(issues, reason)) throw new ConnectionIssue(reason);
+          if (res.status === 403) throw new ConnectionIssue("staff");
+          throw Error();
+        }
         return res.json();
       };
       let result = await post(action, fields);
@@ -45,6 +68,8 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
         return;
       }
       if (result.url) {
+        const state = new URL(result.url).searchParams.get("state");
+        if (!state || !(await post("check", {state})).ready) throw new ConnectionIssue("session_missing");
         setMode("code");
         setUrl(result.url);
         return;
@@ -53,6 +78,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
         if (action === "update") record("confirmed", { id: fields["id"], status: fields["to"] });
         else record("connected");
         result = await post("tickets");
+        if (!result.connected) throw new ConnectionIssue("token_missing");
       }
       setMode(result.connected ? "connected" : "offline");
       setTickets(result.orders ?? []);
@@ -60,13 +86,14 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
         if (!events.current.some(e => e.event === "received" && e.id === id && e.status === status))
           record("received", {id,status});
       }
-    } catch {
-      record(action + " failed");
+    } catch (error) {
+      const reason = error instanceof ConnectionIssue ? error.message : "";
+      record(action + " failed" + (reason ? " · " + reason : ""));
       setTickets([]);
       setMode("error");
       setUrl("");
-      setMessage(action === "update" ? "Status uncertain. Refresh before trying again." :
-        "Check your staff login and HubRise connection, then refresh or reconnect.");
+      setMessage(issues[reason] ?? (action === "update" ? "Status uncertain. Refresh before trying again." :
+        "The connection request failed. Refresh to check its status."));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -97,7 +124,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
       checking: "Checking access…", missing: "HubRise developer credentials are missing on this server.",
       offline: "Disconnected. Connect to check the developer credentials.",
       connected: "Connected · Developer Tools orders from the past 24 hours · Refreshes every 20 seconds",
-      code: "Choose Meal Deck → LUTON (1jrrr-0) in HubRise. Enter the one-time code here within 10 minutes.",
+      code: "Browser session verified. Choose Meal Deck → LUTON (1jrrr-0) in HubRise. Enter the one-time code here within 10 minutes.",
     } as Record<string,string>)[mode]}</p>
     <div className="flex flex-wrap gap-2">
       {(mode === "offline" || mode === "error") && <button type="button" className={button} disabled={busy}
@@ -112,7 +139,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
       e.preventDefault();
       const code = String(new FormData(e.currentTarget).get("code") ?? "");
       e.currentTarget.reset();
-      void run("connect", {code});
+      void run("connect", {code, state: new URL(url).searchParams.get("state") ?? ""});
     }}>
       <a href={url} target="_blank" rel="noreferrer" className="underline">Open HubRise</a>
       <input aria-label="One-time HubRise code" className="rounded border p-2" type="password" name="code"

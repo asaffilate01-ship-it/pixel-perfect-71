@@ -34,6 +34,12 @@ export async function hosted({client,secret,identity,cookies,input,request=fetch
     return {};
   }
   const {state,token}=await open();
+  const problem=(reason,status=403)=>reply({error:true,reason},status);
+  if(input.action==='check'){
+    if(!state)return problem('session_missing');
+    if(!input.state||state!==input.state)return problem('session_changed');
+    return reply({ready:true});
+  }
   if(input.action==='authorize'){
     const nonce=crypto.randomUUID();
     const params=new URLSearchParams({client_id:client,scope:'location[orders.write]',
@@ -41,17 +47,31 @@ export async function hosted({client,secret,identity,cookies,input,request=fetch
     return reply({url:oauth+'authorize?'+params},200,await seal({state:nonce},600));
   }
   if(input.action==='connect'){
-    if(!state||!input.code)return fail();
-    const res=await request(oauth+'token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
-      headers:{Authorization:'Basic '+btoa(client+':'+secret)},body:new URLSearchParams({code:input.code})});
-    const result=res.ok?await res.json():null;
-    if(result?.account_id!==account||result.location_id!==location||result.state!==state||
-       typeof result.access_token!=='string'||!result.access_token)
-      return reply({error:true},403,cookie('',0));
+    if(!state)return problem('session_missing');
+    if(input.state!==state)return problem('session_changed');
+    const code=input.code?.trim();
+    if(!code||/\s/.test(code))return problem('code_format',400);
+    let res;
+    try {
+      res=await request(oauth+'token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+        headers:{Authorization:'Basic '+btoa(client+':'+secret),
+          'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
+        body:new URLSearchParams({code}).toString()});
+    } catch { return problem('exchange_unreachable',502); }
+    if(res.status===401)return problem('credentials_rejected');
+    if(res.status===400)return problem('code_rejected',400);
+    if(!res.ok)return problem('exchange_failed',502);
+    const result=await res.json().catch(()=>null);
+    if(typeof result?.access_token!=='string'||!result.access_token)return problem('invalid_reply',502);
+    if(result.state!==state)return problem('state_mismatch');
+    if(result.account_id!==account||result.location_id!==location)return problem('wrong_location');
     return reply({connected:true},200,await seal({token:result.access_token},3600));
   }
   if(!token)return reply({configured:true,connected:false});
-  if(input.action==='tickets')return reply({connected:true,orders:await receive(token,request,now)});
+  if(input.action==='tickets'){
+    try { return reply({connected:true,orders:await receive(token,request,now)}); }
+    catch { return problem('orders_unavailable',502); }
+  }
   const {id,from,to}=input;
   if(input.action!=='update'||!/^[a-z0-9-]{1,60}$/i.test(id)||!Object.hasOwn(actions,from)||
      !actions[from].includes(to))return fail();
