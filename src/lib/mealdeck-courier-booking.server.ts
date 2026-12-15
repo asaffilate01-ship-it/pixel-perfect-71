@@ -375,6 +375,9 @@ export async function handleCourierBookingRequest(
         "This kitchen is not available for courier booking.",
         403,
       );
+    if (input.locationId === "a0ba64ac-e268-44d3-8345-fce8d24999b6" &&
+        (input.provider !== "uber_direct" || env["MEALDECK_LUTON_BRIDGE_DISPATCH"] === "enabled"))
+      throw new CheckoutProblem("not_permitted", "Check the Luton courier booking route before dispatch.", 403);
     const actor = await verifiedPaymentUser(request, clients.publicClient, automatic ? "always" : true);
     const existing = await rpcRecord(
       clients,

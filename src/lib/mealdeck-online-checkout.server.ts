@@ -1,3 +1,4 @@
+import { lutonReceiptTracking } from "./mealdeck-luton-receipt-tracking.server";
 import { createHash } from "node:crypto";
 import { parseCustomerCommsAction } from "./mealdeck-order-comms";
 import { verifyOwnDriverPayment } from "./mealdeck-own-driver-payment.server";
@@ -592,6 +593,17 @@ export async function handleOnlineCheckoutRequest(
           if (marker["applied"] === true) receipt["staffVoucherApplied"] = true;
         } catch { /* Historical receipt stays readable if extension is absent. */ }
       }
+      delete receipt["courierTracking"];
+      const tracking = await lutonReceiptTracking({
+        env, locationId: clients.config.locationId, orderId: parsed.data.orderId, receipt,
+        lookup: async (order,code) => {
+          const {data,error} = await clients.service.rpc("public_mealdeck_order_tracking_v2",{
+            p_order:order,p_handoff_code:code,
+          }).abortSignal(AbortSignal.timeout(2500));
+          return error ? null : data;
+        },
+      });
+      if (tracking) receipt["courierTracking"] = tracking;
       return Response.json({ receipt }, { headers: NO_STORE });
     }
     // Order communications must remain accessible after the kitchen closes.
