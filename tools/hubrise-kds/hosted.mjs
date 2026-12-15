@@ -1,5 +1,5 @@
 import {account,location,oauth,endpoint,project,receive} from './protocol.mjs';
-import {actions} from './actions.mjs';
+import {actions,allowed} from './actions.mjs';
 
 const bytes=new TextEncoder();
 const encode=data=>btoa(String.fromCharCode(...new Uint8Array(data)));
@@ -92,7 +92,7 @@ export async function hosted({client,secret,identity,cookies,input,request=fetch
     return res.ok?project(await res.json()):null;
   };
   const before=await call('GET');
-  if(before?.id!==id||before.status!==from)return fail(409);
+  if(before?.id!==id||before.status!==from||!allowed(before).includes(to))return fail(409);
   const after=await call('PATCH');
   if(after?.id!==id||after.status!==to)return fail(409);
   return reply({connected:true,id,status:to});

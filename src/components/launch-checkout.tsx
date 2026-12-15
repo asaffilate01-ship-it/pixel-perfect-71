@@ -177,6 +177,7 @@ type Quote = {
   notes?: string | null;
 };
 type Receipt = {
+  courierTracking?: string;
   orderId: string;
   quoteId: string;
   status: string;
@@ -500,9 +501,9 @@ function ReceiptProgress({ receipt }: { receipt: Receipt }) {
         {receipt.completedAt
           ? "Thanks for ordering with MealDeck. Enjoy your food."
           : receipt.fulfilment === "delivery" && receipt.driverHandoverAt
-            ? "Your order is with our driver. We will update this page when delivery is confirmed."
+            ? "Your order is with the driver. We will update this page when delivery is confirmed."
             : receipt.fulfilment === "delivery" && receipt.readyForCollectionAt
-              ? "Your order is packed and ready for our driver."
+              ? "Your order is packed and ready for the driver."
               : receipt.readyForCollectionAt
                 ? "Your complete order is packed and ready. Give your collection code to the team at handover."
                 : receipt.preparingAt
@@ -2009,7 +2010,7 @@ function LaunchCheckoutView({
                           : "Approx. pickup " + clock(receipt.estimatedReadyAt)}
                         <small>
                           {receipt.fulfilment === "delivery"
-                            ? "Our own driver will deliver within the Luton delivery area. There is no live GPS tracking."
+                            ? "Follow delivery updates on your order confirmation page."
                             : `About ${receipt.collectionEstimateMinutes} minutes from payment. Follow the live ready status before collecting.`}
                         </small>
                       </p>
@@ -2111,6 +2112,13 @@ function LaunchCheckoutView({
                       />
                     )}
                   {receipt.verifiedPaid && <ReceiptProgress receipt={receipt} />}
+                  {receipt.verifiedPaid && receipt.fulfilment === "delivery" &&
+                    !receipt.held && !receipt.completedAt && !receipt.deliveredAt &&
+                    receipt.paymentStatus === "paid" && receipt.courierTracking?.startsWith("https://") && (
+                      <a className="inline-flex min-h-12 items-center rounded-xl bg-black px-5 font-bold text-white"
+                         target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+                         href={receipt.courierTracking}>Track your courier ↗</a>
+                    )}
                   {receipt.verifiedPaid && !receipt.completedAt && !receipt.held &&
                     receipt.paymentStatus !== "refunded" &&
                     (receipt.fulfilment === "pickup" || receipt.fulfilment === "curbside") && (
