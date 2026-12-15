@@ -51,13 +51,23 @@ export async function hosted({client,secret,identity,cookies,input,request=fetch
     if(input.state!==state)return problem('session_changed');
     const code=input.code?.trim();
     if(!code||/\s/.test(code))return problem('code_format',400);
+    // Older Workers reject redirect: error. Manual mode never follows a
+    // redirect, and the status checks below refuse every redirect response.
+    let authorization;
+    try { authorization='Basic '+btoa(client+':'+secret); }
+    catch { return problem('credential_format',502); }
     let res;
     try {
-      res=await request(oauth+'token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
-        headers:{Authorization:'Basic '+btoa(client+':'+secret),
+      res=await request(oauth+'token',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(12000),
+        headers:{Authorization:authorization,
           'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
         body:new URLSearchParams({code}).toString()});
-    } catch { return problem('exchange_unreachable',502); }
+    } catch (err) {
+      return problem(['TimeoutError','AbortError'].includes(err?.name)
+        ? 'exchange_timeout' : 'exchange_unreachable',502);
+    }
+    if(res.status>=300&&res.status<400)return problem('exchange_redirect',502);
+    if(res.status===429)return problem('exchange_busy',429);
     if(res.status===401)return problem('credentials_rejected');
     if(res.status===400)return problem('code_rejected',400);
     if(!res.ok)return problem('exchange_failed',502);
@@ -76,7 +86,7 @@ export async function hosted({client,secret,identity,cookies,input,request=fetch
   if(input.action!=='update'||!/^[a-z0-9-]{1,60}$/i.test(id)||!Object.hasOwn(actions,from)||
      !actions[from].includes(to))return fail();
   const call=async method=>{
-    const res=await request(endpoint+'/'+id,{method,redirect:'error',signal:AbortSignal.timeout(8000),
+    const res=await request(endpoint+'/'+id,{method,redirect:'manual',signal:AbortSignal.timeout(8000),
       headers:{'X-Access-Token':token,'Content-Type':'application/json'},
       body:method==='PATCH'?JSON.stringify({status:to}):undefined});
     return res.ok?project(await res.json()):null;
