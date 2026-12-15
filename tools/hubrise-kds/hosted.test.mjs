@@ -73,3 +73,71 @@ test('order read errors are distinct from client credential rejection',async()=>
   const r=await hosted({...options,cookies,input:{action:'tickets'},request:async()=>new Response('',{status:403})});
   assert.equal(r.body.reason,'orders_unavailable');
 });
+
+test('restricted runtime can exchange, list and update without following redirects',async()=>{
+  const auth=await hosted({...options,input:{action:'authorize'}});
+  const state=new URL(auth.body.url).searchParams.get('state');
+  const ticket={location_id:'1jrrr-0',created_by:'Developer Tools',id:'abc',status:'new',created_at:new Date(0).toISOString()};
+  const calls=[];
+  const request=async(url,init)=>{
+    if(init.redirect!=='manual')throw new TypeError('Unsupported redirect mode');
+    calls.push(init.method??'GET');
+    if(init.method==='POST')return Response.json({state,access_token:'example',account_id:'1jrrr',location_id:'1jrrr-0'});
+    if(init.method==='PATCH')return Response.json({...ticket,status:'accepted'});
+    return Response.json(url.includes('?')?[ticket]:ticket);
+  };
+  const connection=await hosted({...options,request,cookies:auth.setCookie,input:{action:'connect',code:'example',state}});
+  assert.equal(connection.body.connected,true);
+  const session={...options,request,cookies:connection.setCookie};
+  const list=await hosted({...session,input:{action:'tickets'}});
+  assert.equal(list.body.orders[0].id,'abc');
+  const result=await hosted({...session,input:{action:'update',id:'abc',from:'new',to:'accepted'}});
+  assert.equal(result.body.status,'accepted');
+  assert.deepEqual(calls,['POST','GET','GET','PATCH']);
+});
+
+test('exchange refuses redirects and limits without retrying or disclosing data',async()=>{
+  for(const [status,reason] of [[301,'exchange_redirect'],[307,'exchange_redirect'],[308,'exchange_redirect'],
+    [429,'exchange_busy'],[0,'exchange_timeout'],[-1,'exchange_unreachable']]){
+    const auth=await hosted({...options,input:{action:'authorize'}});
+    const state=new URL(auth.body.url).searchParams.get('state');
+    let calls=0;
+    const result=await hosted({...options,cookies:auth.setCookie,input:{action:'connect',state,code:'example'},
+      request:async(url,init)=>{
+        calls++;
+        assert.equal(init.redirect,'manual');
+        if(status===0)throw new DOMException('sensitive','TimeoutError');
+        if(status<0)throw new TypeError('sensitive');
+        return new Response('sensitive',{status,headers:{location:'https://example.invalid/other'}});
+      }});
+    assert.equal(calls,1);
+    assert.deepEqual(result.body,{error:true,reason});
+    assert.equal(result.setCookie,undefined);
+  }
+});
+
+test('redirected order reads and updates cannot succeed or forward a token',async()=>{
+  const cookies=(await connect()).setCookie;
+  for(const input of [{action:'tickets'},{action:'update',id:'abc',from:'new',to:'accepted'}]){
+    let count=0;
+    const result=await hosted({...options,cookies,input,request:async(url,init)=>{
+      count++;
+      assert.equal(init.redirect,'manual');
+      return Response.redirect('https://example.invalid/',307);
+    }});
+    assert.equal(count,1);
+    assert.equal(result.body.connected,undefined);
+    assert.ok(result.status>=400);
+  }
+});
+
+test('invalid credential encoding stops before any network request',async()=>{
+  const settings={...options,secret:'synthetic-✓'};
+  const auth=await hosted({...settings,input:{action:'authorize'}});
+  const state=new URL(auth.body.url).searchParams.get('state');
+  let calls=0;
+  const result=await hosted({...settings,cookies:auth.setCookie,input:{action:'connect',state,code:'example'},
+    request:async()=>{calls++;}});
+  assert.equal(calls,0);
+  assert.deepEqual(result.body,{error:true,reason:'credential_format'});
+});
