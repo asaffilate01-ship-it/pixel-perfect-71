@@ -308,6 +308,12 @@ export function readSmartDeliveryConfiguration(env: MealDeckRuntimeEnv) {
 
 /** Private, fresh comparison reused by the explicit booking endpoint. Tokens and
  * immutable order details must never be serialized into a browser response. */
+function isLutonUberOnly(env: MealDeckRuntimeEnv, locationId: string) {
+  const luton = env["MEALDECK_LUTON_LOCATION_ID"]?.trim().toLowerCase();
+  return !!luton && locationId.toLowerCase() === luton &&
+    env["MEALDECK_LUTON_WEBSITE_COURIER"] !== "multi_provider";
+}
+
 export async function compareSmartDeliveryOrder(
   clients: PaymentClients,
   actor: string,
@@ -328,7 +334,9 @@ export async function compareSmartDeliveryOrder(
     ),
   };
   if (policy.maximumDeliveryMinutes < 1) throw changed();
+  const lutonUberOnly = isLutonUberOnly(env, initial.locationId);
   const providerEnabled = (provider: CourierProvider) =>
+    (!lutonUberOnly || provider === "uber_direct") &&
     initial.providers.find((p) => p.provider === provider)?.enabled === true;
   const uberConnected =
     env["MEALDECK_UBER_DIRECT_APPROVAL"] === "signed-off" &&
@@ -409,7 +417,9 @@ export async function compareSmartDeliveryOrder(
     Math.floor((Date.parse(current.deadlineAt) - clock()) / 60_000),
   );
   if (policy.maximumDeliveryMinutes < 1) throw changed();
-  const candidates: SmartCourierCandidate[] = COURIER_PROVIDERS.map((provider) => ({
+  const candidates: SmartCourierCandidate[] = COURIER_PROVIDERS.filter(
+    (provider) => !lutonUberOnly || provider === "uber_direct",
+  ).map((provider) => ({
     provider,
     enabled: current.providers.find((p) => p.provider === provider)?.enabled === true,
     connected:
@@ -493,6 +503,7 @@ export async function handleSmartDeliveryRequest(
       })),
       booked: false,
       bookingProviders: EXTERNAL_COURIER_PROVIDERS.filter((provider) =>
+        (!isLutonUberOnly(env, input.data.locationId) || provider === "uber_direct") &&
         courierBookingProviderEnabled(env, provider),
       ),
     });

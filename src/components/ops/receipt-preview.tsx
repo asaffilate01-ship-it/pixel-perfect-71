@@ -1,3 +1,4 @@
+import { includedVat } from "@/lib/luton-vat.mjs";
 import {
   formatReceiptMoney as money,
   receiptItemBags,
@@ -159,6 +160,12 @@ export function ReceiptPreview({
             <div className="flex justify-between">
               <dt>Opening offer</dt>
               <dd>−{money(r.discountPence)}</dd>
+            </div>
+          )}
+          {/\bluton\b/i.test(r.locationName) && (
+            <div className="flex justify-between">
+              <dt>VAT included (20%)</dt>
+              <dd>{money(includedVat(r.totalPence).vat)}</dd>
             </div>
           )}
           <div className="flex justify-between text-lg font-black">

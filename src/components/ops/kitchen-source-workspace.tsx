@@ -1,3 +1,4 @@
+import { HubriseDeveloper } from "./hubrise-developer";
 import { useState } from "react";
 import { OpsKdsPanel } from "./kds-panel";
 import { OpsMarketplaceKitchenPanel } from "./marketplace-kitchen-panel";
@@ -14,7 +15,11 @@ export function KitchenSourceWorkspace({
   can: (permission: OpsPermission) => boolean;
   mobileNavigation: boolean;
 }) {
-  const [source, setSource] = useState<"mealdeck" | "marketplace">("mealdeck");
+  const luton = locationId === import.meta.env["VITE_MEALDECK_LUTON_LOCATION_ID"] && !!locationId;
+  const developer = luton && can("orders.status");
+  const [source, setSource] = useState<"all" | "mealdeck" | "marketplace" | "developer">(
+    luton ? "all" : "mealdeck",
+  );
   return (
     <div className="space-y-4">
       <div
@@ -22,6 +27,16 @@ export function KitchenSourceWorkspace({
         aria-label="Kitchen order source"
         className="md-ops-card flex flex-wrap gap-2 p-3"
       >
+        {luton && (
+          <button
+            type="button"
+            aria-pressed={source === "all"}
+            className={"md-ops-button " + (source === "all" ? "md-ops-primary" : "md-ops-secondary")}
+            onClick={() => setSource("all")}
+          >
+            All orders
+          </button>
+        )}
         <button
           type="button"
           aria-pressed={source === "mealdeck"}
@@ -42,22 +57,37 @@ export function KitchenSourceWorkspace({
         >
           Marketplace orders
         </button>
+        {developer && (
+          <button type="button" className="md-ops-button md-ops-secondary"
+            aria-pressed={source === "developer"} onClick={() => setSource("developer")}>
+            Developer tests · Luton
+          </button>
+        )}
       </div>
-      <div hidden={source !== "mealdeck"}>
-        <OpsKdsPanel
-          tenantId={tenantId}
-          locationId={locationId}
-          can={can}
-          mobileNavigation={mobileNavigation}
-        />
-      </div>
-      <div hidden={source !== "marketplace"}>
-        <OpsMarketplaceKitchenPanel
-          tenantId={tenantId}
-          locationId={locationId}
-          active={source === "marketplace"}
-          canManage={can("orders.status")}
-        />
+      {developer && source === "developer" && (
+        <HubriseDeveloper key={locationId} tenantId={tenantId} locationId={locationId} />
+      )}
+      <div hidden={source === "developer"}>
+        <div className={source === "all" ? "grid items-start gap-4 2xl:grid-cols-2" : ""}>
+          <div className="min-w-0" hidden={source === "marketplace"}>
+            {source === "all" && <h2 className="mb-2 font-bold">MealDeck website &amp; direct orders</h2>}
+            <OpsKdsPanel
+              tenantId={tenantId}
+              locationId={locationId}
+              can={can}
+              mobileNavigation={mobileNavigation}
+            />
+          </div>
+          <div className="min-w-0" hidden={source === "mealdeck"}>
+            {source === "all" && <h2 className="mb-2 font-bold">Just Eat, Uber Eats &amp; Deliveroo</h2>}
+            <OpsMarketplaceKitchenPanel
+              tenantId={tenantId}
+              locationId={locationId}
+              active={source === "all" || source === "marketplace"}
+              canManage={can("orders.status")}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );

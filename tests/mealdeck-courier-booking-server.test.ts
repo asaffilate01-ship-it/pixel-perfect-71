@@ -35,6 +35,8 @@ const configuration = () => ({
   ownFleet: null,
 });
 const env = (): MealDeckRuntimeEnv => ({
+  // Preserve shared multi-provider coverage outside the default Luton policy.
+  MEALDECK_LUTON_WEBSITE_COURIER: "multi_provider",
   MEALDECK_SUPABASE_URL: "https://bookingfixture.supabase.co",
   MEALDECK_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_booking_fixture_public",
   MEALDECK_CHECKOUT_SERVER_KEY: "sb_secret_booking_fixture_private",

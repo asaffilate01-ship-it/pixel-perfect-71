@@ -53,6 +53,7 @@ import { Route as ApiAuthEmailRouteImport } from './routes/api.auth.email'
 import { Route as ApiMarketplaceBridgeRouteImport } from './routes/api.marketplace.bridge'
 import { Route as ApiNotificationsWorkerRouteImport } from './routes/api.notifications.worker'
 import { Route as ApiOpsCashRouteImport } from './routes/api.ops.cash'
+import { Route as ApiOpsHubriseRouteImport } from './routes/api.ops.hubrise'
 import { Route as ApiOpsIntegrationsRouteImport } from './routes/api.ops.integrations'
 import { Route as ApiOpsNotificationsRouteImport } from './routes/api.ops.notifications'
 import { Route as ApiOpsWhatsappRouteImport } from './routes/api.ops.whatsapp'
@@ -298,6 +299,11 @@ const ApiOpsCashRoute = ApiOpsCashRouteImport.update({
   path: '/api/ops/cash',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOpsHubriseRoute = ApiOpsHubriseRouteImport.update({
+  id: '/api/ops/hubrise',
+  path: '/api/ops/hubrise',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiOpsIntegrationsRoute = ApiOpsIntegrationsRouteImport.update({
   id: '/api/ops/integrations',
   path: '/api/ops/integrations',
@@ -473,6 +479,7 @@ export interface FileRoutesByFullPath {
   '/api/marketplace/bridge': typeof ApiMarketplaceBridgeRoute
   '/api/notifications/worker': typeof ApiNotificationsWorkerRoute
   '/api/ops/cash': typeof ApiOpsCashRoute
+  '/api/ops/hubrise': typeof ApiOpsHubriseRoute
   '/api/ops/integrations': typeof ApiOpsIntegrationsRoute
   '/api/ops/notifications': typeof ApiOpsNotificationsRoute
   '/api/ops/whatsapp': typeof ApiOpsWhatsappRoute
@@ -543,6 +550,7 @@ export interface FileRoutesByTo {
   '/api/marketplace/bridge': typeof ApiMarketplaceBridgeRoute
   '/api/notifications/worker': typeof ApiNotificationsWorkerRoute
   '/api/ops/cash': typeof ApiOpsCashRoute
+  '/api/ops/hubrise': typeof ApiOpsHubriseRoute
   '/api/ops/integrations': typeof ApiOpsIntegrationsRoute
   '/api/ops/notifications': typeof ApiOpsNotificationsRoute
   '/api/ops/whatsapp': typeof ApiOpsWhatsappRoute
@@ -614,6 +622,7 @@ export interface FileRoutesById {
   '/api/marketplace/bridge': typeof ApiMarketplaceBridgeRoute
   '/api/notifications/worker': typeof ApiNotificationsWorkerRoute
   '/api/ops/cash': typeof ApiOpsCashRoute
+  '/api/ops/hubrise': typeof ApiOpsHubriseRoute
   '/api/ops/integrations': typeof ApiOpsIntegrationsRoute
   '/api/ops/notifications': typeof ApiOpsNotificationsRoute
   '/api/ops/whatsapp': typeof ApiOpsWhatsappRoute
@@ -686,6 +695,7 @@ export interface FileRouteTypes {
     | '/api/marketplace/bridge'
     | '/api/notifications/worker'
     | '/api/ops/cash'
+    | '/api/ops/hubrise'
     | '/api/ops/integrations'
     | '/api/ops/notifications'
     | '/api/ops/whatsapp'
@@ -756,6 +766,7 @@ export interface FileRouteTypes {
     | '/api/marketplace/bridge'
     | '/api/notifications/worker'
     | '/api/ops/cash'
+    | '/api/ops/hubrise'
     | '/api/ops/integrations'
     | '/api/ops/notifications'
     | '/api/ops/whatsapp'
@@ -826,6 +837,7 @@ export interface FileRouteTypes {
     | '/api/marketplace/bridge'
     | '/api/notifications/worker'
     | '/api/ops/cash'
+    | '/api/ops/hubrise'
     | '/api/ops/integrations'
     | '/api/ops/notifications'
     | '/api/ops/whatsapp'
@@ -895,6 +907,7 @@ export interface RootRouteChildren {
   ApiAuthEmailRoute: typeof ApiAuthEmailRoute
   ApiMarketplaceBridgeRoute: typeof ApiMarketplaceBridgeRoute
   ApiOpsCashRoute: typeof ApiOpsCashRoute
+  ApiOpsHubriseRoute: typeof ApiOpsHubriseRoute
   ApiOpsIntegrationsRoute: typeof ApiOpsIntegrationsRoute
   ApiOpsNotificationsRoute: typeof ApiOpsNotificationsRoute
   ApiOpsWhatsappRoute: typeof ApiOpsWhatsappRoute
@@ -1231,6 +1244,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOpsCashRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/ops/hubrise': {
+      id: '/api/ops/hubrise'
+      path: '/api/ops/hubrise'
+      fullPath: '/api/ops/hubrise'
+      preLoaderRoute: typeof ApiOpsHubriseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/ops/integrations': {
       id: '/api/ops/integrations'
       path: '/api/ops/integrations'
@@ -1466,6 +1486,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthEmailRoute: ApiAuthEmailRoute,
   ApiMarketplaceBridgeRoute: ApiMarketplaceBridgeRoute,
   ApiOpsCashRoute: ApiOpsCashRoute,
+  ApiOpsHubriseRoute: ApiOpsHubriseRoute,
   ApiOpsIntegrationsRoute: ApiOpsIntegrationsRoute,
   ApiOpsNotificationsRoute: ApiOpsNotificationsRoute,
   ApiOpsWhatsappRoute: ApiOpsWhatsappRoute,
