@@ -7,7 +7,8 @@ import { hosted } from "../../tools/hubrise-kds/hosted.mjs";
 
 const inputSchema = z.object({
   tenantId: z.uuid(), locationId: z.uuid(),
-  action: z.enum(["tickets", "authorize", "connect", "disconnect", "update"]),
+  action: z.enum(["tickets", "authorize", "check", "connect", "disconnect", "update"]),
+  state: z.uuid().optional(),
   code: z.string().trim().min(1).max(512).optional(),
   id: z.string().regex(/^[a-z0-9-]{1,60}$/i).optional(),
   from: z.string().max(32).optional(), to: z.string().max(32).optional(),

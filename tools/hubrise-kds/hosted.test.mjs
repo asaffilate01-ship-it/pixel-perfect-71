@@ -6,7 +6,7 @@ const options={client:'dummy',secret:'test-only',identity:'staff/luton',cookies:
 async function connect(overrides={}){
   const auth=await hosted({...options,input:{action:'authorize'}});
   const state=new URL(auth.body.url).searchParams.get('state');
-  const result=await hosted({...options,cookies:auth.setCookie,input:{action:'connect',code:'example'},
+  const result=await hosted({...options,cookies:auth.setCookie,input:{action:'connect',code:'example',state},
     request:async()=>Response.json({state,access_token:'hidden-value',account_id:'1jrrr',location_id:'1jrrr-0',...overrides})});
   assert.ok(!JSON.stringify(result).includes('hidden-value'));
   return result;
@@ -40,4 +40,36 @@ test('only matching synthetic tests may be updated',async()=>{
 });
 test('missing configuration never starts OAuth',async()=>{
   assert.deepEqual((await hosted({...options,secret:'',input:{action:'authorize'}})).body,{configured:false});
+});
+test('check proves cookie round trip before approval and blocks stale tabs',async()=>{
+  const auth=await hosted({...options,input:{action:'authorize'}});
+  const state=new URL(auth.body.url).searchParams.get('state');
+  const cookies=auth.setCookie.split(';')[0];
+  const args={...options,cookies,input:{action:'check',state}};
+  assert.deepEqual((await hosted(args)).body,{ready:true});
+  assert.equal((await hosted({...args,cookies:''})).body.reason,'session_missing');
+  assert.equal((await hosted({...args,now:601000})).body.reason,'session_missing');
+  let calls=0;
+  const stale=await hosted({...args,input:{action:'connect',state:'other',code:'x'},request:()=>calls++});
+  assert.equal(stale.body.reason,'session_changed');
+  assert.equal(calls,0);
+});
+test('only fixed diagnostics reach staff, never upstream text or the code',async()=>{
+  for(const [status,reason] of [[400,'code_rejected'],[401,'credentials_rejected'],[503,'exchange_failed'],[200,'invalid_reply']]){
+    const auth=await hosted({...options,input:{action:'authorize'}});
+    const state=new URL(auth.body.url).searchParams.get('state');
+    const r=await hosted({...options,cookies:auth.setCookie,input:{action:'connect',code:' x+y ',state},
+      request:async(url,init)=>{
+        assert.equal(url,'https://manager.hubrise.com/oauth2/v1/token');
+        assert.equal(init.body,'code=x%2By');
+        assert.equal(init.headers['Content-Type'],'application/x-www-form-urlencoded');
+        return new Response('sensitive upstream body',{status});
+      }});
+    assert.deepEqual(r.body,{error:true,reason});
+  }
+});
+test('order read errors are distinct from client credential rejection',async()=>{
+  const cookies=(await connect()).setCookie;
+  const r=await hosted({...options,cookies,input:{action:'tickets'},request:async()=>new Response('',{status:403})});
+  assert.equal(r.body.reason,'orders_unavailable');
 });
