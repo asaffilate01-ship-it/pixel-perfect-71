@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { initializeMealDeckOpsClient } from "@/lib/mealdeck-ops-browser";
 import { actions, label } from "../../../tools/hubrise-kds/actions.mjs";
 
-type Ticket = { id: string; channel: string; status: string; items: string[]; created: string };
+type Ticket = { id: string; channel: string; status: string; items: string[]; totals: string[]; created: string };
 type Result = { configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
 type Event = { time: string; event: string; id?: string; status?: string };
 
@@ -125,6 +125,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
         <h3 className="font-bold">TEST · {ticket.channel} · #{ticket.id}</h3>
         <p>{label[ticket.status] ?? ticket.status} · {new Date(ticket.created).toLocaleString("en-GB")}</p>
         <ul>{ticket.items.map((line,i) => <li key={i}>{line}</li>)}</ul>
+        {ticket.totals.map(line => <div key={line}>{line}</div>)}
         <div className="flex flex-wrap gap-2">
           {(actions[ticket.status] ?? []).map(to => <button key={to} className={button} type="button"
             disabled={busy} onClick={() => {
@@ -140,7 +141,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
             const receipt = preview.document.createElement("pre");
             receipt.style.whiteSpace = "pre-wrap";
             receipt.textContent = ["TEST ONLY · DO NOT PREPARE", "LUTON #" + ticket.id,
-              ...ticket.items, "TEST ONLY · NO DISPATCH"].join("\n");
+              ...ticket.items, ...ticket.totals, "TEST ONLY · NO DISPATCH"].join("\n");
             preview.document.body.append(receipt);
             record("print dialog opened", {id:ticket.id});
             preview.print();

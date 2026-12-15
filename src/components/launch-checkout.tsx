@@ -1,3 +1,4 @@
+import { includedVat } from "@/lib/luton-vat.mjs";
 import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
 import { CinemaEntry } from "@/components/marketing/cinema-entry";
 import "@/styles.mealdeck-staff-vouchers.css";
@@ -548,6 +549,10 @@ export function CheckoutPriceSummary({
           {fulfilment === "delivery" ? "Own-driver delivery" : "Collection / kerbside pickup"}
         </dt>
         <dd>Free</dd>
+      </div>
+      <div>
+        <dt>VAT included (20%)</dt>
+        <dd>{formatLaunchMenuPrice(includedVat(total.totalPence).vat)}</dd>
       </div>
       <div className="md-checkout-total">
         <dt>Total</dt>

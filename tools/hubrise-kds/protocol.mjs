@@ -1,3 +1,4 @@
+import {developerTotals} from "../../src/lib/luton-vat.mjs";
 export const account = '1jrrr', location = '1jrrr-0';
 export const oauth = 'https://manager.hubrise.com/oauth2/v1/';
 export const endpoint = 'https://api.hubrise.com/v1/locations/' + location + '/orders';
@@ -16,7 +17,7 @@ export function project(row) {
       label(i.sku_name), ...options].filter(Boolean).join(' · ');
   });
   return {id:row.id, status:row.status, created:new Date(row.created_at).toISOString(),
-    channel:label(row.channel)||'Test', items};
+    channel:label(row.channel)||'Test', items, totals:developerTotals(row.total)};
 }
 
 export async function receive(token, request=fetch, now=Date.now()) {
