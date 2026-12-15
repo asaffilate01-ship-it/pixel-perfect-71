@@ -19,6 +19,8 @@ const config = () => ({
     pickupMinutes: 4, travelMinutesPerKilometre: 3.2, drivers: [{ driverId: uid(4), capacityBags: 4 }] },
 });
 const env = (): MealDeckRuntimeEnv => ({
+  // Preserve shared multi-provider coverage outside the default Luton policy.
+  MEALDECK_LUTON_WEBSITE_COURIER: "multi_provider",
   MEALDECK_SUPABASE_URL: "https://deliveryfixture.supabase.co",
   MEALDECK_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_delivery_fixture_public",
   MEALDECK_CHECKOUT_SERVER_KEY: "sb_secret_delivery_fixture_private",
@@ -232,6 +234,21 @@ describe("Mounted staff smart delivery comparison", () => {
       const invalid = harness({ context: current });
       expect((await (await handle(invalid)).json()).selected).toBeNull();
     }
+  });
+
+  test("Luton website policy does not fall back to an available driver or JET Go", async () => {
+    const h = harness({ context: withProviders(["own_fleet", "just_eat_go"]) });
+    const response = await handle(h, { ...jetEnv(), MEALDECK_LUTON_WEBSITE_COURIER: undefined });
+    expect(response.status).toBe(200);
+    expect((await response.json()).selected).toBeNull();
+    expect(h.providerCalls()).toHaveLength(0);
+  });
+
+  test("Luton website policy requests Uber Direct only", async () => {
+    const h = harness({ context: withProviders(["own_fleet", "just_eat_go", "uber_direct"]) });
+    const response = await handle(h, { ...jetEnv(), ...uberEnv(), MEALDECK_LUTON_WEBSITE_COURIER: undefined });
+    expect((await response.json()).selected?.provider).toBe("uber_direct");
+    expect(h.providerCalls().map(call => call.path)).toEqual(["/oauth/v2/token", "/v1/customers/cus_fixture/delivery_quotes"]);
   });
 
   test("a current provider quote is compared and output omits provider credentials and reference", async () => {

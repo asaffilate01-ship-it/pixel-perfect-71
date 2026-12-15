@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MealDeck · Developer kitchen</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1440px;padding:24px;background:#f4f5ef;color:#123c34;font:16px/1.45 system-ui}
+header,.tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+header{background:#113b32;color:white;padding:20px;border-radius:14px}h1,h2,p{margin:4px 0 10px}
+h1{font-size:clamp(22px,4vw,34px)}h2{font-size:21px}strong{color:#d4fd80}
+input,button,a,select{font:inherit;padding:10px 13px;border:1px solid #b7c8bf;border-radius:9px;background:white;color:inherit;max-width:100%}
+button,a{cursor:pointer;font-weight:650}button:hover,a:hover{background:#e1f7cd}button:disabled{opacity:.5}
+article,section{background:white;border:1px solid #d4ddd5;padding:18px;border-radius:14px;margin-top:16px;overflow-wrap:anywhere}
+article{border-top:5px solid #367f66}article[data-stop=true]{border-color:#ba4a33}article button{margin:4px}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px}
+li{border-top:1px solid #eee;padding:9px 0}small{color:#46665d}#notice{color:#983d26;font-weight:bold}
+@media print{body>*:not(#cards),article:not(.preview),button{display:none!important}#cards{display:block}article:before{content:'DEVELOPER TEST ONLY — DO NOT PREPARE';font-weight:bold}}
+</style>
+<header><div><strong>DEVELOPER TEST ONLY · LUTON</strong><h1>MealDeck kitchen</h1></div><span id="mode">Checking connection…</span></header>
+<p id="notice" role="alert"></p>
+<section id="login" hidden><h2>Connect Luton developer orders</h2>
+<p>Open HubRise, confirm Meal Deck 1jrrr / LUTON 1jrrr-0 and return with the one-use code. Only enter it here.</p>
+<a id="auth" target="_blank" rel="noopener noreferrer">Open HubRise</a>
+<input id="code" type="password" autocomplete="off" aria-label="One-use code" placeholder="One-use code">
+<button id="connect">Connect</button></section>
+<section class="tools"><label>Source <select id="filter"><option value="">All orders</option></select></label>
+<label><input id="finished" type="checkbox" checked> Show finished</label>
+<button id="refresh">Refresh</button><button id="export">Download test log</button><button id="leave">Disconnect locally</button></section>
+<p id="info" role="status"></p><main id="cards"></main>
+<script type="module" src="/board.js"></script></html>
