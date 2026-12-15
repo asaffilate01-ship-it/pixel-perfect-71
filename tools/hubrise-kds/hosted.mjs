@@ -1,5 +1,6 @@
+import {subscription} from './subscription.mjs';
 import {account,location,oauth,endpoint,project,receive} from './protocol.mjs';
-import {actions} from './actions.mjs';
+import {actions,allowed} from './actions.mjs';
 
 const bytes=new TextEncoder();
 const encode=data=>btoa(String.fromCharCode(...new Uint8Array(data)));
@@ -8,7 +9,7 @@ const cookie=(value,seconds)=>cookieName+'='+value+'; Path=/; Secure; HttpOnly; 
 
 // One browser session, bound to the verified staff identity and kitchen.
 // No global token cache or persistent credentials in application storage.
-export async function hosted({client,secret,identity,cookies,input,request=fetch,now=Date.now()}) {
+export async function hosted({callbackAdmin=false,flytCreator,client,secret,identity,cookies,input,request=fetch,now=Date.now()}) {
   const reply=(body,status=200,setCookie)=>({body,status,setCookie});
   const fail=(status=403)=>reply({error:true},status);
   if(input.action==='disconnect')return reply({connected:false},200,cookie('',0));
@@ -78,8 +79,25 @@ export async function hosted({client,secret,identity,cookies,input,request=fetch
     return reply({connected:true},200,await seal({token:result.access_token},3600));
   }
   if(!token)return reply({configured:true,connected:false});
+  if(input.action==='callback_check'||input.action==='callback_register'){
+    if(!callbackAdmin)return fail();
+    const callbackStatus=await subscription(token,input.action==='callback_register',request);
+    return reply({connected:true,callbackStatus});
+  }
   if(input.action==='tickets'){
-    try { return reply({connected:true,orders:await receive(token,request,now)}); }
+    try {
+      const orders=await receive(token,request,now);
+      if (!flytCreator) return reply({connected:true,orders});
+      try {
+        if (!/^Just Eat(?: [A-Za-z0-9-]+)*$/i.test(flytCreator)) throw Error();
+        const flyt=await receive(token,request,now,flytCreator);
+        for (const ticket of flyt) {
+          if (!orders.some(row=>row.id===ticket.id))
+            orders.push({...ticket,readOnly:true,channel:'Just Eat · read only'});
+        }
+        return reply({connected:true,orders});
+      } catch { return reply({connected:true,orders,flytUnavailable:true}); }
+    }
     catch { return problem('orders_unavailable',502); }
   }
   const {id,from,to}=input;
@@ -92,7 +110,7 @@ export async function hosted({client,secret,identity,cookies,input,request=fetch
     return res.ok?project(await res.json()):null;
   };
   const before=await call('GET');
-  if(before?.id!==id||before.status!==from)return fail(409);
+  if(before?.id!==id||before.status!==from||!allowed(before).includes(to))return fail(409);
   const after=await call('PATCH');
   if(after?.id!==id||after.status!==to)return fail(409);
   return reply({connected:true,id,status:to});

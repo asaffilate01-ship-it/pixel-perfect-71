@@ -1,4 +1,4 @@
-import { HubriseDeveloper } from "./hubrise-developer";
+import { HubriseDeveloper, LutonMarket } from "./hubrise-developer";
 import { useState } from "react";
 import { OpsKdsPanel } from "./kds-panel";
 import { OpsMarketplaceKitchenPanel } from "./marketplace-kitchen-panel";
@@ -67,6 +67,9 @@ export function KitchenSourceWorkspace({
       {developer && source === "developer" && (
         <HubriseDeveloper key={locationId} tenantId={tenantId} locationId={locationId} />
       )}
+      {developer && (source==="all" || source==="marketplace") &&
+        import.meta.env["VITE_MEALDECK_LUTON_MARKET_QUEUE"]==="true" &&
+        <LutonMarket key={tenantId+locationId} tenantId={tenantId} locationId={locationId} />}
       <div hidden={source === "developer"}>
         <div className={source === "all" ? "grid items-start gap-4 2xl:grid-cols-2" : ""}>
           <div className="min-w-0" hidden={source === "marketplace"}>
