@@ -16,6 +16,10 @@ const issues: Record<string,string> = {
   credentials_rejected: "The approval service rejected the credentials (401). Ask an administrator to check the developer settings.",
   state_mismatch: "The approval service returned a different authorisation session. This connection was refused.",
   wrong_location: "The approval service returned a different account or location. Choose Meal Deck LUTON (1jrrr-0).",
+  credential_format: "The developer credentials could not be encoded. Ask an administrator to check the server settings.",
+  exchange_timeout: "The approval request timed out. Refresh the connection status before trying again.",
+  exchange_redirect: "The approval service redirected the request. MealDeck stopped it to protect your credentials.",
+  exchange_busy: "The approval service is limiting requests. Wait before starting a new connection.",
   exchange_unreachable: "The MealDeck server could not reach the approval service.",
   exchange_failed: "The approval service returned an unexpected status.",
   invalid_reply: "The approval service did not return a usable token.",
@@ -128,7 +132,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
     <p>Test queue for 1jrrr-0 · No payment, refund, dispatch or customer messages.</p>
     <p role="status">{message || ({
       checking: "Checking access…", missing: "Test order credentials are missing on this server.",
-      offline: "Disconnected. Connect to check the developer credentials.",
+      offline: "Disconnected. Select Connect test orders to verify access for Luton.",
       connected: "Connected · Test orders from the past 24 hours · Refreshes every 20 seconds",
       code: "Browser session verified. Choose Meal Deck → LUTON (1jrrr-0) on the approval page. Enter the one-time code here within 10 minutes.",
     } as Record<string,string>)[mode]}</p>

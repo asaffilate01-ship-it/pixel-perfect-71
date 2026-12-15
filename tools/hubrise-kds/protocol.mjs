@@ -26,7 +26,7 @@ export async function receive(token, request=fetch, now=Date.now()) {
   url.searchParams.set('created_by','Developer Tools');
   for(let page=0;page<20;page++) {
     const res=await request(url.href,{headers:{'X-Access-Token':token},
-      redirect:'error',signal:AbortSignal.timeout(8000)});
+      redirect:'manual',signal:AbortSignal.timeout(8000)});
     if(!res.ok) throw Error('Order read failed');
     const rows=await res.json();
     if(!Array.isArray(rows)) throw Error('Invalid order list');
