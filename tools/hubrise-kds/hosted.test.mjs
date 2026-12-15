@@ -141,3 +141,34 @@ test('invalid credential encoding stops before any network request',async()=>{
   assert.equal(calls,0);
   assert.deepEqual(result.body,{error:true,reason:'credential_format'});
 });
+
+test('a cancellation from another client is read and blocks a stale preparation action',async()=>{
+  const {setCookie:cookies}=await connect();
+  const row={id:'a1',location_id:'1jrrr-0',created_by:'Developer Tools',created_at:new Date(0).toISOString(),status:'accepted'};
+  const methods=[];
+  const run=input=>hosted({...options,cookies,input,request:async(url,init)=>{
+    methods.push(init.method??'GET');
+    return Response.json(init.method?row:[row]);
+  }});
+  assert.equal((await run({action:'tickets'})).body.orders[0].status,'accepted');
+  row.status='cancelled';
+  assert.equal((await run({action:'tickets'})).body.orders[0].status,'cancelled');
+  assert.equal((await run({action:'update',id:'a1',from:'accepted',to:'in_preparation'})).status,409);
+  assert.deepEqual(methods,['GET','GET','GET']);
+});
+
+test('Flyt is opt-in, isolated and cannot be patched even with a forged staff action',async()=>{
+  const {setCookie:cookies}=await connect();
+  const row={id:'j1',location_id:'1jrrr-0',created_by:'Just Eat Flyt',created_at:new Date(0).toISOString(),status:'new'};
+  const methods=[];
+  const run=(flytCreator,input={action:'tickets'})=>hosted({...options,cookies,input,flytCreator,request:async(url,init)=>{
+    methods.push(init.method??'GET');
+    return Response.json(init.method?row:[row,{...row,id:'other',location_id:'other'}]);
+  }});
+  assert.equal((await run()).body.orders.length,0);
+  const orders=(await run(row.created_by)).body.orders;
+  assert.equal(orders.length,1);
+  assert.equal(orders[0].readOnly,true);
+  assert.equal((await run(row.created_by,{action:'update',id:'j1',from:'new',to:'accepted'})).status,409);
+  assert.ok(!methods.includes('PATCH'));
+});

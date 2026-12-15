@@ -8,7 +8,7 @@ const cookie=(value,seconds)=>cookieName+'='+value+'; Path=/; Secure; HttpOnly; 
 
 // One browser session, bound to the verified staff identity and kitchen.
 // No global token cache or persistent credentials in application storage.
-export async function hosted({client,secret,identity,cookies,input,request=fetch,now=Date.now()}) {
+export async function hosted({flytCreator,client,secret,identity,cookies,input,request=fetch,now=Date.now()}) {
   const reply=(body,status=200,setCookie)=>({body,status,setCookie});
   const fail=(status=403)=>reply({error:true},status);
   if(input.action==='disconnect')return reply({connected:false},200,cookie('',0));
@@ -79,7 +79,19 @@ export async function hosted({client,secret,identity,cookies,input,request=fetch
   }
   if(!token)return reply({configured:true,connected:false});
   if(input.action==='tickets'){
-    try { return reply({connected:true,orders:await receive(token,request,now)}); }
+    try {
+      const orders=await receive(token,request,now);
+      if (!flytCreator) return reply({connected:true,orders});
+      try {
+        if (!/^Just Eat(?: [A-Za-z0-9-]+)*$/i.test(flytCreator)) throw Error();
+        const flyt=await receive(token,request,now,flytCreator);
+        for (const ticket of flyt) {
+          if (!orders.some(row=>row.id===ticket.id))
+            orders.push({...ticket,readOnly:true,channel:'Just Eat · read only'});
+        }
+        return reply({connected:true,orders});
+      } catch { return reply({connected:true,orders,flytUnavailable:true}); }
+    }
     catch { return problem('orders_unavailable',502); }
   }
   const {id,from,to}=input;

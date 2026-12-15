@@ -4,9 +4,10 @@ import { actions, label } from "../../../tools/hubrise-kds/actions.mjs";
 
 import { cleanCode } from "../../../tools/hubrise-kds/code-input.mjs";
 
-type Ticket = { id: string; channel: string; status: string; items: string[]; totals: string[]; created: string };
-type Result = { ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
-type Event = { time: string; event: string; id?: string; status?: string };
+type Ticket = { readOnly?: boolean; id: string; channel: string; status: string; items: string[]; totals: string[]; created: string };
+type Notification = { event_id:string; order_id:string; cancelled:boolean; received_at:string };
+type Result = { callbacks?:Notification[]; callbackUnavailable?:boolean; flytUnavailable?:boolean; ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
+type Event = { time: string; event: string; eventId?:string; id?: string; status?: string };
 
 const issues: Record<string,string> = {
   session_missing: "MealDeck could not recover this connection session. Check cookies on this site and select Connect test orders again.",
@@ -35,6 +36,8 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
   const [url, setUrl] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [notifications,setNotifications] = useState<Notification[]>([]);
+  const previous = useRef(new Map<string,string>());
   const pending = useRef(false);
   const events = useRef<Event[]>([]);
   const record = (event: string, fields = {}) => {
@@ -88,7 +91,21 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
       }
       setMode(result.connected ? "connected" : "offline");
       setTickets(result.orders ?? []);
+      setNotifications(result.callbacks ?? []);
+      if (!result.connected) previous.current.clear();
+      setMessage([result.callbackUnavailable && "Callback history unavailable. Showing polled orders.",
+        result.flytUnavailable && "Just Eat feed unavailable."].filter(Boolean).join(" "));
+      for (const notice of result.callbacks ?? []) {
+        if (!events.current.some(e => e.eventId === notice.event_id))
+          record("signed callback", {eventId:notice.event_id,id:notice.order_id,
+            cancellation:notice.cancelled,receivedAt:notice.received_at});
+      }
       for (const {id,status} of result.orders ?? []) {
+        const before = previous.current.get(id);
+        if (status === "cancelled" && before && before !== status)
+          record("cancellation observed", {id, before, status,
+            confirmedHere: events.current.some(e=>e.event==="confirmed" && e.id===id && e.status===status)});
+        previous.current.set(id,status);
         if (!events.current.some(e => e.event === "received" && e.id === id && e.status === status))
           record("received", {id,status});
       }
@@ -96,7 +113,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
       const reason = error instanceof ConnectionIssue ? error.message : "";
       record(action + " failed" + (reason ? " · " + reason : ""));
       if (action === "connect" && reason === "code_format") {
-        setMessage(issues.code_format);
+        setMessage(issues["code_format"] ?? "Check the code.");
         return;
       }
       setTickets([]);
@@ -128,7 +145,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
 
   const button = "md-ops-button md-ops-secondary";
   return <section className="md-ops-card space-y-4 p-4" aria-busy={busy}>
-    <h2 className="font-bold">Luton · Developer orders only</h2>
+    <h2 className="font-bold">Luton · Developer kitchen</h2>
     <p>Test queue for 1jrrr-0 · No payment, refund, dispatch or customer messages.</p>
     <p role="status">{message || ({
       checking: "Checking access…", missing: "Test order credentials are missing on this server.",
@@ -150,7 +167,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
       if (pending.current) return;
       const code = cleanCode(String(new FormData(e.currentTarget).get("code") ?? ""));
       if (!code) {
-        setMessage("Nothing sent. " + issues.code_format);
+        setMessage("Nothing sent. " + (issues["code_format"] ?? "Check the code."));
         const field = e.currentTarget.elements.namedItem("code");
         if (field instanceof HTMLInputElement) { field.focus(); field.select(); }
         return;
@@ -170,28 +187,38 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
       {tickets.map(ticket => <article key={ticket.id} className="space-y-3 rounded-xl border p-4">
         <h3 className="font-bold">TEST · {ticket.channel} · #{ticket.id}</h3>
         <p>{label[ticket.status] ?? ticket.status} · {new Date(ticket.created).toLocaleString("en-GB")}</p>
+        {ticket.status === "cancelled" && <p role="alert" className="rounded bg-red-800 p-3 font-bold text-white">
+          CANCELLED · Stop preparation and handover
+        </p>}
+        {notifications.some(n=>n.order_id===ticket.id) && <p>Signed callback received · Status checked by polling</p>}
         <ul>{ticket.items.map((line,i) => <li key={i}>{line}</li>)}</ul>
         {ticket.totals.map(line => <div key={line}>{line}</div>)}
         <div className="flex flex-wrap gap-2">
-          {(actions[ticket.status] ?? []).map(to => <button key={to} className={button} type="button"
+          {!ticket.readOnly && (actions[ticket.status] ?? []).map(to => <button key={to} className={button} type="button"
             disabled={busy} onClick={() => {
               if (["cancelled","rejected","delivery_failed"].includes(to) &&
                 !window.confirm("Mark test #" + ticket.id + " as " + label[to] + "?")) return;
               void run("update", {id:ticket.id,from:ticket.status,to});
             }}>{label[to]}</button>)}
-          <button type="button" className={button} onClick={() => {
+          {!ticket.readOnly && !["cancelled","rejected","delivery_failed"].includes(ticket.status) &&
+          <button type="button" disabled={busy} className={button} onClick={() => {
             const preview = window.open("", "_blank");
             if (!preview) { setMessage("Allow the print preview window and retry."); return; }
             preview.opener = null;
             preview.document.title = "TEST ONLY";
             const receipt = preview.document.createElement("pre");
+            receipt.style.width = "48mm";
+            receipt.style.overflowWrap = "anywhere";
             receipt.style.whiteSpace = "pre-wrap";
             receipt.textContent = ["TEST ONLY · DO NOT PREPARE", "LUTON #" + ticket.id,
               ...ticket.items, ...ticket.totals, "TEST ONLY · NO DISPATCH"].join("\n");
             preview.document.body.append(receipt);
             record("print dialog opened", {id:ticket.id});
             preview.print();
-          }}>Print test receipt</button>
+            if (window.confirm("Only confirm if the physical test slip for #" + ticket.id + " printed with all items and totals. Did you check it?"))
+              record("staff confirmed paper receipt", {id:ticket.id});
+            preview.close();
+          }}>Print test receipt</button>}
         </div>
       </article>)}
     </div>

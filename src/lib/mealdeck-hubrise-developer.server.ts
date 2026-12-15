@@ -1,6 +1,7 @@
+import { callback } from "../../tools/hubrise-kds/callback.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { readMealDeckRuntimeConfig, type MealDeckRuntimeEnv } from "./mealdeck-runtime-config";
+import { readMealDeckCheckoutServerKey, readMealDeckRuntimeConfig, type MealDeckRuntimeEnv } from "./mealdeck-runtime-config";
 import { effectiveOpsPermissions } from "./mealdeck-ops-access";
 import { PAYMENT_NO_STORE, readPaymentInput, requirePaymentOrigin, verifiedPaymentUser } from "./mealdeck-payment-server-core";
 import { hosted } from "../../tools/hubrise-kds/hosted.mjs";
@@ -34,6 +35,7 @@ export async function handleHubriseDeveloperRequest(request: Request, env: MealD
     const permissions = effectiveOpsPermissions(data, input.tenantId, input.locationId);
     if (!permissions.has("orders.read") || !permissions.has("orders.status")) return deny();
     const result = await hosted({
+      flytCreator: env["HUBRISE_DEV_JUST_EAT_CREATOR"]?.trim() ?? "",
       input, identity: [user, input.tenantId, input.locationId].join("/"),
       client: env["HUBRISE_DEV_CLIENT_ID"]?.trim() ?? "",
       secret: env["HUBRISE_DEV_CLIENT_SECRET"]?.trim() ?? "",
@@ -42,8 +44,46 @@ export async function handleHubriseDeveloperRequest(request: Request, env: MealD
     if (!result) return deny(502);
     const headers = new Headers(PAYMENT_NO_STORE);
     if (result.setCookie) headers.set("Set-Cookie", result.setCookie);
+    if (input.action === "tickets" && env["HUBRISE_DEV_CALLBACK_ENABLED"] === "true" &&
+        result.body && typeof result.body === "object" && "orders" in result.body && Array.isArray(result.body.orders)) {
+      const ids = new Set(result.body.orders.map(ticket => ticket.id));
+      try {
+        const {table, scope} = eventStore(env);
+        const {data,error} = await table.select("event_id,order_id,cancelled,received_at").match(scope)
+          .gte("received_at",new Date(Date.now()-86400000).toISOString())
+          .order("received_at",{ascending:false}).limit(500).abortSignal(AbortSignal.timeout(3000));
+        if (error) throw error;
+        result.body = {...result.body, callbacks:data.filter(row=>ids.has(row.order_id))};
+      } catch {
+        result.body = {...result.body as object, callbackUnavailable:true};
+      }
+    }
     return Response.json(result.body, { status: result.status, headers });
   } catch {
     return deny();
   }
+}
+
+function eventStore(env: MealDeckRuntimeEnv) {
+  const config = readMealDeckRuntimeConfig(env, "luton");
+  if (!config || config.locationId !== "a0ba64ac-e268-44d3-8345-fce8d24999b6") throw Error();
+  const key = readMealDeckCheckoutServerKey(env, config);
+  if (!key) throw Error();
+  const db = createClient(config.url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return { table: db.from("mealdeck_hubrise_dev_events"),
+    scope: { tenant_id: config.tenantId, location_id: config.locationId } };
+}
+
+export async function handleDeveloperCallback(request: Request, env: MealDeckRuntimeEnv) {
+  let status = 503;
+  if (env["HUBRISE_DEV_CALLBACK_ENABLED"] === "true" && new URL(request.url).protocol === "https:") {
+    status = await callback(request, env["HUBRISE_DEV_CLIENT_SECRET"]?.trim() ?? "", async event => {
+      const {table,scope} = eventStore(env);
+      const {error} = await table.upsert({...scope,...event}, {
+        onConflict:"tenant_id,location_id,event_id", ignoreDuplicates:true
+      }).abortSignal(AbortSignal.timeout(6000));
+      if (error) throw Error();
+    }).catch(() => 503);
+  }
+  return new Response(null,{status, headers:PAYMENT_NO_STORE});
 }

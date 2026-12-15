@@ -8,7 +8,7 @@ MEALDECK_LUTON_LOCATION_ID. The public build setting VITE_MEALDECK_LUTON_LOCATIO
 must match the same internal UUID. Open the HTTPS Luton kitchen with orders.read
 and orders.status. Choose Developer tests, Connect HubRise, then Open HubRise.
 Select developer LUTON 1jrrr-0 and enter the one-time code in the KDS within
-10 minutes. This requests location order write access. Only Developer Tools
+10 minutes. This requests location order write access. By default only Developer Tools
 orders qualify. The encrypted staff browser session lasts one hour. Ending it
 clears the browser cookie. To revoke access, disconnect in HubRise too.
 Export the session log before leaving this panel. Printing uses the browser
@@ -67,3 +67,43 @@ bookings or override manual staff allocation. Other locations retain their polic
 
 References: https://www.hubrise.com/developers/api/authentication
 and https://www.hubrise.com/developers/api/orders
+
+## Luton developer acceptance checks
+
+1. Review deploy/mealdeck/operations/20261215_hubrise_dev_events_candidate.sql
+   on a disposable database before any installation. Verify duplicate inserts
+   give a single row and anon/authenticated cannot read or write. On the
+   verified MealDeck project only, arrange owner cleanup after audit and
+   retain rows at least one hour for replay protection. The server uses the
+   existing project-bound privileged key. No browser database grants.
+2. After installation and deployment, set HUBRISE_DEV_CALLBACK_ENABLED=true.
+   Check the developer connection for an existing subscription before
+   registering order.create and order.update on the HTTPS application path
+   /api/ops/hubrise?callback=developer. Never replace a production callback.
+   Verify HubRise sends a signed event with location_id and order_id.
+   A 204 means the insert or duplicate was accepted. A 503 requests retry.
+   Inspect 4xx errors before further testing as HubRise may discard these.
+   The receiver accepts up to 256 KiB and one hour of age with two minutes
+   of clock skew. Disable the subscription before turning off the flag.
+3. Accept a fresh Developer Tools order in KDS. Cancel from a different
+   developer client. Check the next visible refresh within about 20 seconds,
+   the stop notice, absence of preparation actions and the signed event ID
+   in the exported log. Match the actor, order and time in HubRise logs.
+   A local observation alone cannot prove the actor. Only the latest 500
+   notifications within 24 hours are considered. Polling remains authoritative.
+4. After HubRise confirms a developer Flyt feed, set HUBRISE_DEV_JUST_EAT_CREATOR
+   to the exact verified created_by value starting with Just Eat. Test a
+   new order, modifiers and cancellation. Verify no PATCH, print or dispatch.
+   Unset to remove the read-only feed. Do not route real orders here.
+5. Test website delivery separately with approved Uber Direct credentials,
+   correct customer account, smart delivery configuration and cost approval.
+   Check the quote, booking once, recovery after a lost response and tracking
+   with a provider-approved test account before any live authorisation.
+   Keep booking and automatic dispatch disabled during this KDS exercise.
+6. For paper evidence use an active synthetic order, choose the connected
+   receipt printer, check the order number, modifiers, total and final line
+   on paper before confirming. Export the session and retain a photo of the
+   synthetic slip. A print dialog or a staff assertion alone is insufficient.
+
+https://www.hubrise.com/developers/api/callbacks
+https://www.hubrise.com/apps/just-eat-flyt/connect-hubrise
