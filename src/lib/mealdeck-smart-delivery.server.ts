@@ -309,9 +309,9 @@ export function readSmartDeliveryConfiguration(env: MealDeckRuntimeEnv) {
 /** Private, fresh comparison reused by the explicit booking endpoint. Tokens and
  * immutable order details must never be serialized into a browser response. */
 function isLutonUberOnly(env: MealDeckRuntimeEnv, locationId: string) {
-  const luton = env.MEALDECK_LUTON_LOCATION_ID?.trim().toLowerCase();
+  const luton = env["MEALDECK_LUTON_LOCATION_ID"]?.trim().toLowerCase();
   return !!luton && locationId.toLowerCase() === luton &&
-    env.MEALDECK_LUTON_WEBSITE_COURIER !== "multi_provider";
+    env["MEALDECK_LUTON_WEBSITE_COURIER"] !== "multi_provider";
 }
 
 export async function compareSmartDeliveryOrder(

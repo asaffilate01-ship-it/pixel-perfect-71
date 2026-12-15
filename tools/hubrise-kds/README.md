@@ -1,5 +1,21 @@
 # MealDeck Luton developer kitchen
 
+## Hosted staff queue
+
+Set HUBRISE_DEV_CLIENT_ID and HUBRISE_DEV_CLIENT_SECRET in the server secret
+store. Keep the existing MealDeck runtime configuration including
+MEALDECK_LUTON_LOCATION_ID. The public build setting VITE_MEALDECK_LUTON_LOCATION_ID
+must match the same internal UUID. Open the HTTPS Luton kitchen with orders.read
+and orders.status. Choose Developer tests, Connect HubRise, then Open HubRise.
+Select developer LUTON 1jrrr-0 and enter the one-time code in the KDS within
+10 minutes. This requests location order write access. Only Developer Tools
+orders qualify. The encrypted staff browser session lasts one hour. Ending it
+clears the browser cookie. To revoke access, disconnect in HubRise too.
+Export the session log before leaving this panel. Printing uses the browser
+print dialog. Keep other staff and OrderLine from updating the same test.
+
+## Optional standalone local server
+
 No production HubRise connection or production order writes. Run only on a trusted,
 single-user development workstation with Node 22+. The server binds the loopback
 interface, keeps its session in memory for one hour, and uses no MealDeck database.
@@ -11,11 +27,7 @@ The local page can run independently of restaurant opening hours.
     node --test tools/hubrise-kds/*.test.mjs
     node tools/hubrise-kds/server.mjs --fixture
 
-Open http://127.0.0.1:4762/ directly. For the embedded panel run MealDeck's Vite
-developer build at http://127.0.0.1:5173, set VITE_MEALDECK_LUTON_LOCATION_ID to
-the internal Luton location UUID (not the HubRise ID), and use /kds with
-orders.read and orders.status. Choose Developer tests. The iframe is restricted
-to that local origin. The local test server is independently accessible on the
+Open http://127.0.0.1:4762/ directly. The local test server is independently accessible on the
 workstation. Do not expose it through a tunnel or shared host. Fixtures reset on reload.
 Labels describe simulated delivery responsibility. No driver, payment, messaging
 or receipt service is contacted. Preview a marked ticket before selecting print.

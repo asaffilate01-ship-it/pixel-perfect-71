@@ -1,3 +1,4 @@
+import { HubriseDeveloper } from "./hubrise-developer";
 import { useState } from "react";
 import { OpsKdsPanel } from "./kds-panel";
 import { OpsMarketplaceKitchenPanel } from "./marketplace-kitchen-panel";
@@ -14,8 +15,8 @@ export function KitchenSourceWorkspace({
   can: (permission: OpsPermission) => boolean;
   mobileNavigation: boolean;
 }) {
-  const luton = locationId === import.meta.env.VITE_MEALDECK_LUTON_LOCATION_ID && !!locationId;
-  const developer = import.meta.env.DEV && luton && can("orders.status");
+  const luton = locationId === import.meta.env["VITE_MEALDECK_LUTON_LOCATION_ID"] && !!locationId;
+  const developer = luton && can("orders.status");
   const [source, setSource] = useState<"all" | "mealdeck" | "marketplace" | "developer">(
     luton ? "all" : "mealdeck",
   );
@@ -64,12 +65,7 @@ export function KitchenSourceWorkspace({
         )}
       </div>
       {developer && source === "developer" && (
-        <iframe
-          title="MealDeck Luton developer KDS"
-          className="w-full min-h-[80vh] rounded-xl border"
-          src="http://127.0.0.1:4762/"
-          referrerPolicy="no-referrer"
-        />
+        <HubriseDeveloper key={locationId} tenantId={tenantId} locationId={locationId} />
       )}
       <div hidden={source === "developer"}>
         <div className={source === "all" ? "grid items-start gap-4 2xl:grid-cols-2" : ""}>
