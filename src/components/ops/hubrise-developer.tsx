@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { initializeMealDeckOpsClient } from "@/lib/mealdeck-ops-browser";
 import { actions, label } from "../../../tools/hubrise-kds/actions.mjs";
 
+import { cleanCode } from "../../../tools/hubrise-kds/code-input.mjs";
+
 type Ticket = { id: string; channel: string; status: string; items: string[]; totals: string[]; created: string };
 type Result = { ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
 type Event = { time: string; event: string; id?: string; status?: string };
@@ -9,7 +11,7 @@ type Event = { time: string; event: string; id?: string; status?: string };
 const issues: Record<string,string> = {
   session_missing: "MealDeck could not recover this connection session. Check cookies on this site and restart Connect HubRise.",
   session_changed: "Another connection was started. Use the newest MealDeck tab.",
-  code_format: "Enter only the code shown by HubRise.",
+  code_format: "Copy just the code inside the HubRise box. Check for extra words, links, spaces or line breaks.",
   code_rejected: "HubRise rejected the code (400). It may have expired or already been used.",
   credentials_rejected: "HubRise rejected the client credentials (401). Check the developer client ID and secret in Lovable before retrying.",
   state_mismatch: "HubRise returned a different authorisation session. This connection was refused.",
@@ -89,6 +91,10 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
     } catch (error) {
       const reason = error instanceof ConnectionIssue ? error.message : "";
       record(action + " failed" + (reason ? " · " + reason : ""));
+      if (action === "connect" && reason === "code_format") {
+        setMessage(issues.code_format);
+        return;
+      }
       setTickets([]);
       setMode("error");
       setUrl("");
@@ -137,13 +143,22 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
     </div>
     {url && <form className="flex flex-wrap items-center gap-3" onSubmit={e => {
       e.preventDefault();
-      const code = String(new FormData(e.currentTarget).get("code") ?? "");
+      if (pending.current) return;
+      const code = cleanCode(String(new FormData(e.currentTarget).get("code") ?? ""));
+      if (!code) {
+        setMessage("Nothing sent. " + issues.code_format);
+        const field = e.currentTarget.elements.namedItem("code");
+        if (field instanceof HTMLInputElement) { field.focus(); field.select(); }
+        return;
+      }
+      setMessage("");
       e.currentTarget.reset();
       void run("connect", {code, state: new URL(url).searchParams.get("state") ?? ""});
     }}>
       <a href={url} target="_blank" rel="noreferrer" className="underline">Open HubRise</a>
+      <p className="w-full text-sm">After Allow, select only the text inside the HubRise code box. Paste it below in this tab. Keep the code private.</p>
       <input aria-label="One-time HubRise code" className="rounded border p-2" type="password" name="code"
-        required maxLength={512} autoComplete="off" placeholder="One-time code" />
+        required disabled={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="One-time code" />
       <button className={button} disabled={busy}>Verify connection</button>
     </form>}
     {mode === "connected" && !tickets.length && <p>No developer tickets in the past 24 hours.</p>}
