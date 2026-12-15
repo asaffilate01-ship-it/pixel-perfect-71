@@ -107,3 +107,24 @@ and https://www.hubrise.com/developers/api/orders
 
 https://www.hubrise.com/developers/api/callbacks
 https://www.hubrise.com/apps/just-eat-flyt/connect-hubrise
+
+### Register from the developer panel after deployment
+
+Use the existing MealDeck developer client on https://mealdeck.co.uk only.
+The production and developer secrets must differ. After reviewing and installing
+the candidate register and enabling the developer receiver, designate one
+verified staff UUID in HUBRISE_DEV_CALLBACK_ADMIN_ID. This user still needs
+Luton read and status permissions and the sealed developer connection.
+Choose Check developer callback. Only an empty callback can be registered.
+Avoid simultaneous subscription edits because HubRise uses replacement
+semantics. A fresh GET precedes registration and another GET checks the result.
+A conflict or uncertain response requires inspection. Never retry blindly.
+Remove the admin setting after registration to leave reception enabled.
+
+Confirm with a new Developer Tools order and an update from OrderLine. Record
+the event IDs, UTC times, order ID and callback HTTP status. A registered
+subscription or a polled order alone does not prove delivery or verification.
+The handler integration test uses fixture HMAC keys and a mocked database
+transport. Run with Node and tsx available in the review environment.
+
+    node --import tsx --test tools/hubrise-kds/signed-handler.test.mts tools/hubrise-kds/*.test.mjs

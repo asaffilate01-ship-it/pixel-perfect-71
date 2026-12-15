@@ -30,7 +30,7 @@ async function marketplace(request:Request, env:MealDeckRuntimeEnv, actor:string
 
 const inputSchema = z.object({
   tenantId: z.uuid(), locationId: z.uuid(),
-  action: z.enum(["market_list", "market_update", "tickets", "authorize", "check", "connect", "disconnect", "update"]),
+  action: z.enum(["callback_check","callback_register","market_list", "market_update", "tickets", "authorize", "check", "connect", "disconnect", "update"]),
   state: z.uuid().optional(),
   code: z.string().trim().min(1).max(512).optional(),
   id: z.string().regex(/^[a-z0-9-]{1,60}$/i).optional(),
@@ -62,7 +62,19 @@ export async function handleHubriseDeveloperRequest(request: Request, env: MealD
     if (!permissions.has("orders.read") || !permissions.has("orders.status")) return deny();
     if(input.action==="market_list"||input.action==="market_update")
       return await marketplace(request,env,user,input);
+    const callbackAdmin = url.origin === "https://mealdeck.co.uk" &&
+      env["HUBRISE_DEV_CALLBACK_ENABLED"] === "true" &&
+      !!env["HUBRISE_DEV_CLIENT_SECRET"]?.trim() &&
+      env["HUBRISE_DEV_CLIENT_SECRET"]?.trim() !== env["HUBRISE_PRODUCTION_CLIENT_SECRET"]?.trim() &&
+      env["HUBRISE_DEV_CALLBACK_ADMIN_ID"] === user;
+    if (input.action === "callback_check" || input.action === "callback_register") {
+      if (!callbackAdmin) return deny();
+      const {table,scope} = eventStore(env);
+      const {error} = await table.select("event_id").match(scope).limit(1).abortSignal(AbortSignal.timeout(3000));
+      if (error) return deny(503);
+    }
     const result = await hosted({
+      callbackAdmin,
       flytCreator: env["HUBRISE_DEV_JUST_EAT_CREATOR"]?.trim() ?? "",
       input, identity: [user, input.tenantId, input.locationId].join("/"),
       client: env["HUBRISE_DEV_CLIENT_ID"]?.trim() ?? "",
@@ -81,7 +93,7 @@ export async function handleHubriseDeveloperRequest(request: Request, env: MealD
           .gte("received_at",new Date(Date.now()-86400000).toISOString())
           .order("received_at",{ascending:false}).limit(500).abortSignal(AbortSignal.timeout(3000));
         if (error) throw error;
-        result.body = {...result.body, callbacks:data.filter(row=>ids.has(row.order_id))};
+        result.body = {...result.body, callbackAdmin, callbacks:data.filter(row=>ids.has(row.order_id))};
       } catch {
         result.body = {...result.body as object, callbackUnavailable:true};
       }
@@ -104,7 +116,9 @@ function eventStore(env: MealDeckRuntimeEnv) {
 
 export async function handleDeveloperCallback(request: Request, env: MealDeckRuntimeEnv) {
   let status = 503;
-  if (env["HUBRISE_DEV_CALLBACK_ENABLED"] === "true" && new URL(request.url).protocol === "https:") {
+  if (env["HUBRISE_DEV_CALLBACK_ENABLED"] === "true" &&
+      env["HUBRISE_DEV_CLIENT_SECRET"]?.trim() !== env["HUBRISE_PRODUCTION_CLIENT_SECRET"]?.trim() &&
+      new URL(request.url).origin === "https://mealdeck.co.uk" && request.method === "POST") {
     status = await callback(request, env["HUBRISE_DEV_CLIENT_SECRET"]?.trim() ?? "", async event => {
       const {table,scope} = eventStore(env);
       const {error} = await table.upsert({...scope,...event}, {

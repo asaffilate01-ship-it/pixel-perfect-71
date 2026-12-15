@@ -1,3 +1,4 @@
+import {subscription} from './subscription.mjs';
 import {account,location,oauth,endpoint,project,receive} from './protocol.mjs';
 import {actions,allowed} from './actions.mjs';
 
@@ -8,7 +9,7 @@ const cookie=(value,seconds)=>cookieName+'='+value+'; Path=/; Secure; HttpOnly; 
 
 // One browser session, bound to the verified staff identity and kitchen.
 // No global token cache or persistent credentials in application storage.
-export async function hosted({flytCreator,client,secret,identity,cookies,input,request=fetch,now=Date.now()}) {
+export async function hosted({callbackAdmin=false,flytCreator,client,secret,identity,cookies,input,request=fetch,now=Date.now()}) {
   const reply=(body,status=200,setCookie)=>({body,status,setCookie});
   const fail=(status=403)=>reply({error:true},status);
   if(input.action==='disconnect')return reply({connected:false},200,cookie('',0));
@@ -78,6 +79,11 @@ export async function hosted({flytCreator,client,secret,identity,cookies,input,r
     return reply({connected:true},200,await seal({token:result.access_token},3600));
   }
   if(!token)return reply({configured:true,connected:false});
+  if(input.action==='callback_check'||input.action==='callback_register'){
+    if(!callbackAdmin)return fail();
+    const callbackStatus=await subscription(token,input.action==='callback_register',request);
+    return reply({connected:true,callbackStatus});
+  }
   if(input.action==='tickets'){
     try {
       const orders=await receive(token,request,now);

@@ -172,3 +172,44 @@ test('Flyt is opt-in, isolated and cannot be patched even with a forged staff ac
   assert.equal((await run(row.created_by,{action:'update',id:'j1',from:'new',to:'accepted'})).status,409);
   assert.ok(!methods.includes('PATCH'));
 });
+
+test('callback management requires an approved administrator and a sealed session',async()=>{
+  const {setCookie:cookies}=await connect();
+  const input={action:'callback_register'};
+  const request=()=>assert.fail('no upstream access');
+  assert.equal((await hosted({...options,cookies,input,request})).status,403);
+  assert.equal((await hosted({...options,callbackAdmin:true,input,request})).body.connected,false);
+});
+
+test('never replace passive, active or indeterminate subscriptions',async()=>{
+  const {setCookie:cookies}=await connect();
+  for (const data of [{url:null,events:{order:['create']}},{url:'https://example.invalid',events:{}},null,{}, {url:null,events:[]}]){
+    const methods=[];
+    const result=await hosted({...options,cookies,callbackAdmin:true,input:{action:'callback_register'},
+      request:async(url,init)=>{methods.push(init.method);return Response.json(data)}});
+    assert.deepEqual(methods,['GET']);
+    assert.ok(['unknown','conflict'].includes(result.body.callbackStatus));
+  }
+});
+
+test('registration checks before writing, confirms by read-back and never repeats an uncertain POST',async()=>{
+  const {setCookie:cookies}=await connect();
+  let config={url:null,events:{}};
+  const methods=[];
+  const request=async(url,init)=>{
+    methods.push(init.method);
+    assert.equal(url,'https://api.hubrise.com/v1/callback');
+    assert.equal(init.redirect,'manual');
+    if(init.method==='POST'){
+      config=JSON.parse(init.body);
+      throw Error('lost reply');
+    }
+    return Response.json(config);
+  };
+  const run=async action=>(await hosted({...options,cookies,callbackAdmin:true,input:{action},request})).body.callbackStatus;
+  assert.equal(await run('callback_check'),'absent');
+  assert.equal(await run('callback_register'),'registered');
+  assert.deepEqual(config,{url:'https://mealdeck.co.uk/api/ops/hubrise?callback=developer',events:{order:['create','update']}});
+  assert.equal(await run('callback_register'),'registered');
+  assert.deepEqual(methods,['GET','GET','POST','GET','GET']);
+});

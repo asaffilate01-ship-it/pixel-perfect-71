@@ -13,7 +13,13 @@ type Ticket = { readOnly?:boolean; signed?:boolean;
   due?: string; pickup?: boolean; courierManaged?: boolean; deliveryStatus?: string;
   eta?: string; carrier?: string; conflict?: boolean; id: string; channel: string; status: string; items: string[]; totals: string[]; created: string };
 type Notification = { event_id:string; order_id:string; cancelled:boolean; received_at:string };
-type Result = { callbacks?:Notification[]; callbackUnavailable?:boolean; flytUnavailable?:boolean; ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
+const callbackMessages = {
+  absent:"No subscription found. Registration is available.",
+  conflict:"An existing subscription differs. It has been left unchanged.",
+  registered:"Subscription confirmed. Verify a fresh signed event from Developer Tools.",
+  unknown:"Registration uncertain. Check again before making any changes.",
+};
+type Result = { callbackAdmin?:boolean; callbackStatus?:keyof typeof callbackMessages; callbacks?:Notification[]; callbackUnavailable?:boolean; flytUnavailable?:boolean; ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
 type Event = { eventId?:string; time: string; event: string; id?: string; status?: string };
 
 const issues: Record<string,string> = {
@@ -43,6 +49,8 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
   const [url, setUrl] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [canManage,setCanManage] = useState(false);
+  const [subscription,setSubscription] = useState<keyof typeof callbackMessages>();
   const pending = useRef(false);
   const memory = useRef(new Map<string,unknown>());
   const events = useRef<Event[]>([]);
@@ -78,6 +86,12 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
       let result = await post(action, fields);
       setMessage("");
       setUrl("");
+      if (result.callbackStatus) {
+        setSubscription(result.callbackStatus);
+        record("developer subscription", {status:result.callbackStatus});
+        return;
+      }
+      if (action !== "tickets" || !result.connected) setSubscription(undefined);
       if (result.configured === false) {
         setMode("missing");
         setTickets([]);
@@ -101,6 +115,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
         if (!result.connected) throw new ConnectionIssue("token_missing");
       }
       setMode(result.connected ? "connected" : "offline");
+      setCanManage(result.callbackAdmin === true);
       if (!result.connected) memory.current.clear();
       setMessage([result.callbackUnavailable && "Callback history unavailable. Showing polled orders.",
         result.flytUnavailable && "Just Eat feed unavailable."].filter(Boolean).join(" "));
@@ -118,6 +133,10 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
         signed: result.callbacks?.some(n=>n.order_id===ticket.id) ?? false
       })));
     } catch (error) {
+      if (action === "callback_check" || action === "callback_register") {
+        setSubscription("unknown");
+        return;
+      }
       const reason = error instanceof ConnectionIssue ? error.message : "";
       record((confirmed ? "refresh after confirmation" : action) + " failed" + (reason ? " · " + reason : ""));
       if (action === "connect" && reason === "code_format") {
@@ -170,6 +189,16 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
         onClick={() => void run("disconnect")}>End local session</button>}
       <button type="button" className={button} onClick={download}>Download sanitised session log</button>
     </div>
+    {mode === "connected" && canManage && <div className="space-y-2">
+      <button type="button" className={button} disabled={busy}
+        onClick={()=>void run("callback_check")}>Check developer callback</button>
+      {subscription && <p role="status">{callbackMessages[subscription]}</p>}
+      {subscription === "absent" && <button type="button" className={button} disabled={busy}
+        onClick={()=>{
+          if (window.confirm("Send Luton developer order creation and update events to mealdeck.co.uk?"))
+            void run("callback_register");
+        }}>Register developer callback</button>}
+    </div>}
     {url && <form className="flex flex-wrap items-center gap-3" onSubmit={e => {
       e.preventDefault();
       if (pending.current) return;
