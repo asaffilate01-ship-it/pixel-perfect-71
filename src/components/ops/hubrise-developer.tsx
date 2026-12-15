@@ -7,13 +7,20 @@ import { cleanCode } from "../../../tools/hubrise-kds/code-input.mjs";
 const when = (date: string) => new Date(date).toLocaleString("en-GB", {
   timeZone: "Europe/London", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
 });
-type Ticket = {
+type Ticket = { readOnly?:boolean; signed?:boolean;
   steps?: string[]; pending?: boolean;
   collection?: string; ref?: string; guest?: string; service?: string; notes?: string;
   due?: string; pickup?: boolean; courierManaged?: boolean; deliveryStatus?: string;
   eta?: string; carrier?: string; conflict?: boolean; id: string; channel: string; status: string; items: string[]; totals: string[]; created: string };
-type Result = { ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
-type Event = { time: string; event: string; id?: string; status?: string };
+type Notification = { event_id:string; order_id:string; cancelled:boolean; received_at:string };
+const callbackMessages = {
+  absent:"No subscription found. Registration is available.",
+  conflict:"An existing subscription differs. It has been left unchanged.",
+  registered:"Subscription confirmed. Verify a fresh signed event from Developer Tools.",
+  unknown:"Registration uncertain. Check again before making any changes.",
+};
+type Result = { callbackAdmin?:boolean; callbackStatus?:keyof typeof callbackMessages; callbacks?:Notification[]; callbackUnavailable?:boolean; flytUnavailable?:boolean; ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
+type Event = { eventId?:string; time: string; event: string; id?: string; status?: string };
 
 const issues: Record<string,string> = {
   session_missing: "MealDeck could not recover this connection session. Check cookies on this site and select Connect test orders again.",
@@ -42,6 +49,8 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
   const [url, setUrl] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [canManage,setCanManage] = useState(false);
+  const [subscription,setSubscription] = useState<keyof typeof callbackMessages>();
   const pending = useRef(false);
   const memory = useRef(new Map<string,unknown>());
   const events = useRef<Event[]>([]);
@@ -77,6 +86,12 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
       let result = await post(action, fields);
       setMessage("");
       setUrl("");
+      if (result.callbackStatus) {
+        setSubscription(result.callbackStatus);
+        record("developer subscription", {status:result.callbackStatus});
+        return;
+      }
+      if (action !== "tickets" || !result.connected) setSubscription(undefined);
       if (result.configured === false) {
         setMode("missing");
         setTickets([]);
@@ -100,9 +115,28 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
         if (!result.connected) throw new ConnectionIssue("token_missing");
       }
       setMode(result.connected ? "connected" : "offline");
+      setCanManage(result.callbackAdmin === true);
       if (!result.connected) memory.current.clear();
-      setTickets((result.orders ?? []).map(ticket => observe(memory.current, ticket, record)));
+      setMessage([result.callbackUnavailable && "Callback history unavailable. Showing polled orders.",
+        result.flytUnavailable && "Just Eat feed unavailable."].filter(Boolean).join(" "));
+      for (const notice of result.callbacks ?? []) {
+        if (!events.current.some(e => e.eventId === notice.event_id))
+          record("signed callback", {eventId:notice.event_id,id:notice.order_id,
+            cancellation:notice.cancelled,receivedAt:notice.received_at});
+      }
+      setTickets((result.orders ?? []).map(ticket => ({
+        ...observe(memory.current,ticket,(event, fields) => {
+          record(event,fields);
+          if (event === "received" && fields.status === "cancelled")
+            record("cancellation observed on refresh",fields);
+        }),
+        signed: result.callbacks?.some(n=>n.order_id===ticket.id) ?? false
+      })));
     } catch (error) {
+      if (action === "callback_check" || action === "callback_register") {
+        setSubscription("unknown");
+        return;
+      }
       const reason = error instanceof ConnectionIssue ? error.message : "";
       record((confirmed ? "refresh after confirmation" : action) + " failed" + (reason ? " · " + reason : ""));
       if (action === "connect" && reason === "code_format") {
@@ -155,6 +189,16 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
         onClick={() => void run("disconnect")}>End local session</button>}
       <button type="button" className={button} onClick={download}>Download sanitised session log</button>
     </div>
+    {mode === "connected" && canManage && <div className="space-y-2">
+      <button type="button" className={button} disabled={busy}
+        onClick={()=>void run("callback_check")}>Check developer callback</button>
+      {subscription && <p role="status">{callbackMessages[subscription]}</p>}
+      {subscription === "absent" && <button type="button" className={button} disabled={busy}
+        onClick={()=>{
+          if (window.confirm("Send Luton developer order creation and update events to mealdeck.co.uk?"))
+            void run("callback_register");
+        }}>Register developer callback</button>}
+    </div>}
     {url && <form className="flex flex-wrap items-center gap-3" onSubmit={e => {
       e.preventDefault();
       if (pending.current) return;
@@ -212,18 +256,19 @@ function TicketGrid({tickets,busy,test,move,report,log}: {
         {!test && ticket.channel==="Just Eat" && <p>Confirm acceptance on the OrderPad. Preparation and ready are kitchen stages.</p>}
         {ticket.conflict && <p role="alert">Conflicting order updates. Check the original order before any further action.</p>}
         {ticket.notes && <p className="rounded bg-amber-100 p-2 text-amber-950">{ticket.notes}</p>}
+        {test && ticket.signed && <p>Signed callback received · Status checked by polling</p>}
         {ticket.status==="cancelled" && <p role="alert">Stop preparation. Verify refund separately.</p>}
         <ul>{ticket.items.map((line,i) => <li key={i}>{line}</li>)}</ul>
         {ticket.totals.map(line => <div key={line}>{line}</div>)}
         <div className="flex flex-wrap gap-2">
-          {(test ? allowed(ticket) : ticket.pending || ticket.conflict ? [] : ticket.steps ?? []).map(to => <button key={to} className={button} type="button"
+          {!ticket.readOnly && (test ? allowed(ticket) : ticket.pending || ticket.conflict ? [] : ticket.steps ?? []).map(to => <button key={to} className={button} type="button"
             disabled={busy} onClick={() => {
               if (["cancelled","rejected","delivery_failed"].includes(to) &&
                 !window.confirm((test ? "Mark test #" : "Update marketplace order #") + ticket.id + " as " + label[to] + "?")) return;
               move(ticket,to);
             }}>{label[to]}</button>)}
-          <button type="button" className={button} onClick={() => {
-            if (!test && (ticket.conflict || ["cancelled","rejected","delivery_failed"].includes(ticket.status))) {
+          {!ticket.readOnly && <button type="button" disabled={busy} className={button} onClick={() => {
+            if (ticket.pending || ticket.conflict || ["cancelled","rejected","delivery_failed"].includes(ticket.status)) {
               report("Printing blocked. Check the original order."); return;
             }
             const preview = window.open("", "_blank");
@@ -231,6 +276,7 @@ function TicketGrid({tickets,busy,test,move,report,log}: {
             preview.opener = null;
             preview.document.title = test ? "TEST ONLY" : "MealDeck Luton";
             const receipt = preview.document.createElement("pre");
+            if (test) receipt.style.width = "48mm";
             receipt.style.whiteSpace = "pre-wrap";
             receipt.style.overflowWrap = "anywhere";
             receipt.textContent = [test ? "TEST ONLY · DO NOT PREPARE" : "MEALDECK LUTON", "LUTON #" + ticket.id,
@@ -242,7 +288,9 @@ function TicketGrid({tickets,busy,test,move,report,log}: {
             preview.document.body.append(receipt);
             log("print dialog opened", {id:ticket.id});
             preview.print();
-          }}>{test ? "Print test receipt" : "Print kitchen copy"}</button>
+            if (test && window.confirm("Did you check the physical slip for #" + ticket.id + " including all items and totals?"))
+              log("staff confirmed paper receipt", {id:ticket.id});
+          }}>{test ? "Print test receipt" : "Print kitchen copy"}</button>}
         </div>
       </article>)}
     </div>;

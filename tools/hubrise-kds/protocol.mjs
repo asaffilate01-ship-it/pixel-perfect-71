@@ -6,8 +6,8 @@ const statuses = new Set(['new','received','accepted','in_preparation','awaiting
   'awaiting_collection','in_delivery','completed','cancelled','rejected','delivery_failed']);
 const label = s => typeof s === 'string' ? s.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,120) : '';
 
-export function project(row) {
-  if (row?.location_id !== location || row.created_by !== 'Developer Tools' ||
+export function project(row, creator='Developer Tools') {
+  if (row?.location_id !== location || row.created_by !== creator ||
       typeof row.id !== 'string' || !/^[a-z0-9-]{1,60}$/i.test(row.id) ||
       !statuses.has(row.status) || !Number.isFinite(Date.parse(row.created_at))) return null;
   return kitchenTicket(row,row.channel,false);
@@ -43,10 +43,10 @@ export function kitchenTicket(row,source,managed) {
     eta:time(delivery?.estimated_pickup_at),notes:label(row.customer_notes)};
 }
 
-export async function receive(token, request=fetch, now=Date.now()) {
+export async function receive(token, request=fetch, now=Date.now(), creator="Developer Tools") {
   const url = new URL(endpoint), tickets = new Map();
   url.searchParams.set('after',new Date(now-86400000).toISOString());
-  url.searchParams.set('created_by','Developer Tools');
+  url.searchParams.set('created_by',creator);
   for(let page=0;page<20;page++) {
     const res=await request(url.href,{headers:{'X-Access-Token':token},
       redirect:'manual',signal:AbortSignal.timeout(8000)});
@@ -54,7 +54,7 @@ export async function receive(token, request=fetch, now=Date.now()) {
     const rows=await res.json();
     if(!Array.isArray(rows)) throw Error('Invalid order list');
     for(const row of rows){
-      const ticket=project(row);
+      const ticket=project(row,creator);
       if(ticket) tickets.set(ticket.id,ticket);
     }
     const cursor=res.headers.get('x-cursor-next');

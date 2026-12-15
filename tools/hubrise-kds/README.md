@@ -8,7 +8,7 @@ MEALDECK_LUTON_LOCATION_ID. The public build setting VITE_MEALDECK_LUTON_LOCATIO
 must match the same internal UUID. Open the HTTPS Luton kitchen with orders.read
 and orders.status. Choose Developer tests, Connect HubRise, then Open HubRise.
 Select developer LUTON 1jrrr-0 and enter the one-time code in the KDS within
-10 minutes. This requests location order write access. Only Developer Tools
+10 minutes. This requests location order write access. By default only Developer Tools
 orders qualify. The encrypted staff browser session lasts one hour. Ending it
 clears the browser cookie. To revoke access, disconnect in HubRise too.
 Export the session log before leaving this panel. Printing uses the browser
@@ -67,3 +67,64 @@ bookings or override manual staff allocation. Other locations retain their polic
 
 References: https://www.hubrise.com/developers/api/authentication
 and https://www.hubrise.com/developers/api/orders
+
+## Luton developer acceptance checks
+
+1. Review deploy/mealdeck/operations/20261215_hubrise_dev_events_candidate.sql
+   on a disposable database before any installation. Verify duplicate inserts
+   give a single row and anon/authenticated cannot read or write. On the
+   verified MealDeck project only, arrange owner cleanup after audit and
+   retain rows at least one hour for replay protection. The server uses the
+   existing project-bound privileged key. No browser database grants.
+2. After installation and deployment, confirm the owner control row is enabled.
+   Check the developer connection for an existing subscription before
+   registering order.create and order.update on the HTTPS application path
+   /api/ops/hubrise?callback=developer. Never replace a production callback.
+   Verify HubRise sends a signed event with location_id and order_id.
+   A 204 means the insert or duplicate was accepted. A 503 requests retry.
+   Inspect 4xx errors before further testing as HubRise may discard these.
+   The receiver accepts up to 256 KiB and one hour of age with two minutes
+   of clock skew. Disable the subscription before turning off the flag.
+3. Accept a fresh Developer Tools order in KDS. Cancel from a different
+   developer client. Check the next visible refresh within about 20 seconds,
+   the stop notice, absence of preparation actions and the signed event ID
+   in the exported log. Match the actor, order and time in HubRise logs.
+   A local observation alone cannot prove the actor. Only the latest 500
+   notifications within 24 hours are considered. Polling remains authoritative.
+4. After HubRise confirms a developer Flyt feed, set HUBRISE_DEV_JUST_EAT_CREATOR
+   to the exact verified created_by value starting with Just Eat. Test a
+   new order, modifiers and cancellation. Verify no PATCH, print or dispatch.
+   Unset to remove the read-only feed. Do not route real orders here.
+5. Test website delivery separately with approved Uber Direct credentials,
+   correct customer account, smart delivery configuration and cost approval.
+   Check the quote, booking once, recovery after a lost response and tracking
+   with a provider-approved test account before any live authorisation.
+   Keep booking and automatic dispatch disabled during this KDS exercise.
+6. For paper evidence use an active synthetic order, choose the connected
+   receipt printer, check the order number, modifiers, total and final line
+   on paper before confirming. Export the session and retain a photo of the
+   synthetic slip. A print dialog or a staff assertion alone is insufficient.
+
+https://www.hubrise.com/developers/api/callbacks
+https://www.hubrise.com/apps/just-eat-flyt/connect-hubrise
+
+### Register from the developer panel after deployment
+
+Use the existing MealDeck developer client on https://mealdeck.co.uk only.
+The production and developer secrets must differ. After reviewing and installing
+the candidate register and enabling the developer receiver, the control row designates one
+verified global owner. HUBRISE_DEV_CALLBACK_ADMIN_ID can additionally pin that UUID. This user still needs
+Luton read and status permissions and the sealed developer connection.
+Choose Check developer callback. Only an empty callback can be registered.
+Avoid simultaneous subscription edits because HubRise uses replacement
+semantics. A fresh GET precedes registration and another GET checks the result.
+A conflict or uncertain response requires inspection. Never retry blindly.
+Use HUBRISE_DEV_CALLBACK_ENABLED=false as an emergency stop. The database control row must be enabled even if the environment flag is true. The SQL schedules daily expiry of developer event metadata after 30 days.
+
+Confirm with a new Developer Tools order and an update from OrderLine. Record
+the event IDs, UTC times, order ID and callback HTTP status. A registered
+subscription or a polled order alone does not prove delivery or verification.
+The handler integration test uses fixture HMAC keys and a mocked database
+transport. Run with Node and tsx available in the review environment.
+
+    node --import tsx --test tools/hubrise-kds/signed-handler.test.mts tools/hubrise-kds/*.test.mjs
