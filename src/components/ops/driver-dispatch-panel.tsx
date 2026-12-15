@@ -5,6 +5,8 @@ import { opsRpc } from "@/lib/mealdeck-ops-browser";
 import { z } from "zod";
 import { SmartDeliveryReviewPanel } from "./smart-delivery-review";
 import { OpsCourierBookingsPanel } from "./courier-bookings-panel";
+import { ManualCourierPanel } from "./manual-courier-panel";
+import { MANUAL_COURIER_NAMES, type ManualCourierClaim } from "@/lib/mealdeck-manual-courier";
 import {
   COURIER_BOOKING_STATE_LABELS,
   retainCourierBookingVersions,
@@ -104,6 +106,7 @@ export function DriverDispatchOrderCard({
   canManage,
   selectedDriverId,
   externalBooking,
+  manualClaim,
   comparison,
   onChooseDriver,
   onOffer,
@@ -115,6 +118,7 @@ export function DriverDispatchOrderCard({
   canManage: boolean;
   selectedDriverId: string;
   externalBooking?: CourierBookingSummary | undefined;
+  manualClaim?: ManualCourierClaim | undefined;
   comparison?: ReactNode;
   onChooseDriver: (driver: string) => void;
   onOffer: () => void;
@@ -131,27 +135,28 @@ export function DriverDispatchOrderCard({
       }
       className="min-w-0 rounded-xl border p-4 space-y-2"
     >
-      <DriverDispatchOrderSummary order={order} board={board} showStatus={!externalBooking} />
+      <DriverDispatchOrderSummary order={order} board={board} showStatus={!externalBooking && !manualClaim} />
       <p className="text-xs md-ops-muted">
-        {externalBooking
+        {manualClaim ? MANUAL_COURIER_NAMES[manualClaim.provider] + ": manual reservation" : externalBooking
           ? COURIER_PROVIDER_LABELS[externalBooking.provider] +
             ": " +
             COURIER_BOOKING_STATE_LABELS[externalBooking.state]
           : "Own-driver dispatch"}
         {" · "}Kitchen handover: {order.driverStatus}
       </p>
+      {manualClaim && <p className="text-sm font-semibold md-ops-ink">Use the original reservation in the manual courier register below. Do not offer or book another driver.</p>}
       {externalBooking && (
         <p className="text-sm font-semibold md-ops-ink">
           Use the original booking in Courier bookings and recovery below.
         </p>
       )}
       {driverDispatchCanCompare(order) &&
-        !externalBooking &&
+        !externalBooking && !manualClaim &&
         fresh &&
         !busy &&
         canManage &&
         comparison}
-      {canOffer && !externalBooking && canManage && (
+      {canOffer && !externalBooking && !manualClaim && canManage && (
         <div className="flex flex-wrap gap-2">
           <label className="min-w-0 flex-1 text-sm font-bold md-ops-text">
             Driver
@@ -184,7 +189,7 @@ export function DriverDispatchOrderCard({
           Refresh dispatch before choosing or offering a driver.
         </p>
       )}
-      {canOffer && order.assignment !== null && !externalBooking && (
+      {canOffer && order.assignment !== null && !externalBooking && !manualClaim && (
         <p className="text-xs md-ops-muted">
           Offering again is a new explicit staff action for this same order. Previous offers and
           declines remain in the audit; courier comparison stays unavailable.
@@ -246,6 +251,11 @@ function DriverDispatchSession({
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [courierBookings, setCourierBookings] = useState<Record<string, CourierBookingSummary>>({});
   const [bookingRefresh, setBookingRefresh] = useState(0);
+  const [manualClaims,setManualClaims]=useState<Record<string,ManualCourierClaim>>({});
+  const updateManualClaims=useCallback((claims:ManualCourierClaim[])=>{
+    if(!mounted.current)return;
+    setManualClaims(current=>{const next={...current};for(const c of claims){const previous=next[c.orderId];if(!previous||(previous.claimId===c.claimId&&c.version>=previous.version))next[c.orderId]=c;}return next;});
+  },[]);
   const updateBookings = useCallback(
     (bookings: CourierBookingSummary[]) => {
       if (!mounted.current || activeScope.current !== scopeKey) return;
@@ -489,7 +499,7 @@ function DriverDispatchSession({
     if (
       !snapshot ||
       !order ||
-      courierBookings[orderId] ||
+      courierBookings[orderId] || manualClaims[orderId] ||
       !driverDispatchFresh(snapshot, receivedAt, Date.now()) ||
       !driverDispatchCanOffer(order, snapshot) ||
       !driverDispatchAvailableDrivers(snapshot).some((row) => row.driverId === driver)
@@ -670,6 +680,7 @@ function DriverDispatchSession({
                     canManage={canManage}
                     selectedDriverId={choices[order.jobId] ?? ""}
                     externalBooking={courierBookings[order.jobId]}
+                    manualClaim={manualClaims[order.jobId]}
                     onChooseDriver={(driver) =>
                       setChoices((current) => ({ ...current, [order.jobId]: driver }))
                     }
@@ -854,6 +865,10 @@ function DriverDispatchSession({
               </div>
             </>
           )}
+          <ManualCourierPanel tenantId={tenantId} locationId={locationId} canManage={canManage} manager={canEnrol}
+            dispatchFresh={fresh && board?.version===2 && !busy}
+            candidates={(board?.orders??[]).filter(order=>driverDispatchCanCompare(order)&&order.driverStatus==="awaiting_driver"&&!courierBookings[order.jobId]&&!manualClaims[order.jobId]).map(order=>({id:order.jobId,label:order.orderNumber?"Order "+order.orderNumber:"Job …"+order.jobId.slice(-6)}))}
+            onClaimsChanged={updateManualClaims}/>
           <OpsCourierBookingsPanel
             key={scopeKey}
             canManage={canManage}
