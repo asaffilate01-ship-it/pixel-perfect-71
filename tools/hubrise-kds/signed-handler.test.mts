@@ -16,6 +16,8 @@ test('server handler verifies the signed bytes before scoped database insert', a
  const original=globalThis.fetch;
  t.after(()=>{globalThis.fetch=original});
  globalThis.fetch=async (url,init)=>{
+   if(new URL(String(url)).pathname==='/rest/v1/mealdeck_hubrise_dev_control')
+     return Response.json([{admin_id:'test-owner'}]);
    assert.equal(new URL(String(url)).pathname,'/rest/v1/mealdeck_hubrise_dev_events');
    assert.match(new Headers(init.headers).get('Prefer'),/ignore-duplicates/);
    rows.push(JSON.parse(String(init.body)));

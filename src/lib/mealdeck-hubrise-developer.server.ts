@@ -62,12 +62,15 @@ export async function handleHubriseDeveloperRequest(request: Request, env: MealD
     if (!permissions.has("orders.read") || !permissions.has("orders.status")) return deny();
     if(input.action==="market_list"||input.action==="market_update")
       return await marketplace(request,env,user,input);
+    const registration = input.action === "callback_check" || input.action === "callback_register";
+    const control = registration || input.action === "tickets"
+      ? await developerControl(env).catch(()=>null) : null;
     const callbackAdmin = url.origin === "https://mealdeck.co.uk" &&
-      env["HUBRISE_DEV_CALLBACK_ENABLED"] === "true" &&
+      control?.admin_id === user && permissions.has("staff.manage") &&
       !!env["HUBRISE_DEV_CLIENT_SECRET"]?.trim() &&
       env["HUBRISE_DEV_CLIENT_SECRET"]?.trim() !== env["HUBRISE_PRODUCTION_CLIENT_SECRET"]?.trim() &&
-      env["HUBRISE_DEV_CALLBACK_ADMIN_ID"] === user;
-    if (input.action === "callback_check" || input.action === "callback_register") {
+      data.some(a=>a.tenant_id===input.tenantId && a.location_id===null && a.role==="owner");
+    if (registration) {
       if (!callbackAdmin) return deny();
       const {table,scope} = eventStore(env);
       const {error} = await table.select("event_id").match(scope).limit(1).abortSignal(AbortSignal.timeout(3000));
@@ -84,7 +87,7 @@ export async function handleHubriseDeveloperRequest(request: Request, env: MealD
     if (!result) return deny(502);
     const headers = new Headers(PAYMENT_NO_STORE);
     if (result.setCookie) headers.set("Set-Cookie", result.setCookie);
-    if (input.action === "tickets" && env["HUBRISE_DEV_CALLBACK_ENABLED"] === "true" &&
+    if (input.action === "tickets" && control &&
         result.body && typeof result.body === "object" && "orders" in result.body && Array.isArray(result.body.orders)) {
       const ids = new Set(result.body.orders.map(ticket => ticket.id));
       try {
@@ -110,16 +113,28 @@ function eventStore(env: MealDeckRuntimeEnv) {
   const key = readMealDeckCheckoutServerKey(env, config);
   if (!key) throw Error();
   const db = createClient(config.url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  return { table: db.from("mealdeck_hubrise_dev_events"),
+  return { db, table: db.from("mealdeck_hubrise_dev_events"),
     scope: { tenant_id: config.tenantId, location_id: config.locationId } };
+}
+
+async function developerControl(env: MealDeckRuntimeEnv) {
+  const flag = env["HUBRISE_DEV_CALLBACK_ENABLED"];
+  if (flag !== undefined && flag !== "true") return null;
+  const {db,scope} = eventStore(env);
+  const {data,error} = await db.from("mealdeck_hubrise_dev_control")
+    .select("admin_id").match({...scope,enabled:true}).abortSignal(AbortSignal.timeout(3000)).maybeSingle();
+  if (error || !data?.admin_id ||
+      (env["HUBRISE_DEV_CALLBACK_ADMIN_ID"] && env["HUBRISE_DEV_CALLBACK_ADMIN_ID"] !== data.admin_id)) return null;
+  return data;
 }
 
 export async function handleDeveloperCallback(request: Request, env: MealDeckRuntimeEnv) {
   let status = 503;
-  if (env["HUBRISE_DEV_CALLBACK_ENABLED"] === "true" &&
+  if (env["HUBRISE_DEV_CALLBACK_ENABLED"] !== "false" &&
       env["HUBRISE_DEV_CLIENT_SECRET"]?.trim() !== env["HUBRISE_PRODUCTION_CLIENT_SECRET"]?.trim() &&
       new URL(request.url).origin === "https://mealdeck.co.uk" && request.method === "POST") {
     status = await callback(request, env["HUBRISE_DEV_CLIENT_SECRET"]?.trim() ?? "", async event => {
+      if (!await developerControl(env)) throw Error();
       const {table,scope} = eventStore(env);
       const {error} = await table.upsert({...scope,...event}, {
         onConflict:"tenant_id,location_id,event_id", ignoreDuplicates:true

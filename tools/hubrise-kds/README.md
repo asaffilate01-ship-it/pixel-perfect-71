@@ -76,7 +76,7 @@ and https://www.hubrise.com/developers/api/orders
    verified MealDeck project only, arrange owner cleanup after audit and
    retain rows at least one hour for replay protection. The server uses the
    existing project-bound privileged key. No browser database grants.
-2. After installation and deployment, set HUBRISE_DEV_CALLBACK_ENABLED=true.
+2. After installation and deployment, confirm the owner control row is enabled.
    Check the developer connection for an existing subscription before
    registering order.create and order.update on the HTTPS application path
    /api/ops/hubrise?callback=developer. Never replace a production callback.
@@ -112,14 +112,14 @@ https://www.hubrise.com/apps/just-eat-flyt/connect-hubrise
 
 Use the existing MealDeck developer client on https://mealdeck.co.uk only.
 The production and developer secrets must differ. After reviewing and installing
-the candidate register and enabling the developer receiver, designate one
-verified staff UUID in HUBRISE_DEV_CALLBACK_ADMIN_ID. This user still needs
+the candidate register and enabling the developer receiver, the control row designates one
+verified global owner. HUBRISE_DEV_CALLBACK_ADMIN_ID can additionally pin that UUID. This user still needs
 Luton read and status permissions and the sealed developer connection.
 Choose Check developer callback. Only an empty callback can be registered.
 Avoid simultaneous subscription edits because HubRise uses replacement
 semantics. A fresh GET precedes registration and another GET checks the result.
 A conflict or uncertain response requires inspection. Never retry blindly.
-Remove the admin setting after registration to leave reception enabled.
+Use HUBRISE_DEV_CALLBACK_ENABLED=false as an emergency stop. The database control row must be enabled even if the environment flag is true. The SQL schedules daily expiry of developer event metadata after 30 days.
 
 Confirm with a new Developer Tools order and an update from OrderLine. Record
 the event IDs, UTC times, order ID and callback HTTP status. A registered
