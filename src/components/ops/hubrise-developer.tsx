@@ -2,23 +2,25 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { initializeMealDeckOpsClient } from "@/lib/mealdeck-ops-browser";
 import { actions, label } from "../../../tools/hubrise-kds/actions.mjs";
 
+import { cleanCode } from "../../../tools/hubrise-kds/code-input.mjs";
+
 type Ticket = { id: string; channel: string; status: string; items: string[]; totals: string[]; created: string };
 type Result = { ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
 type Event = { time: string; event: string; id?: string; status?: string };
 
 const issues: Record<string,string> = {
-  session_missing: "MealDeck could not recover this connection session. Check cookies on this site and restart Connect HubRise.",
+  session_missing: "MealDeck could not recover this connection session. Check cookies on this site and select Connect test orders again.",
   session_changed: "Another connection was started. Use the newest MealDeck tab.",
-  code_format: "Enter only the code shown by HubRise.",
-  code_rejected: "HubRise rejected the code (400). It may have expired or already been used.",
-  credentials_rejected: "HubRise rejected the client credentials (401). Check the developer client ID and secret in Lovable before retrying.",
-  state_mismatch: "HubRise returned a different authorisation session. This connection was refused.",
-  wrong_location: "HubRise returned a different account or location. Choose Meal Deck LUTON (1jrrr-0).",
-  exchange_unreachable: "The MealDeck server could not reach the HubRise token service.",
-  exchange_failed: "The HubRise token service returned an unexpected status.",
-  invalid_reply: "HubRise did not return a usable token.",
-  orders_unavailable: "The saved HubRise session could not read orders. Refresh before reconnecting.",
-  token_missing: "HubRise approved the connection but the browser did not retain it.",
+  code_format: "Copy just the code inside the approval page’s code box. Check for extra words, links, spaces or line breaks.",
+  code_rejected: "The approval service rejected the code (400). It may have expired or already been used.",
+  credentials_rejected: "The approval service rejected the credentials (401). Ask an administrator to check the developer settings.",
+  state_mismatch: "The approval service returned a different authorisation session. This connection was refused.",
+  wrong_location: "The approval service returned a different account or location. Choose Meal Deck LUTON (1jrrr-0).",
+  exchange_unreachable: "The MealDeck server could not reach the approval service.",
+  exchange_failed: "The approval service returned an unexpected status.",
+  invalid_reply: "The approval service did not return a usable token.",
+  orders_unavailable: "The saved session could not read orders. Refresh before reconnecting.",
+  token_missing: "The connection was approved but the browser did not retain it.",
   staff: "MealDeck could not verify staff access. Sign in again and select Luton.",
 };
 class ConnectionIssue extends Error {}
@@ -89,6 +91,10 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
     } catch (error) {
       const reason = error instanceof ConnectionIssue ? error.message : "";
       record(action + " failed" + (reason ? " · " + reason : ""));
+      if (action === "connect" && reason === "code_format") {
+        setMessage(issues.code_format);
+        return;
+      }
       setTickets([]);
       setMode("error");
       setUrl("");
@@ -118,17 +124,17 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
 
   const button = "md-ops-button md-ops-secondary";
   return <section className="md-ops-card space-y-4 p-4" aria-busy={busy}>
-    <h2 className="font-bold">Luton · HubRise developer orders only</h2>
+    <h2 className="font-bold">Luton · Developer orders only</h2>
     <p>Test queue for 1jrrr-0 · No payment, refund, dispatch or customer messages.</p>
     <p role="status">{message || ({
-      checking: "Checking access…", missing: "HubRise developer credentials are missing on this server.",
+      checking: "Checking access…", missing: "Test order credentials are missing on this server.",
       offline: "Disconnected. Connect to check the developer credentials.",
-      connected: "Connected · Developer Tools orders from the past 24 hours · Refreshes every 20 seconds",
-      code: "Browser session verified. Choose Meal Deck → LUTON (1jrrr-0) in HubRise. Enter the one-time code here within 10 minutes.",
+      connected: "Connected · Test orders from the past 24 hours · Refreshes every 20 seconds",
+      code: "Browser session verified. Choose Meal Deck → LUTON (1jrrr-0) on the approval page. Enter the one-time code here within 10 minutes.",
     } as Record<string,string>)[mode]}</p>
     <div className="flex flex-wrap gap-2">
       {(mode === "offline" || mode === "error") && <button type="button" className={button} disabled={busy}
-        onClick={() => void run("authorize")}>Connect HubRise</button>}
+        onClick={() => void run("authorize")}>Connect test orders</button>}
       {mode !== "code" && <button type="button" className={button} disabled={busy}
         onClick={() => void run("tickets")}>Refresh</button>}
       {["connected","code","error"].includes(mode) && <button type="button" className={button} disabled={busy}
@@ -137,13 +143,22 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
     </div>
     {url && <form className="flex flex-wrap items-center gap-3" onSubmit={e => {
       e.preventDefault();
-      const code = String(new FormData(e.currentTarget).get("code") ?? "");
+      if (pending.current) return;
+      const code = cleanCode(String(new FormData(e.currentTarget).get("code") ?? ""));
+      if (!code) {
+        setMessage("Nothing sent. " + issues.code_format);
+        const field = e.currentTarget.elements.namedItem("code");
+        if (field instanceof HTMLInputElement) { field.focus(); field.select(); }
+        return;
+      }
+      setMessage("");
       e.currentTarget.reset();
       void run("connect", {code, state: new URL(url).searchParams.get("state") ?? ""});
     }}>
-      <a href={url} target="_blank" rel="noreferrer" className="underline">Open HubRise</a>
-      <input aria-label="One-time HubRise code" className="rounded border p-2" type="password" name="code"
-        required maxLength={512} autoComplete="off" placeholder="One-time code" />
+      <a href={url} target="_blank" rel="noreferrer" className="underline">Open approval page</a>
+      <p className="w-full text-sm">Choose Allow, then copy only the text inside the code box. Paste it below in this tab. Keep the code private.</p>
+      <input aria-label="One-time code" className="rounded border p-2" type="password" name="code"
+        required disabled={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="One-time code" />
       <button className={button} disabled={busy}>Verify connection</button>
     </form>}
     {mode === "connected" && !tickets.length && <p>No developer tickets in the past 24 hours.</p>}
