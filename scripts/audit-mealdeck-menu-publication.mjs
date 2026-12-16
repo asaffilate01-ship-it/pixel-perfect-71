@@ -50,6 +50,20 @@ await waitFor(async () => {
   }
 }, "The isolated Vite fixture must be ready.");
 async function inspect(page, phase) {
+  // Radix exposes the dialog before its fade and zoom finish. Measure the
+  // settled controls and text, including when the basket reopens after refresh.
+  await page.locator('[role="dialog"][data-state="open"]').evaluateAll(async (dialogs) => {
+    const opening = dialogs.flatMap((dialog) =>
+      dialog
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.playState === "running" &&
+            Number.isFinite(animation.effect?.getComputedTiming().endTime),
+        ),
+    );
+    await Promise.allSettled(opening.map((animation) => animation.finished));
+  });
   const overflow = await page.evaluate(() =>
     [...document.querySelectorAll("main, section, button, fieldset, input, textarea, select")]
       .filter((element) => {
