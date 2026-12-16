@@ -24,6 +24,21 @@ const range = brands.map(
 );
 const gbp = (value: number) => "£" + (value / 100).toFixed(2);
 const storageKey = "mealdeck.st-albans.receipt.v1";
+const samples: Record<(typeof brands)[number], { name: string; price: number }> = {
+  paratique: { name: "Masala omelette roll", price: 445 },
+  "tarka-box": { name: "Chicken curry with rice", price: 595 },
+  souvano: { name: "Grilled chicken wrap", price: 545 },
+  loadd: { name: "Fries", price: 225 },
+  skorch: { name: "Smash burger", price: 575 },
+  dulcis: { name: "Chocolate cake slice", price: 325 },
+  "tavo-chicken": { name: "Fried chicken tenders", price: 495 },
+  icova: { name: "Flat white", price: 275 },
+  moktl: { name: "Virgin mojito", price: 395 },
+  vyta: { name: "Fresh orange juice", price: 295 },
+  pastarivo: { name: "Tomato penne", price: 525 },
+  nusara: { name: "Vegetable noodles", price: 495 },
+  "rise-and-griddle": { name: "Breakfast muffin", price: 375 },
+};
 const sample = (): Menu => ({
   minimum: 0,
   delivery: 350,
@@ -31,22 +46,7 @@ const sample = (): Menu => ({
   items: brands.map((brand, i) => ({
     brand,
     id: "20000000-0000-4000-8000-" + String(i).padStart(12, "0"),
-    price: [445, 595, 545, 225, 575, 325, 495, 275, 395, 295, 525, 495, 375][i],
-    name: [
-      "Masala omelette roll",
-      "Chicken curry with rice",
-      "Grilled chicken wrap",
-      "Fries",
-      "Smash burger",
-      "Chocolate cake slice",
-      "Fried chicken tenders",
-      "Flat white",
-      "Virgin mojito",
-      "Fresh orange juice",
-      "Tomato penne",
-      "Vegetable noodles",
-      "Breakfast muffin",
-    ][i],
+    ...samples[brand],
     description: "",
     allergens: [],
     options: [],

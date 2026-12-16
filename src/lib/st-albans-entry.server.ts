@@ -8,9 +8,9 @@ export async function requestKitchen(
   send = fetch,
   now = new Date(),
 ) {
-  const key = env.ST_ALBANS_KITCHEN_KEY;
+  const key = env["ST_ALBANS_KITCHEN_KEY"];
   if (
-    env.MEALDECK_STA_ENABLED !== "true" ||
+    env["MEALDECK_STA_ENABLED"] !== "true" ||
     !key ||
     key.length < 32 ||
     (input.action !== "status" && !serviceWindow(now))
