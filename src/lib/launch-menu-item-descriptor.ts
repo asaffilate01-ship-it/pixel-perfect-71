@@ -3,6 +3,11 @@ import { isSimpleProductSku } from "./mealdeck-simple-products.ts";
 
 /** Preserve the publishing branch's existing, product-specific subtitle copy. */
 const ownerDishLines: Readonly<Record<string, string>> = {
+  "skorch-burgers-beef-smash-deck-crunchy-ace":
+    "1 smash beef patty and 1 buttermilk fried chicken fillet",
+  "skorch-burgers-beef-smash-deck-flamey-ace":
+    "1 smash beef patty and 1 spicy grilled chicken fillet",
+  "tavo-chicken-burgers-flamey-crunch": "1 grilled and 1 buttermilk fried chicken fillet",
   "tavo-chicken-burgers-cruncher": "1 buttermilk fried chicken fillet in bun",
   "tavo-chicken-burgers-twin-crunch": "2 buttermilk fried chicken fillets in bun",
   "tavo-chicken-burgers-flame": "1 spicy grilled chicken fillet in bun",
