@@ -1,12 +1,6 @@
 import { MEALDECK_BUSINESS } from "./business-identity";
-import {
-  MEALDECK_LAUNCH_DAYS,
-  MEALDECK_LUTON_WEEKLY_HOURS,
-} from "./mealdeck-launch-schedule";
-import {
-  MEALDECK_MENU_PAGES,
-  type MealDeckMenuPage,
-} from "./mealdeck-menu-seo";
+import { MEALDECK_LAUNCH_DAYS, MEALDECK_LUTON_WEEKLY_HOURS } from "./mealdeck-launch-schedule";
+import { MEALDECK_MENU_PAGES, type MealDeckMenuPage } from "./mealdeck-menu-seo";
 
 export const SITE_URL = "https://mealdeck.co.uk";
 export const OG_IMAGE = `${SITE_URL}/og-image.png`;
@@ -18,8 +12,7 @@ export function canonicalUrl(path: string) {
   if (!path.startsWith("/") || path.startsWith("//"))
     throw new Error("A canonical URL needs a local page path.");
   const url = new URL(path, SITE_URL);
-  if (url.origin !== SITE_URL)
-    throw new Error("A canonical URL must use the MealDeck domain.");
+  if (url.origin !== SITE_URL) throw new Error("A canonical URL must use the MealDeck domain.");
   url.search = "";
   url.hash = "";
   return url.href;
@@ -55,8 +48,7 @@ export function seo({
 }: SeoInput) {
   const url = canonicalUrl(path);
   const usesMasterArtwork = image === OG_IMAGE;
-  const artworkDescription =
-    imageAlt ?? (usesMasterArtwork ? "MealDeck brand artwork" : title);
+  const artworkDescription = imageAlt ?? (usesMasterArtwork ? "MealDeck brand artwork" : title);
   return {
     meta: [
       { title },
@@ -142,10 +134,10 @@ export const lutonBusiness = {
 export const stAlbansPageJsonLd = {
   "@type": "WebPage",
   "@id": `${SITE_URL}/st-albans#webpage`,
-  name: "MealDeck St Albans — Coming soon",
+  name: "MealDeck St Albans — Coming soon · Delivery and pickup",
   url: `${SITE_URL}/st-albans`,
   description:
-    "St Albans pickup and delivery planned from 4 January 2027, weekdays 9am to 4pm excluding bank holidays.",
+    "St Albans pickup and delivery planned from 4 January 2027, weekdays 9am to 4pm excluding bank holidays. Delivery areas will be confirmed separately.",
   isPartOf: { "@id": `${SITE_URL}/#website` },
 };
 

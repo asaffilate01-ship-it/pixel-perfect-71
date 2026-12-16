@@ -399,7 +399,10 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
             if (!mounted.current) return;
             if ("automatic" in result) {
               if (locationId === "a0ba64ac-e268-44d3-8345-fce8d24999b6") {
-                setAutomaticDispatchNotice(reference + " · Automatic booking is off. Check courier bookings before handover.");
+                setAutomaticDispatchNotice(
+                  reference +
+                    " · Automatic booking is off. Check courier bookings before handover.",
+                );
               }
               return;
             }
