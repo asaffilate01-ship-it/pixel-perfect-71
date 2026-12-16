@@ -18,18 +18,13 @@ export type ModifierGroup<T extends ModifierRule = ModifierRule> = {
   modifiers: T[];
 };
 
-export function groupModifierOptions<T extends ModifierRule>(
-  mods: T[],
-): ModifierGroup<T>[] {
+export function groupModifierOptions<T extends ModifierRule>(mods: T[]): ModifierGroup<T>[] {
   const groups: ModifierGroup<T>[] = [];
   for (const modifier of mods) {
     const name = modifier.group_name?.trim() || "Extras";
     let group = groups.find((candidate) => candidate.name === name);
     const single = modifier.group_type === "single";
-    const min = Math.max(
-      modifier.required ? 1 : 0,
-      modifier.min_selections ?? 0,
-    );
+    const min = Math.max(modifier.required ? 1 : 0, modifier.min_selections ?? 0);
     const configuredMax = modifier.max_selections ?? (single ? 1 : null);
     const max = configuredMax === null ? null : Math.max(min, configuredMax);
     if (!group) {
@@ -46,8 +41,7 @@ export function groupModifierOptions<T extends ModifierRule>(
       group.single ||= single;
       group.min = Math.max(group.min, min);
       group.required ||= min > 0;
-      if (max !== null)
-        group.max = group.max === null ? max : Math.min(group.max, max);
+      if (max !== null) group.max = group.max === null ? max : Math.min(group.max, max);
     }
     group.modifiers.push(modifier);
   }
@@ -59,8 +53,7 @@ export function selectionInstruction(group: ModifierGroup): string {
   if (group.min > 0 && group.max !== null && group.min === group.max) {
     return `Choose ${group.min}`;
   }
-  if (group.min > 0 && group.max !== null)
-    return `Choose ${group.min} to ${group.max}`;
+  if (group.min > 0 && group.max !== null) return `Choose ${group.min} to ${group.max}`;
   if (group.max !== null) return `Choose up to ${group.max}`;
   return "Pick as many as you like";
 }
@@ -84,9 +77,7 @@ export function toggleModifierSelection<T extends ModifierRule>(
     for (const option of group.modifiers) {
       if (option.is_exclusive) selected.delete(option.id);
     }
-    const count = group.modifiers.filter((option) =>
-      selected.has(option.id),
-    ).length;
+    const count = group.modifiers.filter((option) => selected.has(option.id)).length;
     if (group.max !== null && count >= group.max) {
       return {
         selected,
@@ -105,9 +96,7 @@ export function validateModifierSelection<T extends ModifierRule>(
   const selected = new Set(selectedIds);
   const errors: string[] = [];
   for (const group of groupModifierOptions(mods)) {
-    const chosen = group.modifiers.filter((modifier) =>
-      selected.has(modifier.id),
-    );
+    const chosen = group.modifiers.filter((modifier) => selected.has(modifier.id));
     if (chosen.length < group.min) {
       errors.push(`${group.name}: choose at least ${group.min}`);
     }

@@ -36,14 +36,10 @@ export async function requestKitchen(
     });
     if (!res.ok) return null;
     const data = await res.json();
-    if (input.action === "menu")
-      return { kind: "menu" as const, value: menu.parse(data) };
-    if (input.action === "status")
-      return { kind: "status" as const, value: payment.parse(data) };
+    if (input.action === "menu") return { kind: "menu" as const, value: menu.parse(data) };
+    if (input.action === "status") return { kind: "status" as const, value: payment.parse(data) };
     const result = receipt.parse(data);
-    return result.total === input.expected
-      ? { kind: "pay" as const, value: result }
-      : null;
+    return result.total === input.expected ? { kind: "pay" as const, value: result } : null;
   } catch {
     return null;
   }

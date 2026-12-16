@@ -3,24 +3,13 @@ import { ShoppingBag, ArrowLeft, ArrowDown, Minus, Plus } from "lucide-react";
 import { marketingBrands } from "@/lib/marketing-brands";
 import { mealDeckArtwork } from "@/lib/brand-logos";
 import { stAlbansOrder } from "@/lib/st-albans-entry.functions";
-import {
-  brands,
-  operation,
-  receipt,
-  type Menu,
-  type Receipt,
-} from "@/lib/st-albans-contract";
+import { brands, operation, receipt, type Menu, type Receipt } from "@/lib/st-albans-contract";
 import {
   groupModifierOptions,
   toggleModifierSelection,
   selectionInstruction,
 } from "@/lib/st-albans-options";
-import {
-  pricedLine,
-  totals,
-  type Line,
-  type Dish,
-} from "@/lib/st-albans-basket";
+import { pricedLine, totals, type Line, type Dish } from "@/lib/st-albans-basket";
 import hero from "@/assets/hero-stalbans.jpg";
 import "./st-albans-store.css";
 
@@ -105,9 +94,7 @@ function CardPayment({ order }: { order: Receipt }) {
   return (
     <>
       {failed && (
-        <p role="alert">
-          Payment form unavailable. Refresh this order before trying again.
-        </p>
+        <p role="alert">Payment form unavailable. Refresh this order before trying again.</p>
       )}
       <div id="sta-card" />
     </>
@@ -146,9 +133,7 @@ export function StAlbansStore() {
       return;
     }
     try {
-      const saved = receipt.safeParse(
-        JSON.parse(sessionStorage.getItem(storageKey) ?? "null"),
-      );
+      const saved = receipt.safeParse(JSON.parse(sessionStorage.getItem(storageKey) ?? "null"));
       if (saved.success) {
         setOrder(saved.data);
         setLoading(false);
@@ -185,10 +170,7 @@ export function StAlbansStore() {
       return;
     }
     const key = dish.id + ":" + [...choices].sort().join(",");
-    if (
-      basket.some((l) => l.key === key && l.qty >= 20) ||
-      basket.length >= 50
-    ) {
+    if (basket.some((l) => l.key === key && l.qty >= 20) || basket.length >= 50) {
       say("Please check the quantities in your basket.");
       return;
     }
@@ -206,16 +188,13 @@ export function StAlbansStore() {
   function adjust(key: string, n: number) {
     setBasket((old) =>
       old
-        .map((l) =>
-          l.key === key ? { ...l, qty: Math.min(20, l.qty + n) } : l,
-        )
+        .map((l) => (l.key === key ? { ...l, qty: Math.min(20, l.qty + n) } : l))
         .filter((l) => l.qty > 0),
     );
     say("");
   }
   async function submit(form: HTMLFormElement) {
-    if (!catalog || busy || !basket.length || subtotal < catalog.minimum)
-      return;
+    if (!catalog || busy || !basket.length || subtotal < catalog.minimum) return;
     if (demo) {
       finish(true);
       say("");
@@ -284,10 +263,7 @@ export function StAlbansStore() {
       if (r.value.paid && !["cancelled", "refunded"].includes(r.value.status)) {
         confirm(true);
         sessionStorage.removeItem(storageKey);
-      } else
-        say(
-          "Payment has not been confirmed. Check your receipt before paying again.",
-        );
+      } else say("Payment has not been confirmed. Check your receipt before paying again.");
     } catch {
       say("Unable to check the payment yet. Please keep this page open.");
     } finally {
@@ -315,9 +291,7 @@ export function StAlbansStore() {
           </button>
         )}
       </header>
-      {demo && (
-        <aside>Preview only · Sample menu and prices · No live orders</aside>
-      )}
+      {demo && <aside>Preview only · Sample menu and prices · No live orders</aside>}
       {!review && !order && (
         <section className="sta-hero">
           <img src={hero} alt="" />
@@ -334,8 +308,7 @@ export function StAlbansStore() {
               Closed on bank holidays
             </p>
             <a href="#sta-menu">
-              {catalog ? "Order for pickup or delivery" : "Explore the brands"}{" "}
-              <ArrowDown />
+              {catalog ? "Order for pickup or delivery" : "Explore the brands"} <ArrowDown />
             </a>
           </div>
         </section>
@@ -365,8 +338,7 @@ export function StAlbansStore() {
                   Check payment status
                 </button>
                 <p>
-                  After payment, check your status here. If you have already
-                  paid, do not pay again.
+                  After payment, check your status here. If you have already paid, do not pay again.
                 </p>
                 <button
                   className="quiet"
@@ -388,10 +360,7 @@ export function StAlbansStore() {
           </>
         ) : testDone ? (
           <>
-            <p>
-              Sample checkout complete · {gbp(total)} · No payment or order
-              sent.
-            </p>
+            <p>Sample checkout complete · {gbp(total)} · No payment or order sent.</p>
             <button
               onClick={() => {
                 finish(false);
@@ -468,40 +437,21 @@ export function StAlbansStore() {
                     <>
                       <label>
                         Full name
-                        <input
-                          name="name"
-                          required
-                          autoComplete="name"
-                          maxLength={100}
-                        />
+                        <input name="name" required autoComplete="name" maxLength={100} />
                       </label>
                       <label>
                         Phone
-                        <input
-                          name="phone"
-                          type="tel"
-                          required
-                          autoComplete="tel"
-                        />
+                        <input name="phone" type="tel" required autoComplete="tel" />
                       </label>
                       <label>
                         Email
-                        <input
-                          name="email"
-                          type="email"
-                          required
-                          autoComplete="email"
-                        />
+                        <input name="email" type="email" required autoComplete="email" />
                       </label>
                       {delivery && (
                         <>
                           <label>
                             Street address
-                            <input
-                              name="street"
-                              autoComplete="street-address"
-                              required
-                            />
+                            <input name="street" autoComplete="street-address" required />
                           </label>
                           <label>
                             Town
@@ -509,11 +459,7 @@ export function StAlbansStore() {
                           </label>
                           <label>
                             Postcode
-                            <input
-                              name="postcode"
-                              autoComplete="postal-code"
-                              required
-                            />
+                            <input name="postcode" autoComplete="postal-code" required />
                           </label>
                         </>
                       )}
@@ -521,16 +467,10 @@ export function StAlbansStore() {
                   )}
                   <p>Food and drinks · {gbp(subtotal)}</p>
                   {delivery && <p>Delivery · {gbp(fee)}</p>}
-                  {subtotal < catalog.minimum && (
-                    <p>Minimum spend {gbp(catalog.minimum)}</p>
-                  )}
+                  {subtotal < catalog.minimum && <p>Minimum spend {gbp(catalog.minimum)}</p>}
                   <button disabled={busy || subtotal < catalog.minimum}>
-                    {busy
-                      ? "Checking…"
-                      : demo
-                        ? "Test checkout"
-                        : "Continue to payment"}{" "}
-                    · {gbp(total)}
+                    {busy ? "Checking…" : demo ? "Test checkout" : "Continue to payment"} ·{" "}
+                    {gbp(total)}
                   </button>
                 </>
               )}
@@ -552,10 +492,7 @@ export function StAlbansStore() {
             )}
             <div className="sta-tiles">
               {range
-                .filter(
-                  (b) =>
-                    !catalog || catalog.items.some((i) => i.brand === b.id),
-                )
+                .filter((b) => !catalog || catalog.items.some((i) => i.brand === b.id))
                 .map((b) => {
                   const content = (
                     <>
@@ -587,9 +524,7 @@ export function StAlbansStore() {
             </div>
             {catalog && (
               <div id="sta-dishes">
-                <h2>
-                  {range.find((b) => b.id === filter)?.name ?? "All menus"}
-                </h2>
+                <h2>{range.find((b) => b.id === filter)?.name ?? "All menus"}</h2>
                 <button
                   className="quiet"
                   onClick={() => {
@@ -605,14 +540,10 @@ export function StAlbansStore() {
                     .filter((d) => !filter || d.brand === filter)
                     .map((d) => (
                       <article key={d.id}>
-                        <small>
-                          {range.find((b) => b.id === d.brand)?.name}
-                        </small>
+                        <small>{range.find((b) => b.id === d.brand)?.name}</small>
                         <h3>{d.name}</h3>
                         <p>{d.description}</p>
-                        {d.allergens.length > 0 && (
-                          <p>Contains {d.allergens.join(", ")}</p>
-                        )}
+                        {d.allergens.length > 0 && <p>Contains {d.allergens.join(", ")}</p>}
                         {groupModifierOptions(d.options).map((g) => (
                           <fieldset key={g.name}>
                             <legend>
@@ -622,15 +553,9 @@ export function StAlbansStore() {
                               <label key={m.id}>
                                 <input
                                   type="checkbox"
-                                  checked={
-                                    extras[d.id]?.includes(m.id) ?? false
-                                  }
+                                  checked={extras[d.id]?.includes(m.id) ?? false}
                                   onChange={() => {
-                                    const next = toggleModifierSelection(
-                                      extras[d.id] ?? [],
-                                      g,
-                                      m,
-                                    );
+                                    const next = toggleModifierSelection(extras[d.id] ?? [], g, m);
                                     if (next.error) say(next.error);
                                     else
                                       choose({
@@ -639,8 +564,7 @@ export function StAlbansStore() {
                                       });
                                   }}
                                 />
-                                {m.name}{" "}
-                                {m.price_cents ? gbp(m.price_cents) : ""}
+                                {m.name} {m.price_cents ? gbp(m.price_cents) : ""}
                               </label>
                             ))}
                           </fieldset>

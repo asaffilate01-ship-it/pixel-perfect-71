@@ -24,15 +24,7 @@ type Props = {
   faqs: { q: string; a: string }[];
 };
 
-export function LocationPage({
-  town,
-  intro,
-  hours,
-  fulfilment,
-  areas,
-  includeCafe1,
-  faqs,
-}: Props) {
+export function LocationPage({ town, intro, hours, fulfilment, areas, includeCafe1, faqs }: Props) {
   const isLuton = town.toLowerCase() === "luton";
   const heroImage = isLuton ? heroLuton : heroTable;
   const displayedBrands = isLuton
@@ -52,8 +44,7 @@ export function LocationPage({
           <div className="md-location-hero-shade" aria-hidden="true" />
           <div>
             <p className="md-kicker">
-              MealDeck {town} ·{" "}
-              {isLuton ? "Local takeaway kitchen" : "Coming soon"}
+              MealDeck {town} · {isLuton ? "Local takeaway kitchen" : "Coming soon"}
             </p>
             <h1>
               {isLuton ? "Food in Luton." : "Different cuisines."}
@@ -63,29 +54,18 @@ export function LocationPage({
             <p>{intro}</p>
             <div className="md-location-meta">
               <span>
-                <Clock3 /> {isLuton ? "Opening hours:" : "Planned hours:"}{" "}
-                {hours}
+                <Clock3 /> {isLuton ? "Opening hours:" : "Planned hours:"} {hours}
               </span>
               <span>
-                <Bike />{" "}
-                {isLuton
-                  ? "Collection · Kerbside · Free local delivery"
-                  : fulfilment}
+                <Bike /> {isLuton ? "Collection · Kerbside · Free local delivery" : fulfilment}
               </span>
             </div>
             <div className="md-hero-actions">
               <Link to="/menus" className="md-btn md-btn-yellow">
-                {isLuton
-                  ? "Browse Luton’s menus"
-                  : "Browse current Luton menus"}{" "}
-                <ArrowRight />
+                {isLuton ? "Browse Luton’s menus" : "Browse current Luton menus"} <ArrowRight />
               </Link>
               {!isLuton ? (
-                <Link
-                  to="/"
-                  hash="brands"
-                  className="md-btn md-btn-outline-light"
-                >
+                <Link to="/" hash="brands" className="md-btn md-btn-outline-light">
                   See the full brand deck
                 </Link>
               ) : null}
@@ -113,11 +93,7 @@ export function LocationPage({
               <p className="md-kicker md-kicker-red">
                 {isLuton ? "The Luton menus" : "The future MealDeck collection"}
               </p>
-              <h2>
-                {isLuton
-                  ? "Five brands. One kitchen."
-                  : "More flavours to come."}
-              </h2>
+              <h2>{isLuton ? "Five brands. One kitchen." : "More flavours to come."}</h2>
               <p>
                 {isLuton
                   ? `Order Skorch smash burgers, Tavo chicken wings and tenders, Souvano Greek and Turkish food, Load’d loaded fries and mac and cheese, and Moktl mocktails for Luton eligible free local delivery, collection or kerbside. Availability is confirmed at checkout. More brands join a future deck.`
@@ -131,13 +107,11 @@ export function LocationPage({
             <div className="md-cafe1-callout">
               <img src={cafe1Logo} alt="Café1" />
               <div>
-                <p className="md-kicker md-kicker-red">
-                  Eating in at Crown Court?
-                </p>
+                <p className="md-kicker md-kicker-red">Eating in at Crown Court?</p>
                 <h3>Café 1 St Albans</h3>
                 <p>
-                  <a href="https://cafe1stalbans.co.uk/">Visit Café 1</a> for
-                  counter service, dine-in and court orders.
+                  <a href="https://cafe1stalbans.co.uk/">Visit Café 1</a> for counter service,
+                  dine-in and court orders.
                 </p>
               </div>
             </div>
@@ -147,9 +121,7 @@ export function LocationPage({
         <section className="md-location-info-grid">
           <article className="md-location-info-panel md-location-info-panel-dark">
             <MapPin />
-            <p className="md-kicker">
-              {isLuton ? "Collection location" : "Planned service areas"}
-            </p>
+            <p className="md-kicker">{isLuton ? "Collection location" : "Planned service areas"}</p>
             <h2>Local first.</h2>
             <p>
               {isLuton
@@ -159,12 +131,8 @@ export function LocationPage({
           </article>
           <article className="md-location-info-panel md-location-info-panel-red">
             <Store />
-            <p className="md-kicker md-kicker-light">
-              {isLuton ? "Order online" : "Coming soon"}
-            </p>
-            <h2>
-              {isLuton ? "Collection · Kerbside · Free delivery" : fulfilment}
-            </h2>
+            <p className="md-kicker md-kicker-light">{isLuton ? "Order online" : "Coming soon"}</p>
+            <h2>{isLuton ? "Collection · Kerbside · Free delivery" : fulfilment}</h2>
             <p>
               {isLuton
                 ? "Order from the five Luton menus for free local delivery, collection or kerbside. Eligible direct delivery is within 4 km of LU4 8NU, for orders of £15 or more after discounts; checkout confirms postcode, kitchen and driver availability. The delivery estimate is normally within 60 minutes. Member loyalty requires a verified account."
@@ -176,14 +144,12 @@ export function LocationPage({
         {isLuton ? (
           <section className="md-collection-location">
             <div>
-              <p className="md-kicker md-kicker-light">
-                Luton · Delivery / collection / kerbside
-              </p>
+              <p className="md-kicker md-kicker-light">Luton · Delivery / collection / kerbside</p>
               <h2>314–318 Selbourne Road, Luton, LU4 8NU</h2>
               <p>
-                Free local delivery is offered within 4 km of LU4 8NU for £15+
-                after discounts when available at checkout. Collection and
-                kerbside remain options during kitchen opening hours.
+                Free local delivery is offered within 4 km of LU4 8NU for £15+ after discounts when
+                available at checkout. Collection and kerbside remain options during kitchen opening
+                hours.
               </p>
             </div>
             <div className="md-collection-icons">

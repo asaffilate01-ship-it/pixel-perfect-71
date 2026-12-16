@@ -11,9 +11,7 @@ export const Route = createFileRoute("/st-albans")({
       path: "/st-albans",
       keywords: "MealDeck St Albans, multi-brand menu, pickup and delivery",
     }),
-    scripts: [
-      ldScript({ "@context": "https://schema.org", ...stAlbansPageJsonLd }),
-    ],
+    scripts: [ldScript({ "@context": "https://schema.org", ...stAlbansPageJsonLd })],
   }),
   component: StAlbansStore,
 });

@@ -12,19 +12,11 @@ export function pricedLine(dish: Dish, choices: string[]) {
   if (error) throw Error(error);
   return (
     dish.price +
-    dish.options
-      .filter((m) => choices.includes(m.id))
-      .reduce((sum, m) => sum + m.price_cents, 0)
+    dish.options.filter((m) => choices.includes(m.id)).reduce((sum, m) => sum + m.price_cents, 0)
   );
 }
 export function totals(lines: Line[], menu: Menu, delivery: boolean) {
-  const subtotal = lines.reduce(
-    (n, l) => n + pricedLine(l.dish, l.choices) * l.qty,
-    0,
-  );
-  const fee =
-    delivery && subtotal > 0 && (!menu.free || subtotal < menu.free)
-      ? menu.delivery
-      : 0;
+  const subtotal = lines.reduce((n, l) => n + pricedLine(l.dish, l.choices) * l.qty, 0);
+  const fee = delivery && subtotal > 0 && (!menu.free || subtotal < menu.free) ? menu.delivery : 0;
   return { subtotal, fee, total: subtotal + fee };
 }
