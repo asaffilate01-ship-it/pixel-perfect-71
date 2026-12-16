@@ -159,6 +159,8 @@ export type PreparedStripeOrder = {
   orderId: string;
   quoteId: string;
   totalPence: number;
+  deliveryFeePence?: number;
+  roadDelivery?: boolean;
   grossPence: number;
   discountPence: number;
   staffVoucherApplied?: boolean;
@@ -180,6 +182,9 @@ export type PreparedStripeOrder = {
 
 export function stripeSessionParameters(order: PreparedStripeOrder) {
   if (
+    (order.roadDelivery && (order.fulfilment !== "delivery" ||
+      !Number.isSafeInteger(order.deliveryFeePence) || (order.deliveryFeePence ?? -1) < 0 ||
+      order.totalPence !== order.grossPence - order.discountPence + (order.deliveryFeePence ?? 0))) ||
     !Number.isSafeInteger(order.totalPence) ||
     order.totalPence <= 0 ||
     order.currency !== "gbp" ||
@@ -206,7 +211,7 @@ export function stripeSessionParameters(order: PreparedStripeOrder) {
     "line_items[0][price_data][product_data][name]":
       "MealDeck · Luton " +
       (order.fulfilment === "delivery"
-        ? "own-driver delivery"
+        ? order.roadDelivery ? "delivery" : "own-driver delivery"
         : order.fulfilment === "curbside"
           ? "kerbside pickup"
           : "collection"),
@@ -232,7 +237,9 @@ export function stripeSessionParameters(order: PreparedStripeOrder) {
     "custom_text[submit][message]":
       "MealDeck is a trading name of 313 Brands Ltd. " +
       (order.fulfilment === "delivery"
-        ? "Free local delivery within 4 km of LU4 8NU. No live GPS tracking."
+        ? order.roadDelivery
+          ? "Includes £" + ((order.deliveryFeePence ?? 0) / 100).toFixed(2) + " delivery. No further delivery payment is due."
+          : "Free local delivery within 4 km of LU4 8NU. No live GPS tracking."
         : order.fulfilment === "curbside"
           ? "Kerbside pickup in Luton."
           : "Collection in Luton."),

@@ -385,7 +385,7 @@ export function LaunchBasket({
               </p>
             )}
             <p>
-              {hold ? "Choose pickup or kerbside at checkout." : "Choose collection, kerbside or eligible free local delivery at checkout."} Your final total is confirmed before payment.
+              {hold ? "Choose pickup or kerbside at checkout." : "Choose collection, kerbside or eligible local delivery at checkout."} Your final total is confirmed before payment.
             </p>
           </div>
         </>

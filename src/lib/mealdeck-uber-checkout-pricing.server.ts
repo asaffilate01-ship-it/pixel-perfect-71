@@ -1,3 +1,4 @@
+import { roadBand } from "./mealdeck-road-delivery";
 import {
   priceMealDeckDelivery,
   splitDeliveryFunding,
@@ -14,9 +15,16 @@ import { readSmartDeliveryConfiguration } from "./mealdeck-smart-delivery.server
 import { readMealDeckRuntimeConfig, type MealDeckRuntimeEnv } from "./mealdeck-runtime-config";
 import { parseOwnDriverAddress } from "./mealdeck-own-driver-delivery";
 
-/** This module is deliberately not mounted in checkout until the actor-scoped
- * DB funding snapshot, payment ledger and receipt changes are commissioned.
- * It cannot create an order, payment or courier. */
+const grossCourierPence = { 1: 576, 1.5: 642, 2: 708, 2.5: 774, 3: 840 } as const;
+export function roadFunding(metres: number, food: number, allIn: number) {
+  const band = roadBand(metres);
+  if (!band || !Number.isSafeInteger(food) || food < 1500 || food > 10000000 ||
+      allIn !== grossCourierPence[band.miles]) return null;
+  const fee = food >= 5000 ? 0 : band.fee;
+  return { foodPence: food, customerDeliveryPence: fee, merchantCourierPence: allIn - fee,
+    payablePence: food + fee };
+}
+
 const integerSetting = (value: string | undefined) => {
   if (!value || !/^(0|[1-9][0-9]{0,5})$/.test(value)) return null;
   const amount = Number(value);
@@ -35,13 +43,14 @@ export function readUberCheckoutFunding(env: MealDeckRuntimeEnv) {
   if (cap === null || merchantCap === null || !revision || !/^[A-Za-z0-9_-]{1,80}$/.test(revision))
     return null;
   let funding: DeliveryFunding;
+  if (mode === "road_bands") return { cap, merchantCap, revision, road: true as const };
   if (mode === "customer_funded" || mode === "merchant_funded") funding = { mode };
   else if (mode === "subsidised") {
     const subsidyPence = integerSetting(env["MEALDECK_UBER_DIRECT_CHECKOUT_SUBSIDY_PENCE"]);
     if (subsidyPence === null || subsidyPence > merchantCap) return null;
     funding = { mode, subsidyPence };
   } else return null;
-  return { cap, merchantCap, revision, funding };
+  return { cap, merchantCap, revision, funding, road: false as const };
 }
 
 /** All values originate from the verified actor-scoped checkout quote and the
@@ -81,8 +90,8 @@ function checkoutConfiguration(
       !clientId || !clientSecret || !address ||
       canonical.tenantId !== backend.tenantId || canonical.locationId !== backend.locationId ||
       !Number.isFinite(now) || !Number.isSafeInteger(canonical.distanceMetres) ||
-      canonical.distanceMetres < 0 || canonical.distanceMetres > 4000 ||
-      !Number.isSafeInteger(canonical.foodAfterDiscountPence) || canonical.foodAfterDiscountPence < 1000 ||
+      canonical.distanceMetres < 0 || (policy.road ? !roadBand(canonical.distanceMetres) : canonical.distanceMetres > 4000) ||
+      !Number.isSafeInteger(canonical.foodAfterDiscountPence) || canonical.foodAfterDiscountPence < (policy.road ? 1500 : 1000) ||
       !Number.isFinite(Date.parse(canonical.fulfilmentAtIso))) return null;
   try {
     const smart = readSmartDeliveryConfiguration(env);
@@ -144,8 +153,16 @@ function pricedSnapshot(
       quote.amountPence > Math.min(policy.cap, smartPolicy.maximumCostPence) ||
       !Number.isSafeInteger(quote.pickupMinutes) || quote.pickupMinutes < 0 ||
       quote.pickupMinutes > smartPolicy.maximumPickupMinutes ||
+      !Number.isSafeInteger(quote.estimatedMinutes) || quote.estimatedMinutes < 1 ||
       quote.estimatedMinutes > smartPolicy.maximumDeliveryMinutes ||
       quote.pickupMinutes > quote.estimatedMinutes) return null;
+  if (policy.road) {
+    const split = roadFunding(canonical.distanceMetres, canonical.foodAfterDiscountPence, quote.amountPence);
+    if (!split || split.merchantCourierPence > policy.merchantCap) return null;
+    return { quote, policyVersion: policy.revision, ...split,
+      funding: { mode: "subsidised", subsidyPence: split.merchantCourierPence },
+      fulfilmentAtIso: canonical.fulfilmentAtIso };
+  }
   const price = priceMealDeckDelivery({
     fulfilmentAtIso: canonical.fulfilmentAtIso,
     quoteCheckedAtIso: new Date(now).toISOString(),

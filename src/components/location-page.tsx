@@ -59,7 +59,7 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
               </span>
               <span>
                 <Bike />{" "}
-                {isLuton ? "Collection · Kerbside · Free local delivery" : fulfilment}
+                {isLuton ? "Collection · Kerbside · Local delivery" : fulfilment}
               </span>
             </div>
             <div className="md-hero-actions">
@@ -99,7 +99,7 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
               <h2>{isLuton ? "Five brands. One kitchen." : "More flavours to come."}</h2>
               <p>
                 {isLuton
-                  ? `Order Skorch smash burgers, Tavo chicken wings and tenders, Souvano Greek and Turkish food, Load’d loaded fries and mac and cheese, and Moktl mocktails for Luton eligible free local delivery, collection or kerbside. Availability is confirmed at checkout. More brands join a future deck.`
+                  ? `Order Skorch smash burgers, Tavo chicken wings and tenders, Souvano Greek and Turkish food, Load’d loaded fries and mac and cheese, and Moktl mocktails for Luton eligible local delivery, collection or kerbside. Availability is confirmed at checkout. More brands join a future deck.`
                   : `The ${town} line-up and opening date will be confirmed separately; this is the wider brand collection.`}
               </p>
             </div>
@@ -129,17 +129,17 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
             <h2>Local first.</h2>
             <p>
               {isLuton
-                ? "Collection and kerbside at 314–318 Selbourne Road · Free delivery within 4 km of LU4 8NU on £15+ after discounts, when offered at checkout"
+                ? "Collection and kerbside at 314–318 Selbourne Road · Delivery from £15 of food after discounts, subject to availability"
                 : areas.join(" · ")}
             </p>
           </article>
           <article className="md-location-info-panel md-location-info-panel-red">
             <Store />
             <p className="md-kicker md-kicker-light">{isLuton ? "Order online" : "Coming soon"}</p>
-            <h2>{isLuton ? "Collection · Kerbside · Free delivery" : fulfilment}</h2>
+            <h2>{isLuton ? "Collection · Kerbside · Delivery" : fulfilment}</h2>
             <p>
               {isLuton
-                ? "Order from the five Luton menus for free local delivery, collection or kerbside. Eligible direct delivery is within 4 km of LU4 8NU, for orders of £15 or more after discounts; checkout confirms postcode, kitchen and driver availability. The delivery estimate is normally within 60 minutes. Member loyalty requires a verified account."
+                ? "Order from the five Luton menus for delivery, collection or kerbside. Check your address, delivery fee and estimated time before payment. Member loyalty requires a verified account."
                 : `${town} is coming in a future deck. Luton ordering is available when its kitchen is open; no orders are accepted here yet.`}
             </p>
           </article>
@@ -153,7 +153,7 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
               </p>
               <h2>314–318 Selbourne Road, Luton, LU4 8NU</h2>
               <p>
-                Free local delivery is offered within 4 km of LU4 8NU for £15+ after discounts when available at checkout. Collection and kerbside remain options during kitchen opening hours.
+                Local delivery requires £15 of food after discounts. Check delivery terms for prices and coverage. Collection and kerbside remain options during kitchen opening hours.
               </p>
             </div>
             <div className="md-collection-icons">
@@ -164,7 +164,7 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
                 <MapPin /> Kerbside
               </span>
               <span>
-                <Bike /> Free delivery · 4 km
+                <Bike /> Delivery terms
               </span>
             </div>
           </section>

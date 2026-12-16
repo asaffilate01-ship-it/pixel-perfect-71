@@ -14,11 +14,16 @@ export async function readPublicDeliveryAvailability(
   signal: AbortSignal,
   fetcher: typeof fetch = fetch,
 ): Promise<boolean> {
+  return (await readPublicDeliveryMode(signal, fetcher)).available;
+}
+
+export async function readPublicDeliveryMode(signal: AbortSignal, fetcher: typeof fetch = fetch) {
   const response = await fetcher("/api/checkout", {
     signal,
     cache: "no-store",
     credentials: "omit",
   });
   if (!response.ok) throw new Error("Delivery availability could not be checked.");
-  return publicDeliveryAvailable(await response.json());
+  const status = await response.json() as { roadDelivery?: unknown } | null;
+  return { available: publicDeliveryAvailable(status), road: status?.roadDelivery === true };
 }

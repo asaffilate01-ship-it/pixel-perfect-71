@@ -1,3 +1,6 @@
+import { roadReady, roadDistance } from "./mealdeck-road-route.server";
+import { prepareUberCheckoutFunding, revalidateUberCheckoutFunding, type UberCheckoutFundingSnapshot } from "./mealdeck-uber-checkout-pricing.server";
+import { readSmartDeliveryConfiguration } from "./mealdeck-smart-delivery.server";
 import { lutonReceiptTracking } from "./mealdeck-luton-receipt-tracking.server";
 import { createHash } from "node:crypto";
 import { parseCustomerCommsAction } from "./mealdeck-order-comms";
@@ -247,6 +250,8 @@ export type MealDeckOnlineCheckoutStatus = {
   kitchen: KitchenAvailability | null;
   prelaunchVerification: boolean;
   staffVoucherEligible?: boolean;
+  roadDelivery?: boolean;
+  placesBrowserKey?: string;
 };
 
 export async function readOnlineCheckoutStatus(
@@ -331,11 +336,16 @@ export async function readOnlineCheckoutStatus(
       ((integrationApproved && publicChannelOpen) || prelaunchVerification) &&
       stripe?.livemode === true &&
       readMealDeckStripeCheckoutDomain(env).status !== "invalid";
+    const routed = env["MEALDECK_UBER_DIRECT_CHECKOUT_FUNDING"] === "road_bands";
     let localDeliveryReady = false;
     if (available && env["MEALDECK_OWN_DRIVER_DELIVERY_ENABLED"] === "true" && clients.service) {
       try {
         const { data, error } = await clients.service.rpc("mealdeck_local_delivery_ready", scope);
         localDeliveryReady = !error && data === true;
+        if (routed) {
+          readSmartDeliveryConfiguration(env);
+          localDeliveryReady = localDeliveryReady && roadReady(env);
+        }
       } catch {
         // A delivery configuration issue must never disable existing pickup orders.
         localDeliveryReady = false;
@@ -350,6 +360,7 @@ export async function readOnlineCheckoutStatus(
     }
     return {
       ...base,
+      ...(routed && localDeliveryReady ? { roadDelivery: true, placesBrowserKey: env["MEALDECK_PUBLIC_PLACES_BROWSER_KEY"] ?? "" } : {}),
       ...(staffVoucherEligible ? { staffVoucherEligible: true } : {}),
       fulfilments: localDeliveryReady ? ["pickup", "curbside", "delivery"] : ["pickup", "curbside"],
       openingOffer,
@@ -486,6 +497,8 @@ export async function handleOnlineCheckoutRequest(
           "Delivery is not available at the moment. Please choose collection or kerbside.",
           503,
         );
+      if (status.roadDelivery)
+        throw new CheckoutProblem("address_required", "Enter your full address at checkout to check driving distance.");
       try {
         const area = await checkOwnDriverArea(requestData["postcode"], fetcher);
         return Response.json(
@@ -597,6 +610,7 @@ export async function handleOnlineCheckoutRequest(
       const tracking = await lutonReceiptTracking({
         env, locationId: clients.config.locationId, orderId: parsed.data.orderId, receipt,
         lookup: async (order,code) => {
+          if (!clients.service) return null;
           const {data,error} = await clients.service.rpc("public_mealdeck_order_tracking_v2",{
             p_order:order,p_handoff_code:code,
           }).abortSignal(AbortSignal.timeout(2500));
@@ -676,7 +690,9 @@ export async function handleOnlineCheckoutRequest(
             "Delivery is unavailable. Choose collection or kerbside.",
             503,
           );
-        try {
+        if (status.roadDelivery && whatsapp)
+          throw new CheckoutProblem("delivery_unavailable", "Please use the website checkout for delivery.");
+        if (!status.roadDelivery) try {
           const area = await checkOwnDriverArea(selection.deliveryAddress.postcode, fetcher);
           if (!area.eligible)
             throw new CheckoutProblem(
@@ -728,9 +744,33 @@ export async function handleOnlineCheckoutRequest(
         if (shortfall > 0)
           throw new CheckoutProblem(
             "minimum_delivery_order",
-            `Your total after discounts is below the £15 free-delivery minimum. Add £${(shortfall / 100).toFixed(2)} more to your basket, or choose collection.`,
+            `Your total after discounts is below the £15 delivery minimum. Add £${(shortfall / 100).toFixed(2)} more to your basket, or choose collection.`,
           );
-        await rpc(clients.service, "mealdeck_bind_local_delivery_quote", {
+        let snapshot: UberCheckoutFundingSnapshot | null = null;
+        let validUntil: string | undefined;
+        if (status.roadDelivery) {
+          const metres = await roadDistance(selection.deliveryAddress, env, fetcher);
+          if (metres === "outside")
+            throw new CheckoutProblem("outside_delivery_area", "This route exceeds 3 miles. Please choose collection.");
+          if (!metres || typeof quote["quoteId"] !== "string")
+            throw new CheckoutProblem("area_unavailable", "We couldn't verify the route. Check the full address or choose collection.", 503);
+          deliveryDistanceMetres = metres;
+          snapshot = await prepareUberCheckoutFunding({
+            tenantId: clients.config.tenantId, locationId: clients.config.locationId,
+            checkoutQuoteId: quote["quoteId"], requestHash: selection.requestHash,
+            deliveryAddress: selection.deliveryAddress, distanceMetres: metres,
+            foodAfterDiscountPence: quote["totalPence"] as number, fulfilmentAtIso: new Date().toISOString(),
+          }, env, fetcher);
+          if (!snapshot) throw new CheckoutProblem("delivery_unavailable",
+            "We can't confirm the delivery price right now. Retry or choose collection.", 503);
+          const { policy } = readSmartDeliveryConfiguration(env);
+          validUntil = new Date(Math.min(
+            Date.parse(snapshot.quote.quotedAt) + policy.maximumQuoteAgeSeconds * 1000,
+            Date.parse(snapshot.quote.expiresAt) - policy.minQuoteValiditySeconds * 1000,
+          )).toISOString();
+        }
+        const bound = await rpc(clients.service, snapshot ? "mealdeck_bind_road_delivery_quote" : "mealdeck_bind_local_delivery_quote", {
+          ...(snapshot ? { p_snapshot: { ...snapshot, estimateMinutes: readSmartDeliveryConfiguration(env).preparationMinutes + snapshot.quote.estimatedMinutes }, p_valid_until: validUntil } : {}),
           p_tenant: clients.config.tenantId,
           p_location: clients.config.locationId,
           p_quote: quote["quoteId"],
@@ -743,7 +783,15 @@ export async function handleOnlineCheckoutRequest(
         });
         quote["fulfilment"] = "delivery";
         quote["deliveryEstimateMinutes"] = 60;
-        quote["deliveryFeePence"] = 0;
+        quote["deliveryFeePence"] = snapshot?.customerDeliveryPence ?? 0;
+        if (snapshot) {
+          if (bound["totalPence"] !== snapshot.payablePence || typeof bound["expiresAt"] !== "string")
+            throw backendProblem({});
+          quote["totalPence"] = snapshot.payablePence;
+          quote["expiresAt"] = bound["expiresAt"];
+          quote["roadMetres"] = deliveryDistanceMetres;
+          quote["deliveryEstimateMinutes"] = readSmartDeliveryConfiguration(env).preparationMinutes + snapshot.quote.estimatedMinutes;
+        }
       }
       if (!orderNotesMatch(selection.notes, quote["notes"]))
         throw new CheckoutProblem(
@@ -803,7 +851,21 @@ export async function handleOnlineCheckoutRequest(
     }
     // Inspect the actor-scoped canonical order, not browser input. A pending
     // order is not a payment: no Stripe session exists until this guard passes.
-    await verifyOwnDriverPayment({
+    if (order.fulfilment === "delivery" && (status.roadDelivery || prepared["roadSnapshot"])) {
+      const saved = prepared["roadSnapshot"] as UberCheckoutFundingSnapshot | null;
+      if (!status.roadDelivery || !status.fulfilments.includes("delivery") || !saved ||
+          order.quoteId !== parsed.data.quoteId || saved.payablePence !== order.totalPence ||
+          saved.customerDeliveryPence !== prepared["deliveryFeePence"] ||
+          !revalidateUberCheckoutFunding({
+            tenantId: clients.config.tenantId, locationId: clients.config.locationId,
+            checkoutQuoteId: parsed.data.quoteId, requestHash: prepared["requestHash"] as string,
+            deliveryAddress: prepared["roadAddress"], distanceMetres: prepared["roadMetres"] as number,
+            foodAfterDiscountPence: order.grossPence - order.discountPence,
+            fulfilmentAtIso: saved.fulfilmentAtIso,
+          }, saved, env, Date.now()))
+        throw new CheckoutProblem("delivery_quote_expired", "Please review a fresh delivery price before paying.", 409);
+      order.roadDelivery = true;
+    } else await verifyOwnDriverPayment({
       order,
       deliveryEnabled:
         env["MEALDECK_OWN_DRIVER_DELIVERY_ENABLED"] === "true" &&

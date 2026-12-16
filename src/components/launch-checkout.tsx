@@ -1,3 +1,5 @@
+import { roadBands, roadBand } from "@/lib/mealdeck-road-delivery";
+import { RoadAddressSearch } from "./road-address-search";
 import { includedVat } from "@/lib/luton-vat.mjs";
 import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
 import { CinemaEntry } from "@/components/marketing/cinema-entry";
@@ -162,6 +164,7 @@ type PricedLine = {
   attachment: string | null;
 };
 type Quote = {
+  roadMetres?: number;
   quoteId: string;
   expiresAt: string;
   grossPence: number;
@@ -177,6 +180,8 @@ type Quote = {
   notes?: string | null;
 };
 type Receipt = {
+  deliveryFeePence?: number;
+  roadDelivery?: boolean;
   courierTracking?: string;
   orderId: string;
   quoteId: string;
@@ -209,6 +214,8 @@ type Receipt = {
   notes?: string | null;
 };
 type CheckoutStatus = {
+  roadDelivery?: boolean;
+  placesBrowserKey?: string;
   available: boolean;
   fulfilments?: Fulfilment[];
   prelaunchVerification?: boolean;
@@ -522,10 +529,10 @@ export function CheckoutPriceSummary({
   total,
   fulfilment,
 }: {
-  total: Pick<Quote, "grossPence" | "discountPence" | "totalPence" | "lines" | "staffVoucherApplied">;
+  total: Pick<Quote, "grossPence" | "discountPence" | "totalPence" | "lines" | "staffVoucherApplied" | "deliveryFeePence">;
   fulfilment?: Fulfilment | null;
 }) {
-  const display = milkcakeQuoteDisplayTotals(total);
+  const display = milkcakeQuoteDisplayTotals({ ...total, totalPence: total.totalPence - (total.deliveryFeePence ?? 0) });
   const hasMilkcakeOffer = !!display.promotion;
   return (
     <dl className="md-checkout-totals">
@@ -547,9 +554,9 @@ export function CheckoutPriceSummary({
       )}
       <div>
         <dt>
-          {fulfilment === "delivery" ? "Own-driver delivery" : "Collection / kerbside pickup"}
+          {fulfilment === "delivery" ? "Delivery" : "Collection / kerbside pickup"}
         </dt>
-        <dd>Free</dd>
+        <dd>{fulfilment === "delivery" && total.deliveryFeePence ? formatLaunchMenuPrice(total.deliveryFeePence) : "Free"}</dd>
       </div>
       <div>
         <dt>VAT included (20%)</dt>
@@ -907,12 +914,13 @@ function LaunchCheckoutView({
   // by the independent MealDeck backend; the browser cannot enable a courier.
   const deliveryPricingPolicy = mealDeckDeliveryPolicy(new Date().toISOString());
   const minimumFoodText = formatLaunchMenuPrice(deliveryPricingPolicy?.minimumFoodPence ?? 1_500);
+  const routed = status?.roadDelivery === true;
   const deliveryReady =
     fulfilment !== "delivery" ||
     (status?.fulfilments?.includes("delivery") === true &&
       parseOwnDriverAddress(deliveryAddress) !== null &&
-      deliveryArea?.eligible === true &&
-      deliveryArea.postcode === normaliseUkPostcode(deliveryAddress.postcode));
+      (routed || (deliveryArea?.eligible === true &&
+      deliveryArea.postcode === normaliseUkPostcode(deliveryAddress.postcode))));
   const methodDetailsReady = Boolean(fulfilment) && deliveryReady &&
     (fulfilment !== "curbside" || Boolean(parseKerbsideVehicle(vehicle)));
   const canCheckout =
@@ -1528,6 +1536,16 @@ function LaunchCheckoutView({
     return false;
   }
 
+  useEffect(() => {
+    if (!quote?.roadMetres || busy) return;
+    const timer = window.setTimeout(() => {
+      setQuote(null);
+      setReviewConfirmed(false);
+      attempt.current = null;
+      setIssue("Your delivery estimate expired. Review your total again for a fresh price.");
+    }, Math.max(0, Date.parse(quote.expiresAt) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [quote, busy]);
   async function reviewTotal(voucherCode?: string) {
     if (!fulfilment || busy || !canCheckout || !browserBasketStillValid()) return;
     if (voucherCode && (!quote || quote.staffVoucherApplied === true || !statusCurrent || checkoutMode !== "member" || status?.staffVoucherEligible !== true || groupCheckout || whatsAppCheckout || paymentChoice !== "host")) {
@@ -2006,7 +2024,7 @@ function LaunchCheckoutView({
                       <p className="md-checkout-estimate">
                         <Clock3 size={18} />
                         {receipt.fulfilment === "delivery"
-                          ? "Delivery within 60 minutes of payment (estimated)"
+                          ? receipt.roadDelivery ? "Estimated delivery " + clock(receipt.estimatedReadyAt) : "Delivery within 60 minutes of payment (estimated)"
                           : "Approx. pickup " + clock(receipt.estimatedReadyAt)}
                         <small>
                           {receipt.fulfilment === "delivery"
@@ -2136,7 +2154,7 @@ function LaunchCheckoutView({
                     <MapPin size={16} />
                     Luton ·{" "}
                     {receipt.fulfilment === "delivery"
-                      ? "Free delivery"
+                      ? receipt.deliveryFeePence ? "Delivery" : "Free delivery"
                       : receipt.fulfilment === "curbside"
                         ? "Kerbside pickup"
                         : "Collection"}
@@ -2235,9 +2253,9 @@ function LaunchCheckoutView({
                     >
                       <Truck size={19} />
                       <span>
-                        Free delivery
+                        {routed ? "Delivery from £4.49" : "Free delivery"}
                         <small>
-                          Within 4 km of LU4 8NU · £15 minimum after discounts · up to 60 minutes
+                          {routed ? "Up to 3 road miles · £15 minimum · free from £50 after discounts" : "Within 4 km of LU4 8NU · £15 minimum after discounts · up to 60 minutes"}
                         </small>
                       </span>
                       {fulfilment === "delivery" && <Check size={17} />}
@@ -2514,11 +2532,26 @@ function LaunchCheckoutView({
                   <h2>
                     <span className="md-checkout-step">3</span>Delivery address
                   </h2>
+                  {routed ? <>
+                    <p>£15 minimum after discounts. Free delivery on £50 or more. We check the driving route with Google and confirm availability with Uber Direct when you review your total.</p>
+                    <details>
+                      <summary>Delivery prices by road distance</summary>
+                      <dl className="md-checkout-totals">
+                        {roadBands.map((band, i) => <div key={band.miles}>
+                          <dt>{i ? "Over " + roadBands[i-1]!.miles + " to " : "Up to "}{band.miles} {i ? "miles" : "mile"}</dt>
+                          <dd>{formatLaunchMenuPrice(band.fee)}</dd>
+                        </div>)}
+                      </dl>
+                    </details>
+                    {status?.placesBrowserKey && !busy && !quote && <RoadAddressSearch browserKey={status.placesBrowserKey}
+                      onPick={address => { setDeliveryAddress(address); changeDeliveryAddress("postcode", address.postcode); }} />}
+                  </> : (
                   <p className="md-checkout-muted">
                     FREE own-driver delivery within 4 km of LU4 8NU for eligible food orders of
                     £15 or more after discounts. Estimated delivery is up to 60 minutes from
                     verified payment, subject to kitchen and driver availability.
                   </p>
+                  )}
                   <div className="md-checkout-vehicle">
                     <label>
                       Postcode
@@ -2532,6 +2565,7 @@ function LaunchCheckoutView({
                         onChange={(event) => changeDeliveryAddress("postcode", event.target.value)}
                       />
                     </label>
+                    {!routed && <>
                     <button
                       type="button"
                       className="md-checkout-refresh"
@@ -2560,7 +2594,8 @@ function LaunchCheckoutView({
                         </button>
                       </p>
                     )}
-                    {deliveryArea?.eligible === true && deliveryArea.postcode === normaliseUkPostcode(deliveryAddress.postcode) && <>
+                    </>}
+                    {(routed || (deliveryArea?.eligible === true && deliveryArea.postcode === normaliseUkPostcode(deliveryAddress.postcode))) && <>
                     <label>
                       Door / house number
                       <input
@@ -2602,8 +2637,8 @@ function LaunchCheckoutView({
                     </>}
                   </div>
                   <p className="md-checkout-muted">
-                    Delivery food minimum: {minimumFoodText} after discounts. Delivery is free
-                    (£0) when available. Collection and kerbside have no delivery minimum.
+                    {routed ? "Check the house number, flat and postcode before reviewing your order." : <>Delivery food minimum: {minimumFoodText} after discounts. Delivery is free
+                    (£0) when available. Collection and kerbside have no delivery minimum.</>}
                   </p>
                 </section>
               )}
@@ -2894,12 +2929,17 @@ function LaunchCheckoutView({
                       </p>
                       <DetailedOrderLines lines={quote.lines} packingPlan={quote.packingPlan} />
                       <CheckoutSpecialRequestsReview notes={quote.notes ?? null} />
-                      {fulfilment === "delivery" && deliveryArea?.eligible && (
+                      {fulfilment === "delivery" && (quote.roadMetres || deliveryArea?.eligible) && (
                         <section
                           className="md-checkout-pickup-review"
                           aria-label="Delivery details"
                         >
-                          <h3>Free delivery</h3>
+                          <h3>{quote.deliveryFeePence ? "Delivery · " + formatLaunchMenuPrice(quote.deliveryFeePence) : "Free delivery"}</h3>
+                          {quote.roadMetres && <>
+                            <p>Google Maps driving route · {quote.roadMetres.toLocaleString("en-GB")} m · up to {roadBand(quote.roadMetres)?.miles} mi band</p>
+                            <p>{quote.deliveryFeePence ? "Add " + formatLaunchMenuPrice(5000 - quote.grossPence + quote.discountPence) + " in discounted food for free delivery." : "You qualify for free delivery."}</p>
+                            <p>Review price valid until {clock(quote.expiresAt)}. Delivery is included in the payment below.</p>
+                          </>}
                           <p>
                             {[
                               deliveryAddress.doorNumber,
@@ -2910,7 +2950,7 @@ function LaunchCheckoutView({
                               .filter(Boolean)
                               .join(", ")}
                           </p>
-                          <p>Estimated within 60 minutes after payment</p>
+                          <p>Estimated delivery in {quote.deliveryEstimateMinutes ?? 60} minutes after payment</p>
                         </section>
                       )}
                       {fulfilment === "curbside" && pickupContact && (
@@ -3047,7 +3087,7 @@ function LaunchCheckoutView({
                         ? "One milkcake is 99p with the discount included. Additional milkcakes are £3.99 each before the usual 30% discount, applied above with the other eligible items and extras."
                         : "Your order discount is included above."}{" "}
                       {fulfilment === "delivery"
-                        ? "Free delivery when £15+ after discount within the eligible 4 km area."
+                        ? quote.roadMetres ? "Delivery is calculated after discounts." : "Free delivery when £15+ after discount within the eligible 4 km area."
                         : "No minimum order."}
                     </p>
                   ) : !quote && status?.openingOffer.status === "active" ? (
@@ -3081,7 +3121,7 @@ function LaunchCheckoutView({
                         <p className="md-checkout-muted">
                           <Clock3 size={16} />
                           {fulfilment === "delivery"
-                            ? "Delivery within 60 minutes"
+                            ? "Estimated delivery in " + (quote.deliveryEstimateMinutes ?? 60) + " minutes"
                             : `Approx. ${quote.collectionEstimateMinutes} minutes`}{" "}
                           after{" "}
                           {paymentChoice === "host"

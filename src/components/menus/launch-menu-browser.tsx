@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { MealDeckLogo } from "@/components/mealdeck-logo";
-import { useOwnDriverAvailability } from "@/components/own-driver-offer-banner";
+import { usePublicDeliveryMode } from "@/components/own-driver-offer-banner";
 import { MenuInstallPrompt } from "@/components/menus/menu-install-prompt";
 import {
   LaunchBasket,
@@ -157,7 +157,7 @@ export function LaunchMenuBrowser({
 }) {
   const navigate = useNavigate();
   const hold = useDeliveryHold();
-  const available = useOwnDriverAvailability();
+  const { available, road } = usePublicDeliveryMode();
   const deliveryLive = available && !hold;
   const publicMenu = usePublicMenu(initialMenu);
   const favourites = useMenuFavourites();
@@ -210,7 +210,8 @@ export function LaunchMenuBrowser({
     }
   }, []);
   const [timingConfirmed, setTimingConfirmed] = useState(false);
-  const methodReady = orderMethod !== null && (orderMethod !== "delivery" || (deliveryLive && verifiedPostcode !== null && verifiedPostcode === normaliseUkPostcode(deliveryPostcode)));
+  const methodReady = orderMethod !== null && (orderMethod !== "delivery" || (deliveryLive && (road || (verifiedPostcode !== null && verifiedPostcode === normaliseUkPostcode(deliveryPostcode)))));
+  useEffect(() => { if (road) setEditingPostcode(false); }, [road]);
   const menuReady = methodReady && timingConfirmed && !editingMethod && !editingTiming && !editingPostcode;
   useEffect(() => {
     if (menuReady && focusMenusAfterTiming.current) {
@@ -698,7 +699,7 @@ export function LaunchMenuBrowser({
           <span className="lm-launch-label">
             <span>
               Luton ·{" "}
-              {deliveryLive ? "Free delivery, collection & kerbside" : "Collection & kerbside"}
+              {deliveryLive ? road ? "Delivery from £4.49, collection & kerbside" : "Free delivery, collection & kerbside" : "Collection & kerbside"}
             </span>
             {!hasAnySimpleProducts && <img
               className="lm-halal-mark"
@@ -722,7 +723,7 @@ export function LaunchMenuBrowser({
           {orderMethod && !editingMethod ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{orderMethod === "delivery" ? "Delivery" : orderMethod === "pickup" ? "Pickup · Luton kitchen" : "Kerbside · Luton kitchen"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingMethod(true)}>Edit order type</button></div> : <>
           <p className="mt-1 text-sm">{hold ? deliveryHoldNotice : "Five brands, one basket. Choose how to receive your food to get started."}</p>
           <div className="lm-order-method-grid" role="group" aria-label="Order type">
-            {([{id: "delivery", label: "Delivery", detail: "Within 4 km · £15 minimum"}, {id: "pickup", label: "Pickup", detail: "Collect at the counter"}, {id: "curbside", label: "Kerbside", detail: "Collect by your car"}] as const).filter(method => method.id !== "delivery" || !hold).map(method => (
+            {([{id: "delivery", label: "Delivery", detail: road ? "Up to 3 road miles · £15 minimum" : "Within 4 km · £15 minimum"}, {id: "pickup", label: "Pickup", detail: "Collect at the counter"}, {id: "curbside", label: "Kerbside", detail: "Collect by your car"}] as const).filter(method => method.id !== "delivery" || !hold).map(method => (
               <button
                 key={method.id}
                 type="button"
@@ -741,6 +742,7 @@ export function LaunchMenuBrowser({
         {!hold && !editingMethod && orderMethod === "delivery" && <section className="lm-order-gate lm-order-step" aria-label="Check delivery postcode">
           <h2 className="text-xl font-bold">2. Where are we delivering?</h2>
           {!deliveryLive && <p role="status" className="mt-2 text-sm">Delivery is not currently confirmed available. Choose pickup or kerbside, or wait for availability to update.</p>}
+          {road ? <p>Delivery costs £4.49 up to 1 mile, £5.49 up to 1.5 miles, £6.49 up to 2 miles, £6.99 up to 2.5 miles or £7.49 up to 3 miles. Free from £50 after discounts. Enter your address at checkout to confirm the driving route.</p> : <>
           {methodReady && !editingPostcode ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{verifiedPostcode} · Delivery area confirmed</p><button type="button" className="lm-order-edit" onClick={() => setEditingPostcode(true)}>Edit postcode</button></div> : <>
           <label className="mt-3 block text-sm font-medium" htmlFor="order-delivery-postcode">Postcode</label>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -749,6 +751,7 @@ export function LaunchMenuBrowser({
           </div>
           {postcodeIssue && <p role="alert" className="lm-order-error mt-2 text-sm">{postcodeIssue}</p>}
           {methodReady && <button type="button" className="lm-order-edit mt-2" onClick={() => setEditingPostcode(false)}>Keep confirmed postcode</button>}
+          </>}
           </>}
           {methodReady && <p role="status" className="mt-2 text-sm">Final eligibility and minimum order are checked at checkout.</p>}
         </section>}
@@ -788,7 +791,7 @@ export function LaunchMenuBrowser({
                 params={{ brandId: id }}
                 search={{}}
                 aria-current={brand?.id === id ? "page" : undefined}
-                onClick={(event) => {
+                onClick={(event: MouseEvent<HTMLAnchorElement>) => {
                   if (
                     event.button !== 0 ||
                     event.metaKey ||
@@ -1121,7 +1124,7 @@ export function LaunchMenuBrowser({
                       <p>
                         Basket items expire after 20 minutes.{" "}
                         {deliveryLive
-                          ? "Collection and kerbside have no minimum; free delivery requires £15 after discounts within 4 km of LU4 8NU."
+                          ? road ? "Delivery up to 3 road miles from £4.49 · £15 minimum · free from £50 after discounts." : "Collection and kerbside have no minimum; free delivery requires £15 after discounts within 4 km of LU4 8NU."
                           : "No minimum order for collection or kerbside."}{" "}
                         Guests and members welcome. Verified members earn points on eligible paid orders.{" "}
                         <Link to="/account">Member benefits</Link>
@@ -1177,7 +1180,7 @@ export function LaunchMenuBrowser({
             <h2 id="menu-local-guide-title">Useful before you order</h2>
             <p>
               {deliveryLive
-                ? "Free delivery within 4 km on orders £15+ after discounts, or collect from 314–318 Selbourne Road, Luton, LU4 8NU."
+                ? road ? "Delivery up to 3 road miles from £4.49 · £15 minimum · free from £50 after discounts." : "Free delivery within 4 km on orders £15+ after discounts, or collect from 314–318 Selbourne Road, Luton, LU4 8NU."
                 : "Collection and kerbside pickup from 314–318 Selbourne Road, Luton, LU4 8NU."}{" "}
               <Link to="/luton">See the Luton kitchen and opening hours</Link>.
             </p>
@@ -1214,7 +1217,7 @@ export function LaunchMenuBrowser({
           <p>
             Five Luton menus · Item and upgrade prices shown.{" "}
             {deliveryLive
-              ? "Free own-driver delivery within 4 km, £15 minimum after discounts; collection and kerbside also available."
+              ? road ? "Delivery up to 3 road miles from £4.49 · £15 minimum · free from £50 after discounts." : "Free own-driver delivery within 4 km, £15 minimum after discounts; collection and kerbside also available."
               : "Collection and kerbside pickup; check local delivery availability at checkout."}
           </p>
         </footer>

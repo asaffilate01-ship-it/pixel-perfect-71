@@ -470,6 +470,15 @@ export function OpsCourierBookingsPanel({
           Refresh this register before acting on a booking.
         </p>
       )}
+      {board?.roadSummary && (
+        <section className="rounded-xl border p-3 text-sm" aria-label="Delivery funding">
+          <h3 className="font-semibold">Uber Direct · delivered orders paid in the last 7 days</h3>
+          <p>{board.roadSummary.orders} routed orders · {board.roadSummary.free} with free delivery</p>
+          <p>Customer delivery fees {money(board.roadSummary.fees)} · Courier quotes {money(board.roadSummary.cost)}</p>
+          <strong>Estimated MealDeck contribution {money(board.roadSummary.cost - board.roadSummary.fees)}</strong>
+          <p className="md-ops-muted">Based on booking quotes before refunds and invoice adjustments.</p>
+        </section>
+      )}
       {board?.hasMore && (
         <p role="status" className="text-xs md-ops-muted">
           This register shows up to 100 bookings, prioritising unresolved work. Filters and counts
