@@ -13,14 +13,11 @@ scope; the shared footer explicitly identifies the Luton listings.
 availability is independent of staff order-feed configuration: an unconfigured
 KDS integration does not mean that the restaurant is unavailable in that app.
 
-The existing verified Uber Eats restaurant URL remains clickable, including the
-footer's ordinary HTTPS navigation. Deliveroo and Just Eat currently have no
-verified restaurant URL in the project or earlier supplied context. Their names
-are truthful, noninteractive availability labels. Do not substitute another
-business at the shared-kitchen address, a guessed merchant slug or a platform
-homepage for a MealDeck order link. Once the exact restaurant URLs are supplied
-and verified, update their `orderUrl` entries; the shared hero and footer will
-then render the corresponding links with accessible labels and focus styles.
+The homepage, Luton page and footer link directly to the Luton Uber Eats and
+Just Eat menus. The owner supplied [the Just Eat menu](https://www.just-eat.co.uk/restaurants-mealdeck-luton/menu)
+on 16 December 2026. The footer uses ordinary HTTPS navigation so that mobile
+devices can open supported apps. Deliveroo remains a label until its ordering
+URL is configured. Website pricing and order routing are independent of these links.
 
 ## Staff connection report
 
