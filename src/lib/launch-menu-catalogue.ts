@@ -475,6 +475,7 @@ const tavo: LaunchMenuBrand = {
         ["Twin Crunch", 599, "2 buttermilk fried chicken fillets"],
         ["Flame", 550, "Spicy grilled chicken fillet"],
         ["Big Flame", 650, "2 spicy grilled chicken fillets"],
+        ["Flamey Crunch", 749, "One grilled chicken fillet and one buttermilk fried chicken fillet."],
       ],
       ["tavo-menu#burgers"],
       "All burgers with lettuce, cheese, gherkin & Algerian sauce.",
@@ -751,6 +752,8 @@ const skorch: LaunchMenuBrand = {
         ["Double Deal", 550, "Double beef smash – 2 patties."],
         ["Triple Stack", 700, "Triple beef smash – 3 patties."],
         ["Four of a Kind", 899, "Quadruple beef smash – 4 patties."],
+        ["Crunchy Ace", 749, "One 2.5 oz smash beef patty and one buttermilk fried chicken fillet."],
+        ["Flamey Ace", 749, "One 2.5 oz smash beef patty and one spicy grilled chicken fillet."],
       ],
       ["skorch-menu#beef-smash-deck"],
       "All with lettuce, cheese, gherkin, caramelised onion & Algerian sauce.",
@@ -990,9 +993,21 @@ for (const brand of launchMenuBrands) {
   });
 }
 
+// These December products have their own provisioning and publication migration.
+const decemberBurgerSkus = new Set([
+  "skorch-burgers-beef-smash-deck-crunchy-ace",
+  "skorch-burgers-beef-smash-deck-flamey-ace",
+  "tavo-chicken-burgers-flamey-crunch",
+]);
+
 /** Frozen November imports are also used to reproduce historical database revisions. */
 export const novemberLaunchMenuBrands = launchMenuBrands.map(brand => ({
-  ...brand, sections: [...brand.sections], optionGroups: [...brand.optionGroups],
+  ...brand,
+  sections: brand.sections.map((entry) => ({
+    ...entry,
+    items: entry.items.filter((item) => !decemberBurgerSkus.has(item.id)),
+  })),
+  optionGroups: [...brand.optionGroups],
 }));
 
 export const munchBoxSource = "owner-munch-boxes-20261202#loadd";

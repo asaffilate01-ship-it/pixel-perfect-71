@@ -124,8 +124,15 @@ test("the native composer consumes all current menu brands and blocks unknown so
   assert.equal(parsed.brands.length, 5);
   assert.equal(
     parsed.brands.flatMap((brand) => brand.sections.flatMap((section) => section.items)).length,
-    93,
+    96,
   );
+  for (const [brandId, names] of [
+    ["skorch-burgers", ["Crunchy Ace", "Flamey Ace"]],
+    ["tavo-chicken", ["Flamey Crunch"]],
+  ] as const) {
+    const items = parsed.brands.find((brand) => brand.id === brandId)?.sections.flatMap((s) => s.items);
+    for (const name of names) assert.equal(items?.filter((item) => item.name === name).length, 1);
+  }
   assert.equal(
     catalogueSchema.safeParse({ ...catalogue, priceRevision: "unreviewed-menu" }).success,
     false,
