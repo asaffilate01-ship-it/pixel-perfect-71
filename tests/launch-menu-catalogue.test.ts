@@ -26,7 +26,7 @@ function group(brandId: string, groupId: string): LaunchMenuOptionGroup {
 }
 
 describe("Supplied launch menu transcription", () => {
-  it("retains the five approved brands with 93 products in 26 sections", () => {
+  it("retains the five approved brands with 96 products in 26 sections", () => {
     expect(
       launchMenuBrands.map((entry) => ({
         id: entry.id,
@@ -34,10 +34,10 @@ describe("Supplied launch menu transcription", () => {
         items: entry.sections.reduce((total, section) => total + section.items.length, 0),
       })),
     ).toEqual([
-      { id: "tavo-chicken", sections: 8, items: 24 },
+      { id: "tavo-chicken", sections: 8, items: 25 },
       { id: "moktl", sections: 2, items: 10 },
       { id: "loadd", sections: 7, items: 32 },
-      { id: "skorch-burgers", sections: 5, items: 22 },
+      { id: "skorch-burgers", sections: 5, items: 24 },
       { id: "souvano", sections: 4, items: 5 },
     ]);
     expect(getLaunchMenuBrand("not-a-supplied-brand")).toBeUndefined();
@@ -70,6 +70,8 @@ describe("Supplied launch menu transcription", () => {
           ["Double Deal", 550],
           ["Triple Stack", 700],
           ["Four of a Kind", 899],
+          ["Crunchy Ace", 749],
+          ["Flamey Ace", 749],
         ],
         "kids-meal": [["Nuggets Meal", 500]],
         sides,
@@ -81,6 +83,7 @@ describe("Supplied launch menu transcription", () => {
           ["Twin Crunch", 599],
           ["Flame", 550],
           ["Big Flame", 650],
+          ["Flamey Crunch", 749],
         ],
         "fried-chicken-wings": [["Fried Chicken Wings", 299]],
         "fried-chicken-tenders": [["Fried Chicken Tenders", 299]],
@@ -187,6 +190,7 @@ describe("Supplied launch menu transcription", () => {
       "2 buttermilk fried chicken fillets",
       "Spicy grilled chicken fillet",
       "2 spicy grilled chicken fillets",
+      "One grilled chicken fillet and one buttermilk fried chicken fillet.",
     ]);
   });
 
