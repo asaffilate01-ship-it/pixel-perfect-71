@@ -134,7 +134,7 @@ export const lutonBusiness = {
 export const stAlbansPageJsonLd = {
   "@type": "WebPage",
   "@id": `${SITE_URL}/st-albans#webpage`,
-  name: "MealDeck St Albans — Delivery and pickup",
+  name: "MealDeck St Albans — Coming soon · Delivery and pickup",
   url: `${SITE_URL}/st-albans`,
   description:
     "St Albans pickup and delivery planned from 4 January 2027, weekdays 9am to 4pm excluding bank holidays.",
