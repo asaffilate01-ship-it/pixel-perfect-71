@@ -993,9 +993,21 @@ for (const brand of launchMenuBrands) {
   });
 }
 
+// These December products have their own provisioning and publication migration.
+const decemberBurgerSkus = new Set([
+  "skorch-burgers-beef-smash-deck-crunchy-ace",
+  "skorch-burgers-beef-smash-deck-flamey-ace",
+  "tavo-chicken-burgers-flamey-crunch",
+]);
+
 /** Frozen November imports are also used to reproduce historical database revisions. */
 export const novemberLaunchMenuBrands = launchMenuBrands.map(brand => ({
-  ...brand, sections: [...brand.sections], optionGroups: [...brand.optionGroups],
+  ...brand,
+  sections: brand.sections.map((entry) => ({
+    ...entry,
+    items: entry.items.filter((item) => !decemberBurgerSkus.has(item.id)),
+  })),
+  optionGroups: [...brand.optionGroups],
 }));
 
 export const munchBoxSource = "owner-munch-boxes-20261202#loadd";
