@@ -541,6 +541,56 @@ export type Database = {
           },
         ]
       }
+      mealdeck_hubrise_dev_control: {
+        Row: {
+          admin_id: string
+          enabled: boolean
+          location_id: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          enabled?: boolean
+          location_id: string
+          tenant_id: string
+        }
+        Update: {
+          admin_id?: string
+          enabled?: boolean
+          location_id?: string
+          tenant_id?: string
+        }
+        Relationships: []
+      }
+      mealdeck_hubrise_dev_events: {
+        Row: {
+          cancelled: boolean
+          event_id: string
+          location_id: string
+          order_id: string
+          received_at: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cancelled: boolean
+          event_id: string
+          location_id: string
+          order_id: string
+          received_at?: string
+          tenant_id: string
+        }
+        Update: {
+          cancelled?: boolean
+          event_id?: string
+          location_id?: string
+          order_id?: string
+          received_at?: string
+          tenant_id?: string
+        }
+        Relationships: []
+      }
       mealdeck_ops_audit_log: {
         Row: {
           action: string
@@ -2851,6 +2901,21 @@ export type Database = {
         }
         Returns: Json
       }
+      mealdeck_create_staff_voucher_quote: {
+        Args: {
+          p_code_hash: string
+          p_customer: string
+          p_fulfilment: string
+          p_location: string
+          p_notes: string
+          p_packing: Json
+          p_request_hash: string
+          p_selection: Json
+          p_tenant: string
+          p_vehicle: Json
+        }
+        Returns: Json
+      }
       mealdeck_create_terminal_quote: {
         Args: {
           p_actor: string
@@ -3425,6 +3490,16 @@ export type Database = {
         }
         Returns: string
       }
+      mealdeck_ops_issue_staff_voucher: {
+        Args: {
+          p_days: number
+          p_location: string
+          p_request_id: string
+          p_staff: string
+          p_tenant: string
+        }
+        Returns: Json
+      }
       mealdeck_ops_kds_accept_order: {
         Args: {
           p_expected_version: string
@@ -3733,6 +3808,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      mealdeck_ops_revoke_staff_voucher: {
+        Args: { p_location: string; p_tenant: string; p_voucher: string }
+        Returns: Json
+      }
       mealdeck_ops_save_invoice_line: {
         Args: {
           p_invoice: string
@@ -3813,6 +3892,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      mealdeck_ops_staff_vouchers: {
+        Args: { p_location: string; p_tenant: string }
+        Returns: Json
+      }
       mealdeck_ops_stock_levels: {
         Args: { p_location: string; p_tenant: string }
         Returns: {
@@ -3882,6 +3965,18 @@ export type Database = {
           p_tenant: string
         }
         Returns: boolean
+      }
+      mealdeck_ops_update_menu_item_checked: {
+        Args: {
+          p_active: boolean
+          p_description: string
+          p_expected: Json
+          p_item: string
+          p_name: string
+          p_price_pence: number
+          p_tenant: string
+        }
+        Returns: Json
       }
       mealdeck_ops_upsert_ingredient: {
         Args: {
@@ -4210,6 +4305,14 @@ export type Database = {
           p_ready: boolean
           p_room: string
         }
+        Returns: Json
+      }
+      mealdeck_staff_voucher_order: {
+        Args: { p_customer: string; p_order: string }
+        Returns: Json
+      }
+      mealdeck_staff_voucher_status: {
+        Args: { p_customer: string; p_location: string; p_tenant: string }
         Returns: Json
       }
       mealdeck_terminal_authorize: {
