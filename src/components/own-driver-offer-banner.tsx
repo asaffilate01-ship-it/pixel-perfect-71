@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { readPublicDeliveryAvailability } from "@/lib/mealdeck-public-delivery-status";
+import { readPublicDeliveryMode } from "@/lib/mealdeck-public-delivery-status";
 import { Gift, Smartphone, X } from "lucide-react";
 import { useCustomerEntryPolicy } from "@/components/use-customer-entry-policy";
 import { isMealDeckSundayDeliveryPreopen, isMealDeckSundayDeliveryService } from "@/lib/mealdeck-launch-schedule";
@@ -93,9 +93,13 @@ function TimedMarketingNotice({ children }: { children: ReactNode }) {
 
 /** Public marketing appears only after the server confirms the driver checkout gate. */
 export function useOwnDriverAvailability() {
+  return usePublicDeliveryMode().available;
+}
+
+export function usePublicDeliveryMode() {
   const query = useQuery({
-    queryKey: ["mealdeck-public-delivery-availability", "luton"],
-    queryFn: ({ signal }) => readPublicDeliveryAvailability(signal),
+    queryKey: ["mealdeck-public-delivery-mode", "luton"],
+    queryFn: ({ signal }) => readPublicDeliveryMode(signal),
     enabled: typeof window !== "undefined",
     staleTime: 10_000,
     gcTime: 60_000,
@@ -106,7 +110,7 @@ export function useOwnDriverAvailability() {
     networkMode: "always",
     retry: false,
   });
-  return query.isSuccess && query.data === true;
+  return query.isSuccess ? query.data : { available: false, road: false };
 }
 
 /** Informational countdown only: production delivery remains gated by /api/checkout. */

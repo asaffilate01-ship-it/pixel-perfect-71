@@ -7,9 +7,9 @@ import "@/styles.launch-opening.css";
 export const Route = createFileRoute("/delivery-terms")({
   head: () =>
     seo({
-      title: "Free Luton Delivery — Terms & Conditions | MealDeck",
+      title: "Luton Delivery — Terms & Conditions | MealDeck",
       description:
-        "MealDeck Luton free own-driver delivery terms: available postcodes within 4 km of LU4 8NU, £15 minimum after discounts, delivery times and address requirements.",
+        "MealDeck Luton delivery terms, driving distances, fees, £15 minimum after discounts, delivery times and address requirements.",
       path: "/delivery-terms",
     }),
   component: DeliveryTermsPage,
@@ -21,15 +21,21 @@ function DeliveryTermsPage() {
       <SiteHeader />
       <main className="md-info-page">
         <div className="md-info-inner">
-          <p className="lm-eyebrow">MealDeck Luton · Own-driver delivery</p>
-          <h1>Free local delivery — terms &amp; conditions.</h1>
+          <p className="lm-eyebrow">MealDeck Luton · Delivery</p>
+          <h1>Local delivery — terms &amp; conditions.</h1>
           <p>
-            Due to popular demand, free delivery is offered from the MealDeck Luton kitchen at
+            Delivery is offered from the MealDeck Luton kitchen at
             314–318 Selbourne Road, Luton, LU4 8NU, when delivery is shown as available at checkout.
           </p>
 
           <h2>Where do we deliver?</h2>
           <p>
+            When checkout shows delivery by road distance, we use the driving route from the kitchen
+            to the full address, up to 3 miles. Google Maps checks the route and Uber Direct confirms
+            courier availability. The final fee is shown before you pay.
+          </p>
+          <p>
+            When checkout offers free own-driver delivery, different coverage applies.
             Eligible destination postcodes must be within a 4 km straight-line radius of LU4 8NU.
             We check the postcode area using postcode coordinates, not driving distance. Enter your
             full postcode at checkout to check whether your address qualifies. If it is outside our
@@ -38,7 +44,12 @@ function DeliveryTermsPage() {
 
           <h2>Minimum order and delivery fee</h2>
           <p>
-            Delivery is free (£0 delivery charge) with a minimum payable order total of £15.00
+            Road delivery costs £4.49 up to 1 mile, £5.49 over 1 to 1.5 miles, £6.49 over 1.5 to 2 miles,
+            £6.99 over 2 to 2.5 miles and £7.49 over 2.5 to 3 miles. From £50 of food after discounts
+            the delivery fee is £0. Free own-driver delivery has no delivery charge.
+          </p>
+          <p>
+            Both options require at least £15.00 of food
             <strong> after all discounts and offers</strong>. This minimum is checked after any active discount, not against the original menu
             subtotal. If your final total is lower, add more items or choose collection or
             kerbside pickup, which have no delivery minimum.
@@ -61,7 +72,7 @@ function DeliveryTermsPage() {
 
           <h2>Delivery estimate</h2>
           <p>
-            The checkout provides an estimated delivery time of up to 60 minutes from verified
+            The checkout provides an estimated delivery time from verified
             payment. This is a service estimate, not live GPS courier tracking. You can follow
             the order's preparation and handover status using your order confirmation.
           </p>

@@ -498,6 +498,15 @@ describe("Stripe server boundaries", () => {
       }),
     ).toBeNull();
   });
+  test("Stripe collects the reviewed website fee once, with no independent shipping charge", () => {
+    const delivery = { ...prepared, fulfilment: "delivery" as const, roadDelivery: true,
+      grossPence: 3000, discountPence: 900, deliveryFeePence: 649, totalPence: 2749 };
+    const params = stripeSessionParameters(delivery);
+    expect(params.get("line_items[0][price_data][unit_amount]")).toBe("2749");
+    expect(params.get("custom_text[submit][message]")).toContain("£6.49");
+    expect([...params.keys()].some(k => k.startsWith("shipping_options") || k.startsWith("line_items[1]"))).toBe(false);
+    expect(() => stripeSessionParameters({ ...delivery, totalPence: 3398 })).toThrow();
+  });
   test("Hosted Checkout uses canonical total, fixed return URLs, card wallets and automatic 3DS without pickup address fields", () => {
     const params = stripeSessionParameters(prepared);
     expect(params.get("line_items[0][price_data][unit_amount]")).toBe("279");

@@ -503,6 +503,9 @@ jobs:
       - name: Install isolated PostgreSQL integration dependencies
         run: npm ci --prefix tests/postgres
 
+      - name: Isolated MealDeck road delivery migration and funding regression
+        run: NODE_PATH="$PWD/tests/postgres/node_modules" bun tests/postgres/road-delivery-behavior.mjs
+
       - name: Private cinema export eligibility in disposable database
         run: node tests/postgres/munchbox-cinema-export-behavior.mjs
 

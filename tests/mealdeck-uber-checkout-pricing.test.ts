@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   prepareUberCheckoutFunding,
+  roadFunding,
   readUberCheckoutFunding,
   revalidateUberCheckoutFunding,
   type CanonicalUberCheckout,
@@ -64,7 +65,7 @@ function harness(overrides: Record<string, unknown> = {}) {
 const prepare = (h: ReturnType<typeof harness>, canonical = order, settings = env()) =>
   prepareUberCheckoutFunding(canonical, settings, h.fetcher, () => now);
 
-describe("Server-controlled Uber checkout funding contract (unmounted)", () => {
+describe("Server-controlled Uber checkout funding contract", () => {
   test("OFF, missing all-in approval, wrong scope, out of area, low food and bad cap fail before network", async () => {
     for (const settings of [{}, { ...env(), MEALDECK_UBER_DIRECT_ALL_IN_PRICE_APPROVAL: "" },
       { ...env(), MEALDECK_UBER_DIRECT_CHECKOUT_MAX_COST_PENCE: "10.5" }]) {
@@ -113,5 +114,67 @@ describe("Server-controlled Uber checkout funding contract (unmounted)", () => {
     expect(revalidateUberCheckoutFunding(order, { ...snapshot, payablePence: 1000 }, env(), now)).toBe(false);
     expect(revalidateUberCheckoutFunding(order, snapshot, env(), now + 15 * 60_000)).toBe(false);
     expect(h.paths).toHaveLength(2);
+  });
+});
+
+import { roadBand } from "../src/lib/mealdeck-road-delivery";
+import { roadDistance } from "../src/lib/mealdeck-road-route.server";
+
+function roadSettings() {
+  const settings = env();
+  const smart = JSON.parse(settings["MEALDECK_SMART_DELIVERY_CONFIG"]!);
+  smart.policy.maximumCostPence = 840;
+  return { ...settings, MEALDECK_GOOGLE_ROUTES_KEY: "server-only-fixture",
+    MEALDECK_SMART_DELIVERY_CONFIG: JSON.stringify(smart),
+    MEALDECK_UBER_DIRECT_CHECKOUT_FUNDING: "road_bands",
+    MEALDECK_UBER_DIRECT_CHECKOUT_MAX_COST_PENCE: "840",
+    MEALDECK_UBER_DIRECT_CHECKOUT_MAX_MERCHANT_PENCE: "840" };
+}
+
+describe("Luton website delivery", () => {
+  test("each whole-metre boundary, free threshold and gross cost", () => {
+    for (const [start,end,fee,cost] of [[1,1609,449,576],[1610,2414,549,642],
+      [2415,3218,649,708],[3219,4023,699,774],[4024,4828,749,840]] as const) {
+      for (const distance of [start,end]) {
+        expect(roadFunding(distance,1499,cost)).toBeNull();
+        expect(roadFunding(distance,1500,cost)?.payablePence).toBe(1500+fee);
+        expect(roadFunding(distance,4999,cost)?.merchantCourierPence).toBe(cost-fee);
+        expect(roadFunding(distance,5000,cost)).toEqual({ payablePence: 5000,
+          customerDeliveryPence: 0, foodPence: 5000, merchantCourierPence: cost });
+        expect(roadFunding(distance,5001,cost-1)).toBeNull();
+      }
+    }
+    for (const bad of [-1,0,1.5,4829,Infinity,NaN]) expect(roadBand(bad)).toBeNull();
+  });
+  test("server sends full UK addresses by road and fails closed on malformed routes", async () => {
+    const settings = roadSettings();
+    for (const [distance,expected] of [[4828,4828],[4829,"outside"],[0,null],[null,null]] as const) {
+      const fetcher: typeof fetch = async (url, options) => {
+        expect(String(url)).toBe("https://routes.googleapis.com/directions/v2:computeRoutes");
+        const body = JSON.parse(String(options?.body));
+        expect(body.origin.address).toContain("1 Fixture Road");
+        expect(body.destination.address).toContain("2 Fixture Lane");
+        expect(body.travelMode).toBe("DRIVE");
+        return Response.json({routes:[{distanceMeters:distance}]});
+      };
+      expect(await roadDistance(order.deliveryAddress, settings, fetcher)).toBe(expected);
+    }
+    expect(await roadDistance(order.deliveryAddress, settings, async () => { throw Error(); })).toBeNull();
+    expect(await roadDistance(order.deliveryAddress, {}, async () => Response.json({}))).toBeNull();
+  });
+  test("route eligibility, quote parity, price lock and payment revalidation", async () => {
+    const settings = roadSettings();
+    const canonical = { ...order, distanceMetres: 4828, foodAfterDiscountPence: 4999 };
+    const h = harness({fee:840});
+    expect(await prepare(h, {...canonical,distanceMetres:4829},settings)).toBeNull();
+    expect(await prepare(h, {...canonical,foodAfterDiscountPence:1499},settings)).toBeNull();
+    expect(h.paths).toHaveLength(0);
+    const saved = await prepare(h,canonical,settings);
+    expect(saved?.payablePence).toBe(5748);
+    expect(revalidateUberCheckoutFunding(canonical,saved!,settings,now)).toBe(true);
+    expect(revalidateUberCheckoutFunding(canonical,saved!,settings,now+121000)).toBe(false);
+    expect(revalidateUberCheckoutFunding({...canonical,distanceMetres:4023},saved!,settings,now)).toBe(false);
+    expect(await prepare(harness({fee:700}),canonical,settings)).toBeNull();
+    expect((await prepare(h,{...canonical,foodAfterDiscountPence:5000},settings))?.payablePence).toBe(5000);
   });
 });

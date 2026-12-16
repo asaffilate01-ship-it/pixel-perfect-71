@@ -111,6 +111,10 @@ export const courierBookingBoardSchema = z
     serverTime: timestamp,
     limit: z.literal(100),
     hasMore: z.boolean(),
+    roadSummary: z.strictObject({
+      orders: z.number().int().nonnegative(), free: z.number().int().nonnegative(),
+      fees: z.number().int().nonnegative(), cost: z.number().int().nonnegative(),
+    }).optional(),
     bookings: z.array(courierBookingSummarySchema).max(100),
   })
   .refine(
