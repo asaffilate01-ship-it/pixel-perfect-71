@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { readPublicDeliveryAvailability, publicDeliveryAvailable } from "../src/lib/mealdeck-public-delivery-status";
+import { readPublicDeliveryMode, readPublicDeliveryAvailability, publicDeliveryAvailable } from "../src/lib/mealdeck-public-delivery-status";
 import { ownDriverShortfallPence, OWN_DRIVER_MINIMUM_PENCE } from "../src/lib/mealdeck-own-driver-delivery";
 
 describe("MealDeck Luton delivery minimum customer feedback", () => {
@@ -74,11 +74,26 @@ describe("Shared anonymous delivery availability", () => {
     await expect(readPublicDeliveryAvailability(signal, networkFailure)).rejects.toThrow();
   });
 
+  test("mode response excludes guest data and requires exact public flags", async () => {
+    for (const roadDelivery of [true, false, "true", null]) {
+      const result = await readPublicDeliveryMode(new AbortController().signal, async (_, init) => {
+        expect(init?.credentials).toBe("omit");
+        expect(init?.cache).toBe("no-store");
+        return Response.json({ available: true, fulfilments: ["delivery"], roadDelivery,
+          guestCheckout: { session: "private" }, placesBrowserKey: "ignored" });
+      });
+      expect(result).toEqual({ available: true, road: roadDelivery === true });
+    }
+    expect(await readPublicDeliveryMode(new AbortController().signal, async () =>
+      Response.json({ available: false, fulfilments: ["delivery"], roadDelivery: true })))
+      .toEqual({ available: false, road: false });
+  });
+
   test("marketing status is a shared, bounded, foreground-only query, not a checkout authorisation", () => {
     const banner = readFileSync(new URL("../src/components/own-driver-offer-banner.tsx", import.meta.url), "utf8");
-    expect(banner).toContain('queryKey: ["mealdeck-public-delivery-availability", "luton"]');
+    expect(banner).toContain('queryKey: ["mealdeck-public-delivery-mode", "luton"]');
     expect(banner).toContain("refetchIntervalInBackground: false");
-    expect(banner).toContain("return query.isSuccess && query.data === true");
+    expect(banner).toContain("return query.isSuccess ? query.data : { available: false, road: false }");
     expect(banner).toContain('if (pathname !== "/" && pathname !== "/luton" && pathname !== "/offers") return null;');
     expect(banner).not.toContain("Due to popular demand");
   });

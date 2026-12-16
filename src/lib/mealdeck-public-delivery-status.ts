@@ -25,5 +25,6 @@ export async function readPublicDeliveryMode(signal: AbortSignal, fetcher: typeo
   });
   if (!response.ok) throw new Error("Delivery availability could not be checked.");
   const status = await response.json() as { roadDelivery?: unknown } | null;
-  return { available: publicDeliveryAvailable(status), road: status?.roadDelivery === true };
+  const available = publicDeliveryAvailable(status);
+  return { available, road: available && status?.roadDelivery === true };
 }
