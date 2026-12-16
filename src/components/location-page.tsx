@@ -24,15 +24,40 @@ type Props = {
   faqs: { q: string; a: string }[];
 };
 
-export function LocationPage({ town, intro, hours, fulfilment, areas, includeCafe1, faqs }: Props) {
+export function LocationPage({
+  town,
+  intro,
+  hours,
+  fulfilment,
+  areas,
+  includeCafe1,
+  faqs,
+}: Props) {
   const isLuton = town.toLowerCase() === "luton";
   const isStAlbans = town.toLowerCase() === "st albans";
   const heroImage = isLuton ? heroLuton : isStAlbans ? heroStAlbans : heroTable;
   const displayedBrands = isLuton
     ? marketingBrands.filter((brand) => !!getLaunchMenuBrand(brand.id))
-    : includeCafe1
-      ? [...marketingBrands, cafe1Brand]
-      : marketingBrands;
+    : isStAlbans
+      ? marketingBrands.filter((b) =>
+          [
+            "paratique",
+            "tavo-chicken",
+            "loadd",
+            "icova",
+            "vyta",
+            "moktl",
+            "tarka-box",
+            "skorch",
+            "pastarivo",
+            "nusara",
+            "rise-and-griddle",
+            "souvano",
+          ].includes(b.id),
+        )
+      : includeCafe1
+        ? [...marketingBrands, cafe1Brand]
+        : marketingBrands;
 
   return (
     <div className="md-marketing-shell">
@@ -45,7 +70,8 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
           <div className="md-location-hero-shade" aria-hidden="true" />
           <div>
             <p className="md-kicker">
-              MealDeck {town} · {isLuton ? "Local takeaway kitchen" : "Coming soon"}
+              MealDeck {town} ·{" "}
+              {isLuton ? "Local takeaway kitchen" : "Coming soon"}
             </p>
             <h1>
               {isLuton ? "Food in Luton." : "Different cuisines."}
@@ -55,20 +81,35 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
             <p>{intro}</p>
             <div className="md-location-meta">
               <span>
-                <Clock3 /> {isLuton ? "Opening hours:" : "Planned hours:"} {hours}
+                <Clock3 /> {isLuton ? "Opening hours:" : "Planned hours:"}{" "}
+                {hours}
               </span>
               <span>
                 <Bike />{" "}
-                {isLuton ? "Collection · Kerbside · Free local delivery" : fulfilment}
+                {isLuton
+                  ? "Collection · Kerbside · Free local delivery"
+                  : fulfilment}
               </span>
             </div>
             <div className="md-hero-actions">
-              <Link to="/menus" className="md-btn md-btn-yellow">
-                {isLuton ? "Browse Luton’s menus" : "Browse current Luton menus"}{" "}
-                <ArrowRight />
-              </Link>
-              {!isLuton ? (
-                <Link to="/" hash="brands" className="md-btn md-btn-outline-light">
+              {isStAlbans ? (
+                <a href="#local-menus" className="md-btn md-btn-yellow">
+                  Explore St Albans menus <ArrowRight />
+                </a>
+              ) : (
+                <Link to="/menus" className="md-btn md-btn-yellow">
+                  {isLuton
+                    ? "Browse Luton’s menus"
+                    : "Browse current Luton menus"}{" "}
+                  <ArrowRight />
+                </Link>
+              )}
+              {!isLuton && !isStAlbans ? (
+                <Link
+                  to="/"
+                  hash="brands"
+                  className="md-btn md-btn-outline-light"
+                >
                   See the full brand deck
                 </Link>
               ) : null}
@@ -96,26 +137,69 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
               <p className="md-kicker md-kicker-red">
                 {isLuton ? "The Luton menus" : "The future MealDeck collection"}
               </p>
-              <h2>{isLuton ? "Five brands. One kitchen." : "More flavours to come."}</h2>
+              <h2>
+                {isLuton
+                  ? "Five brands. One kitchen."
+                  : "More flavours to come."}
+              </h2>
               <p>
                 {isLuton
                   ? `Order Skorch smash burgers, Tavo chicken wings and tenders, Souvano Greek and Turkish food, Load’d loaded fries and mac and cheese, and Moktl mocktails for Luton eligible free local delivery, collection or kerbside. Availability is confirmed at checkout. More brands join a future deck.`
-                  : `The ${town} line-up and opening date will be confirmed separately; this is the wider brand collection.`}
+                  : isStAlbans
+                    ? "Planned for St Albans from 4 January 2027. Individual items and prices will be confirmed before opening."
+                    : `The ${town} line-up and opening date will be confirmed separately; this is the wider brand collection.`}
               </p>
             </div>
           </div>
           {isLuton ? <LocalMenuDiscovery /> : null}
-          <BrandLogoGrid brands={displayedBrands} />
+          {isStAlbans ? (
+            <div
+              id="local-menus"
+              className="md-brand-grid md-brand-grid-launch"
+            >
+              {[
+                ...displayedBrands,
+                {
+                  id: "dulcis",
+                  name: "Dulcis",
+                  category: "Cakes and desserts",
+                  logo: "https://dulciscakes.com/__l5e/assets-v1/e43c96ff-b4ae-4673-b7e4-aab8279ededd/dulcis-logo-transparent.png",
+                },
+              ].map((b) => (
+                <article className="md-brand-tile" key={b.id}>
+                  <div className="md-brand-logo-wrap">
+                    <img
+                      loading="lazy"
+                      alt=""
+                      src={b.logo}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        e.currentTarget.hidden = true;
+                      }}
+                    />
+                  </div>
+                  <div className="md-brand-tile-meta">
+                    <strong>{b.name}</strong>
+                    <span>{b.category}</span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <BrandLogoGrid brands={displayedBrands} />
+          )}
 
           {includeCafe1 ? (
             <div className="md-cafe1-callout">
               <img src={cafe1Logo} alt="Café1" />
               <div>
-                <p className="md-kicker md-kicker-red">A future St Albans deck</p>
-                <h3>Café1 classics, planned for later.</h3>
+                <p className="md-kicker md-kicker-red">
+                  Eating in at Crown Court?
+                </p>
+                <h3>Café 1 St Albans</h3>
                 <p>
-                  The St Albans MealDeck launch will be confirmed separately. Café1’s own counter
-                  and dine-in services remain independent.
+                  <a href="https://cafe1stalbans.co.uk/">Visit Café 1</a> for
+                  counter service, dine-in and court orders.
                 </p>
               </div>
             </div>
@@ -125,7 +209,9 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
         <section className="md-location-info-grid">
           <article className="md-location-info-panel md-location-info-panel-dark">
             <MapPin />
-            <p className="md-kicker">{isLuton ? "Collection location" : "Planned service areas"}</p>
+            <p className="md-kicker">
+              {isLuton ? "Collection location" : "Planned service areas"}
+            </p>
             <h2>Local first.</h2>
             <p>
               {isLuton
@@ -135,8 +221,12 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
           </article>
           <article className="md-location-info-panel md-location-info-panel-red">
             <Store />
-            <p className="md-kicker md-kicker-light">{isLuton ? "Order online" : "Coming soon"}</p>
-            <h2>{isLuton ? "Collection · Kerbside · Free delivery" : fulfilment}</h2>
+            <p className="md-kicker md-kicker-light">
+              {isLuton ? "Order online" : "Coming soon"}
+            </p>
+            <h2>
+              {isLuton ? "Collection · Kerbside · Free delivery" : fulfilment}
+            </h2>
             <p>
               {isLuton
                 ? "Order from the five Luton menus for free local delivery, collection or kerbside. Eligible direct delivery is within 4 km of LU4 8NU, for orders of £15 or more after discounts; checkout confirms postcode, kitchen and driver availability. The delivery estimate is normally within 60 minutes. Member loyalty requires a verified account."
@@ -153,7 +243,9 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
               </p>
               <h2>314–318 Selbourne Road, Luton, LU4 8NU</h2>
               <p>
-                Free local delivery is offered within 4 km of LU4 8NU for £15+ after discounts when available at checkout. Collection and kerbside remain options during kitchen opening hours.
+                Free local delivery is offered within 4 km of LU4 8NU for £15+
+                after discounts when available at checkout. Collection and
+                kerbside remain options during kitchen opening hours.
               </p>
             </div>
             <div className="md-collection-icons">
@@ -172,10 +264,13 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
           <section className="md-collection-location">
             <div>
               <p className="md-kicker md-kicker-light">St Albans</p>
-              <h2>Café1 · St Albans Crown Court, 6 Bricket Road, St Albans, AL1 3JU</h2>
+              <h2>
+                Café1 · St Albans Crown Court, 6 Bricket Road, St Albans, AL1
+                3JU
+              </h2>
               <p>
-                St Albans is a future MealDeck location, planned for delivery only. Luton is the current MealDeck location. Café1’s own counter and dine-in services are separate; MealDeck orders are
-                not being accepted here.
+                Pickup and delivery are planned from 4 January 2027. No St
+                Albans orders are being taken yet.
               </p>
             </div>
             <div className="md-collection-icons">

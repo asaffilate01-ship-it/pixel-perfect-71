@@ -7,18 +7,20 @@ export const Route = createFileRoute("/st-albans")({
     ...seo({
       title: "MealDeck St Albans — Food Delivery Coming Soon",
       description:
-        "MealDeck St Albans is coming in a future deck. Luton has five current menus; St Albans dates and menus will be confirmed separately. Café1's direct services are separate.",
+        "MealDeck St Albans plans to open Monday 4 January 2027 for weekday delivery and pickup, 9am to 4pm. Closed on bank holidays.",
       path: "/st-albans",
       keywords: "MealDeck St Albans coming soon, MealDeck future locations",
     }),
-    scripts: [ldScript({ "@context": "https://schema.org", ...stAlbansPageJsonLd })],
+    scripts: [
+      ldScript({ "@context": "https://schema.org", ...stAlbansPageJsonLd }),
+    ],
   }),
   component: () => (
     <LocationPage
       town="St Albans"
-      intro="St Albans is coming in a future deck. MealDeck currently serves Luton; the St Albans opening date, menus and delivery areas will be confirmed separately. Café1's direct counter and dine-in services remain separate."
-      hours="To be confirmed before launch"
-      fulfilment="Delivery only · Ordering coming soon"
+      intro="From Monday 4 January 2027, mix breakfast, lunch, drinks and desserts in one St Albans basket. Ordering opens once the kitchen is ready."
+      hours="Monday to Friday, 9am–4pm · Closed on bank holidays"
+      fulfilment="Delivery and pickup planned · Not taking orders yet"
       areas={[
         "Selected areas in and around St Albans",
         "St Albans city centre",
@@ -31,20 +33,16 @@ export const Route = createFileRoute("/st-albans")({
       includeCafe1
       faqs={[
         {
-          q: "When does MealDeck launch in St Albans?",
-          a: "St Albans is coming later. Luton is currently the active location; the St Albans date, hours and delivery areas will be confirmed separately.",
+          q: "When can I order?",
+          a: "We plan to open at 9am on Monday 4 January 2027. Our weekday service ends at 4pm. We close on bank holidays.",
         },
         {
-          q: "Can I dine in through MealDeck?",
-          a: "The MealDeck St Albans channel is planned for delivery only. Café1's own dine-in and counter services are separate from MealDeck.",
+          q: "Can I order from different brands?",
+          a: "The plan is one basket and one handover for participating St Albans menus. Check availability before ordering.",
         },
         {
-          q: "Do you offer kerbside or pickup in St Albans?",
-          a: "No MealDeck orders are available in St Albans yet. Its future channel is planned for delivery only; pickup and kerbside are available in Luton. Contact Café1 directly about its separate services.",
-        },
-        {
-          q: "Can I order lunch for my office?",
-          a: "St Albans ordering is coming soon. You can browse the current Luton menus now, but this does not confirm St Albans menu or delivery availability.",
+          q: "Where do I order to eat in?",
+          a: "Use Café 1 for dine-in, jury vouchers and judges’ tabs. MealDeck is for delivery and pickup.",
         },
       ]}
     />

@@ -1,6 +1,12 @@
 import { MEALDECK_BUSINESS } from "./business-identity";
-import { MEALDECK_LAUNCH_DAYS, MEALDECK_LUTON_WEEKLY_HOURS } from "./mealdeck-launch-schedule";
-import { MEALDECK_MENU_PAGES, type MealDeckMenuPage } from "./mealdeck-menu-seo";
+import {
+  MEALDECK_LAUNCH_DAYS,
+  MEALDECK_LUTON_WEEKLY_HOURS,
+} from "./mealdeck-launch-schedule";
+import {
+  MEALDECK_MENU_PAGES,
+  type MealDeckMenuPage,
+} from "./mealdeck-menu-seo";
 
 export const SITE_URL = "https://mealdeck.co.uk";
 export const OG_IMAGE = `${SITE_URL}/og-image.png`;
@@ -12,7 +18,8 @@ export function canonicalUrl(path: string) {
   if (!path.startsWith("/") || path.startsWith("//"))
     throw new Error("A canonical URL needs a local page path.");
   const url = new URL(path, SITE_URL);
-  if (url.origin !== SITE_URL) throw new Error("A canonical URL must use the MealDeck domain.");
+  if (url.origin !== SITE_URL)
+    throw new Error("A canonical URL must use the MealDeck domain.");
   url.search = "";
   url.hash = "";
   return url.href;
@@ -48,7 +55,8 @@ export function seo({
 }: SeoInput) {
   const url = canonicalUrl(path);
   const usesMasterArtwork = image === OG_IMAGE;
-  const artworkDescription = imageAlt ?? (usesMasterArtwork ? "MealDeck brand artwork" : title);
+  const artworkDescription =
+    imageAlt ?? (usesMasterArtwork ? "MealDeck brand artwork" : title);
   return {
     meta: [
       { title },
@@ -71,7 +79,10 @@ export function seo({
             { property: "og:image:height", content: "1116" },
           ]
         : []),
-      { name: "twitter:card", content: usesMasterArtwork ? "summary" : "summary_large_image" },
+      {
+        name: "twitter:card",
+        content: usesMasterArtwork ? "summary" : "summary_large_image",
+      },
       { name: "twitter:title", content: title },
       { name: "twitter:description", content: description },
       { name: "twitter:image", content: image },
@@ -134,7 +145,7 @@ export const stAlbansPageJsonLd = {
   name: "MealDeck St Albans — Coming soon",
   url: `${SITE_URL}/st-albans`,
   description:
-    "St Albans is a future MealDeck location. Its opening date, menu and delivery area will be confirmed separately; Luton is the current MealDeck location.",
+    "St Albans pickup and delivery planned from 4 January 2027, weekdays 9am to 4pm excluding bank holidays.",
   isPartOf: { "@id": `${SITE_URL}/#website` },
 };
 
@@ -199,8 +210,18 @@ export function menuPageJsonLd(page: MealDeckMenuPage) {
         "@type": "BreadcrumbList",
         "@id": `${url}#breadcrumb`,
         itemListElement: [
-          { "@type": "ListItem", position: 1, name: "MealDeck", item: `${SITE_URL}/` },
-          { "@type": "ListItem", position: 2, name: "Luton menus", item: `${SITE_URL}/menus` },
+          {
+            "@type": "ListItem",
+            position: 1,
+            name: "MealDeck",
+            item: `${SITE_URL}/`,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: "Luton menus",
+            item: `${SITE_URL}/menus`,
+          },
           { "@type": "ListItem", position: 3, name: page.brandName, item: url },
         ],
       },
