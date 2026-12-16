@@ -137,7 +137,7 @@ export const stAlbansPageJsonLd = {
   name: "MealDeck St Albans — Coming soon · Delivery and pickup",
   url: `${SITE_URL}/st-albans`,
   description:
-    "St Albans pickup and delivery planned from 4 January 2027, weekdays 9am to 4pm excluding bank holidays.",
+    "St Albans pickup and delivery planned from 4 January 2027, weekdays 9am to 4pm excluding bank holidays. Delivery areas will be confirmed separately.",
   isPartOf: { "@id": `${SITE_URL}/#website` },
 };
 
