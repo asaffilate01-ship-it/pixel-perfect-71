@@ -12,7 +12,11 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { MealDeckPageLoading } from "../src/components/mealdeck-page-loading";
-import { isRouteAssetError, recoverMealDeckRoute } from "../src/lib/mealdeck-route-recovery";
+import {
+  MEALDECK_ROUTE_ASSET_RECOVERY_SCRIPT,
+  isRouteAssetError,
+  recoverMealDeckRoute,
+} from "../src/lib/mealdeck-route-recovery";
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -56,6 +60,108 @@ describe("MealDeck navigation recovery", () => {
     const error: unknown = runInNewContext('new TypeError("Importing a module script failed.")');
     assert.equal(error instanceof Error, false);
     assert.equal(isRouteAssetError(error), true);
+  });
+
+  test("the early loader refreshes a stale route file once and then preserves the error", () => {
+    type PreloadEvent = {
+      payload: unknown;
+      defaultPrevented: boolean;
+      preventDefault: () => void;
+    };
+    let listener: ((event: PreloadEvent) => void) | undefined;
+    let reloads = 0;
+    const storage = new Map<string, string>();
+    const window = {
+      addEventListener: (type: string, next: (event: PreloadEvent) => void) => {
+        if (type === "vite:preloadError") listener = next;
+      },
+      sessionStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+      },
+      location: { reload: () => reloads++ },
+    };
+    runInNewContext(MEALDECK_ROUTE_ASSET_RECOVERY_SCRIPT, { window });
+    const recover = listener!;
+    const message = "Failed to fetch dynamically imported module: /assets/routes-old.js";
+    const first: PreloadEvent = {
+      payload: new TypeError(message),
+      defaultPrevented: false,
+      preventDefault: () => (first.defaultPrevented = true),
+    };
+    recover(first);
+    assert.equal(reloads, 1);
+    assert.equal(first.defaultPrevented, true);
+    assert.equal(storage.get(`tanstack_router_reload:${message}`), "1");
+
+    const repeated: PreloadEvent = {
+      payload: new TypeError(message),
+      defaultPrevented: false,
+      preventDefault: () => (repeated.defaultPrevented = true),
+    };
+    recover(repeated);
+    assert.equal(reloads, 1);
+    assert.equal(repeated.defaultPrevented, false);
+  });
+
+  test("the early loader treats a different missing bundle as a new recovery", () => {
+    type PreloadEvent = { payload: unknown; preventDefault: () => void };
+    let listener: ((event: PreloadEvent) => void) | undefined;
+    let reloads = 0;
+    const storage = new Map<string, string>();
+    const window = {
+      addEventListener: (_type: string, next: (event: PreloadEvent) => void) => {
+        listener = next;
+      },
+      sessionStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+      },
+      location: { reload: () => reloads++ },
+    };
+    runInNewContext(MEALDECK_ROUTE_ASSET_RECOVERY_SCRIPT, { window });
+    const recover = listener!;
+    recover({ payload: new TypeError("Importing a module script failed."), preventDefault: () => {} });
+    recover({
+      payload: new TypeError("Unable to preload CSS for /assets/routes-new.css"),
+      preventDefault: () => {},
+    });
+    assert.equal(reloads, 2);
+  });
+
+  test("the early loader leaves unrelated errors and storage failures to the error boundary", () => {
+    type PreloadEvent = { payload: unknown; defaultPrevented: boolean; preventDefault: () => void };
+    let listener: ((event: PreloadEvent) => void) | undefined;
+    let reloads = 0;
+    const window = {
+      addEventListener: (_type: string, next: (event: PreloadEvent) => void) => {
+        listener = next;
+      },
+      sessionStorage: {
+        getItem: () => {
+          throw new Error("Storage denied");
+        },
+        setItem: () => {
+          throw new Error("Storage denied");
+        },
+      },
+      location: { reload: () => reloads++ },
+    };
+    runInNewContext(MEALDECK_ROUTE_ASSET_RECOVERY_SCRIPT, { window });
+    const recover = listener!;
+    for (const payload of [
+      new Error("Ordinary application error"),
+      new TypeError("Failed to fetch dynamically imported module: /assets/routes-old.js"),
+    ]) {
+      const event: PreloadEvent = {
+        payload,
+        defaultPrevented: false,
+        preventDefault: () => (event.defaultPrevented = true),
+      };
+      recover(event);
+      assert.equal(event.defaultPrevented, false);
+    }
+    assert.equal(reloads, 0);
   });
 
   test("ordinary network, application and malformed errors never request an asset refresh", () => {

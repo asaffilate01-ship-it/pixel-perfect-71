@@ -22,7 +22,11 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { isRouteAssetError, recoverMealDeckRoute } from "@/lib/mealdeck-route-recovery";
+import {
+  MEALDECK_ROUTE_ASSET_RECOVERY_SCRIPT,
+  isRouteAssetError,
+  recoverMealDeckRoute,
+} from "@/lib/mealdeck-route-recovery";
 
 import appCss from "../styles.css?url";
 import marketingCss from "../styles.mealdeck-rebuild.css?url";
@@ -184,6 +188,9 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="manifest" href={app.manifest} />
+        <script
+          dangerouslySetInnerHTML={{ __html: MEALDECK_ROUTE_ASSET_RECOVERY_SCRIPT }}
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){try{localStorage.removeItem('mealdeck-theme')}catch(e){}document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark'})()`,

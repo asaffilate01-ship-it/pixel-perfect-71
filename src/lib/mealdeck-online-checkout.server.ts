@@ -597,7 +597,7 @@ export async function handleOnlineCheckoutRequest(
       const tracking = await lutonReceiptTracking({
         env, locationId: clients.config.locationId, orderId: parsed.data.orderId, receipt,
         lookup: async (order,code) => {
-          const {data,error} = await clients.service.rpc("public_mealdeck_order_tracking_v2",{
+          const {data,error} = await clients.service!.rpc("public_mealdeck_order_tracking_v2",{
             p_order:order,p_handoff_code:code,
           }).abortSignal(AbortSignal.timeout(2500));
           return error ? null : data;
