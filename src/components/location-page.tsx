@@ -1,4 +1,3 @@
-import { StAlbansEntry } from "./st-albans-entry";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Bike, Clock3, MapPin, Package, Store } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
@@ -11,7 +10,7 @@ import { getLaunchMenuBrand } from "@/lib/launch-menu-catalogue";
 import cafe1Logo from "@/assets/cafe1-logo.png";
 import { MealDeckLogo } from "@/components/mealdeck-logo";
 import heroLuton from "@/assets/hero-luton.jpg";
-import heroStAlbans from "@/assets/hero-stalbans.jpg";
+
 import heroTable from "@/assets/hero-table.jpg";
 import { MEALDECK_BUSINESS } from "@/lib/business-identity";
 
@@ -35,30 +34,12 @@ export function LocationPage({
   faqs,
 }: Props) {
   const isLuton = town.toLowerCase() === "luton";
-  const isStAlbans = town.toLowerCase() === "st albans";
-  const heroImage = isLuton ? heroLuton : isStAlbans ? heroStAlbans : heroTable;
+  const heroImage = isLuton ? heroLuton : heroTable;
   const displayedBrands = isLuton
     ? marketingBrands.filter((brand) => !!getLaunchMenuBrand(brand.id))
-    : isStAlbans
-      ? marketingBrands.filter((b) =>
-          [
-            "paratique",
-            "tavo-chicken",
-            "loadd",
-            "icova",
-            "vyta",
-            "moktl",
-            "tarka-box",
-            "skorch",
-            "pastarivo",
-            "nusara",
-            "rise-and-griddle",
-            "souvano",
-          ].includes(b.id),
-        )
-      : includeCafe1
-        ? [...marketingBrands, cafe1Brand]
-        : marketingBrands;
+    : includeCafe1
+      ? [...marketingBrands, cafe1Brand]
+      : marketingBrands;
 
   return (
     <div className="md-marketing-shell">
@@ -72,12 +53,7 @@ export function LocationPage({
           <div>
             <p className="md-kicker">
               MealDeck {town} ·{" "}
-              {isLuton
-                ? "Local takeaway kitchen"
-                : isStAlbans &&
-                    import.meta.env.VITE_ST_ALBANS_ENTRY === "enabled"
-                  ? "Café 1 kitchen"
-                  : "Coming soon"}
+              {isLuton ? "Local takeaway kitchen" : "Coming soon"}
             </p>
             <h1>
               {isLuton ? "Food in Luton." : "Different cuisines."}
@@ -98,17 +74,13 @@ export function LocationPage({
               </span>
             </div>
             <div className="md-hero-actions">
-              {isStAlbans ? (
-                <StAlbansEntry />
-              ) : (
-                <Link to="/menus" className="md-btn md-btn-yellow">
-                  {isLuton
-                    ? "Browse Luton’s menus"
-                    : "Browse current Luton menus"}{" "}
-                  <ArrowRight />
-                </Link>
-              )}
-              {!isLuton && !isStAlbans ? (
+              <Link to="/menus" className="md-btn md-btn-yellow">
+                {isLuton
+                  ? "Browse Luton’s menus"
+                  : "Browse current Luton menus"}{" "}
+                <ArrowRight />
+              </Link>
+              {!isLuton ? (
                 <Link
                   to="/"
                   hash="brands"
@@ -149,50 +121,12 @@ export function LocationPage({
               <p>
                 {isLuton
                   ? `Order Skorch smash burgers, Tavo chicken wings and tenders, Souvano Greek and Turkish food, Load’d loaded fries and mac and cheese, and Moktl mocktails for Luton eligible free local delivery, collection or kerbside. Availability is confirmed at checkout. More brands join a future deck.`
-                  : isStAlbans
-                    ? "Planned for St Albans from 4 January 2027. Individual items and prices will be confirmed before opening."
-                    : `The ${town} line-up and opening date will be confirmed separately; this is the wider brand collection.`}
+                  : `The ${town} line-up and opening date will be confirmed separately; this is the wider brand collection.`}
               </p>
             </div>
           </div>
           {isLuton ? <LocalMenuDiscovery /> : null}
-          {isStAlbans ? (
-            <div
-              id="local-menus"
-              className="md-brand-grid md-brand-grid-launch"
-            >
-              {[
-                ...displayedBrands,
-                {
-                  id: "dulcis",
-                  name: "Dulcis",
-                  category: "Cakes and desserts",
-                  logo: "https://dulciscakes.com/__l5e/assets-v1/e43c96ff-b4ae-4673-b7e4-aab8279ededd/dulcis-logo-transparent.png",
-                },
-              ].map((b) => (
-                <article className="md-brand-tile" key={b.id}>
-                  <div className="md-brand-logo-wrap">
-                    <img
-                      loading="lazy"
-                      alt=""
-                      src={b.logo}
-                      referrerPolicy="no-referrer"
-                      onError={(e) => {
-                        e.currentTarget.hidden = true;
-                      }}
-                    />
-                  </div>
-                  <div className="md-brand-tile-meta">
-                    <strong>{b.name}</strong>
-                    <span>{b.category}</span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <BrandLogoGrid brands={displayedBrands} />
-          )}
-
+          <BrandLogoGrid brands={displayedBrands} />
           {includeCafe1 ? (
             <div className="md-cafe1-callout">
               <img src={cafe1Logo} alt="Café1" />
@@ -261,25 +195,6 @@ export function LocationPage({
               </span>
               <span>
                 <Bike /> Free delivery · 4 km
-              </span>
-            </div>
-          </section>
-        ) : isStAlbans ? (
-          <section className="md-collection-location">
-            <div>
-              <p className="md-kicker md-kicker-light">St Albans</p>
-              <h2>
-                Café1 · St Albans Crown Court, 6 Bricket Road, St Albans, AL1
-                3JU
-              </h2>
-              <p>
-                Pickup and delivery are planned from 4 January 2027. No St
-                Albans orders are being taken yet.
-              </p>
-            </div>
-            <div className="md-collection-icons">
-              <span>
-                <Bike /> MealDeck delivery coming soon
               </span>
             </div>
           </section>
