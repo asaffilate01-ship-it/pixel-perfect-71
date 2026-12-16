@@ -18,9 +18,9 @@ export const Route = createFileRoute("/st-albans")({
   component: () => (
     <LocationPage
       town="St Albans"
-      intro="From Monday 4 January 2027, mix breakfast, lunch, drinks and desserts in one St Albans basket. Ordering opens once the kitchen is ready."
+      intro="From Monday 4 January 2027, mix breakfast, lunch, drinks and desserts in one St Albans basket. Café 1 prepares your order locally."
       hours="Monday to Friday, 9am–4pm · Closed on bank holidays"
-      fulfilment="Delivery and pickup planned · Not taking orders yet"
+      fulfilment="Delivery and pickup subject to availability"
       areas={[
         "Selected areas in and around St Albans",
         "St Albans city centre",

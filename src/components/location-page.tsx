@@ -1,3 +1,4 @@
+import { StAlbansEntry } from "./st-albans-entry";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Bike, Clock3, MapPin, Package, Store } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
@@ -71,7 +72,12 @@ export function LocationPage({
           <div>
             <p className="md-kicker">
               MealDeck {town} ·{" "}
-              {isLuton ? "Local takeaway kitchen" : "Coming soon"}
+              {isLuton
+                ? "Local takeaway kitchen"
+                : isStAlbans &&
+                    import.meta.env.VITE_ST_ALBANS_ENTRY === "enabled"
+                  ? "Café 1 kitchen"
+                  : "Coming soon"}
             </p>
             <h1>
               {isLuton ? "Food in Luton." : "Different cuisines."}
@@ -93,9 +99,7 @@ export function LocationPage({
             </div>
             <div className="md-hero-actions">
               {isStAlbans ? (
-                <a href="#local-menus" className="md-btn md-btn-yellow">
-                  Explore St Albans menus <ArrowRight />
-                </a>
+                <StAlbansEntry />
               ) : (
                 <Link to="/menus" className="md-btn md-btn-yellow">
                   {isLuton
