@@ -9,7 +9,7 @@ import {ingest,marketAction} from './market.mjs';
 const db=new PGlite();
 const tenant='94f97f02-70ec-445a-87a4-b51c0956d193', location='a0ba64ac-e268-44d3-8345-fce8d24999b6';
 const cfg={site:'175yq-0',secret:'fixture-only',token:'fake',write:true,autoAccept:true,
-  sources:new Map([['FlytFixture',{name:'Just Eat',service:'platform'}],['UberFixture',{name:'Uber Eats',service:'other'}]])};
+  sources:new Map([['RooFixture',{name:'Deliveroo',service:'rider'}],['FlytFixture',{name:'Just Eat',service:'platform'}],['UberFixture',{name:'Uber Eats',service:'other'}]])};
 const staff='20000000-0000-4000-8000-000000000001';
 before(async()=>{
   await db.exec('create role anon;create role authenticated;create role service_role;');
@@ -123,4 +123,27 @@ test('wrong tenant, developer location and browser roles cannot access the queue
     await assert.rejects(db.query('select * from mealdeck_private.luton_market_queue'),/permission denied/);
   }
   await db.exec('set role service_role');
+});
+
+test('Deliveroo records read-only first, acknowledges once and leaves completion to the rider',async()=>{
+  const f=fixture('rider',{created_by:'RooFixture',service_type_ref:'rider'});
+  assert.equal(await f.event(0),200);
+  assert.equal((await lookup('rider')).channel,'Deliveroo');
+  assert.deepEqual(f.patches,[]);
+  assert.equal(await f.move('accepted'),409);
+  const live={...cfg,deliverooWrite:true};
+  await f.event(1,f.transport,live);
+  await f.event(1,f.transport,live);
+  assert.deepEqual(f.patches,[{status:'received'}]);
+  const move=async to=>(await marketAction({action:'market_update',id:'rider',from:f.row.status,to},live,store(staff),f.transport)).status;
+  assert.equal(await move('accepted'),200);
+  assert.equal(await move('cancelled'),409);
+  assert.equal(await move('in_preparation'),200);
+  assert.equal(await move('awaiting_collection'),200);
+  assert.equal(await move('in_delivery'),409);
+  for(const [i,status] of ['in_delivery','completed'].entries()){
+    f.row.status=status;
+    assert.equal(await f.event(i+2,f.transport,live),200);
+    assert.equal((await lookup('rider')).status,status);
+  }
 });

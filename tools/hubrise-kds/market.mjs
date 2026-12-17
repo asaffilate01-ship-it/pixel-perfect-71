@@ -13,7 +13,7 @@ export function marketSettings(env) {
   if(env.MEALDECK_LUTON_MARKETPLACE_APPROVAL!=='signed-off' ||
     site!=='175yq-0'||!secret?.trim()||!token?.trim()||secret.trim()===env.HUBRISE_DEV_CLIENT_SECRET?.trim())return null;
   const sources=new Map();
-  for(const [key,name] of [['UBER_EATS','Uber Eats'],['JUST_EAT','Just Eat']]){
+  for(const [key,name] of [['UBER_EATS','Uber Eats'],['JUST_EAT','Just Eat'],['DELIVEROO','Deliveroo']]){
     const client=env['MEALDECK_'+key+'_BRIDGE_CLIENT'];
     const service=env['MEALDECK_'+key+'_COURIER_REF'];
     if(!client&&!service)continue;
@@ -22,6 +22,7 @@ export function marketSettings(env) {
   }
   if(!sources.size)return null;
   return {site,secret,token,sources,
+    deliverooWrite:env.MEALDECK_DELIVEROO_WRITES==='signed-off',
     autoAccept:env.MEALDECK_JUST_EAT_AUTO_ACCEPT==='signed-off',
     write:env.MEALDECK_LUTON_MARKETPLACE_WRITES==='signed-off'};
 }
@@ -75,7 +76,7 @@ export async function ingest(request,cfg,store,transport=fetch) {
   if(!ticket||(!ticket.items.length && !['cancelled','rejected','delivery_failed','completed'].includes(ticket.status)))return offline;
   if(e.new_state?.status==='cancelled' && ticket.status!=='cancelled')return offline;
   await store('record',{event:e.id,at:e.created_at,ticket});
-  if(!cfg.write)return ok;
+  if(!canWrite(cfg,ticket))return ok;
 
   // Each transition has its own database reservation. Never reuse a stale
   // callback to accept an order whose current status has already advanced.
@@ -118,22 +119,28 @@ async function transition(cfg,store,transport,current,body,automatic){
   return await store('settle',{...claim,confirmed:changed.confirmed})===true ? changed : null;
 }
 
+// Deliveroo can treat received as an irreversible acceptance. Enable writes
+// only after checking that the bridge uses accepted as its success trigger.
+function canWrite(cfg,ticket) {
+  return cfg.write && (ticket.channel!=='Deliveroo' || cfg.deliverooWrite===true);
+}
+
 export function steps(ticket) {
   if(ticket.pending||ticket.conflict)return [];
   // Just Eat's EPOS receipt is a one-shot decision. No post-accept cancellation button.
-  return allowed({...ticket,courierManaged:true}).filter(to=>ticket.channel!=='Just Eat'||to!=='cancelled');
+  return allowed({...ticket,courierManaged:true}).filter(to=>to!=='cancelled'||!['Just Eat','Deliveroo'].includes(ticket.channel));
 }
 export async function marketAction(input,cfg,store,request=fetch) {
   if(!cfg)return offline;
   if(input.action==='market_list'){
     const tickets=await store('list',{});
     if(!Array.isArray(tickets))return offline;
-    return {status:200,body:{orders:tickets.map(t=>({...t,steps:cfg.write?steps(t):[]})),write:cfg.write}};
+    return {status:200,body:{orders:tickets.map(t=>({...t,steps:canWrite(cfg,t)?steps(t):[]})),write:cfg.write}};
   }
   const {id,from,to}=input;
   if(input.action!=='market_update'||!cfg.write||!valid(id))return conflict;
   const current=marketplaceTicket(await remote(cfg,id,request),cfg);
-  if(!current||current.status!==from||!steps(current).includes(to))return conflict;
+  if(!current||!canWrite(cfg,current)||current.status!==from||!steps(current).includes(to))return conflict;
   const body=statusBody(current,to,input.minutes);
   if(!body || (to==='accepted' && !body.confirmed_time))return conflict;
   return await transition(cfg,store,request,current,body,false) ? ok : conflict;
