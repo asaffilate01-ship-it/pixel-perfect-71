@@ -27,3 +27,41 @@ The server needs HUBRISE_LUTON_PRODUCTION_LOCATION, HUBRISE_PRODUCTION_CLIENT_SE
 MEALDECK_LUTON_MARKETPLACE_APPROVAL and MEALDECK_LUTON_MARKETPLACE_WRITES each require signed-off. VITE_MEALDECK_LUTON_MARKET_QUEUE controls visibility only. Keep writes off during read-only validation. The proposed queue contains limited customer data including free-text notes. Establish a scheduled purge and reconcile stale active tickets before activation. Event-driven cleanup alone is insufficient during inactivity.
 
 MEALDECK_LUTON_RECEIPT_TRACKING requires signed-off and MEALDECK_TRACKING_ALLOWED_HOSTS requires approved exact hosts. MEALDECK_LUTON_BRIDGE_DISPATCH set to enabled blocks direct bookings. It cannot activate a bridge.
+
+## 17 December 2026 — production commissioning update
+
+This section supersedes the earlier complete snapshot assumption. Signed production events go to
+`https://mealdeck.co.uk/api/ops/hubrise?callback=production`. The server reads the single
+order by its signed ID, projects a ticket and commits it before writing received. The
+production KDS refreshes its local SQL queue. Developer list polling remains isolated.
+
+1. Review and install tools/hubrise-kds/sql/luton-market.sql once on the independently
+   verified MealDeck database only. It creates the two private tables and service-only RPC.
+   Verify role isolation, retention and a scheduled purge before admitting customer data.
+   No deployment or Git merge runs this script.
+2. Obtain production approval and a location token scoped to 175yq-0. Store the token,
+   distinct production secret, mapped bridge names and exact platform courier service refs
+   in the server secret store as described above. No restaurant delivery or collection
+   mapping is inferred. Keep marketplace writes and automatic acceptance disabled.
+3. Configure MEALDECK_HUBRISE_PRODUCTION_ADMIN_ID for the designated global owner.
+   After read-only approval enable the Luton queue and open Marketplace orders,
+   Production connection, Check Luton callback. Registration checks the token location,
+   account, currency and empty subscription, then reads back the subscription.
+   Never replace an existing subscription. Confirm callback delivery and compare a
+   controlled order with the platform tablet before enabling writes.
+4. With marketplace writes approved the receiver acknowledges new mapped orders.
+   MEALDECK_JUST_EAT_AUTO_ACCEPT=signed-off is an additional independent gate.
+   Enable only if MealDeck owns acceptance, never alongside provider auto-acceptance.
+   This path preserves a future requested slot. Staff must choose a time for missing
+   or overdue slots. HubRise confirmed_time is pickup or delivery according to the
+   provider flag. Check the actual displayed time on the platform.
+5. Test preparation and ready from KDS, then observe platform handoff, completion
+   and an independent cancellation. Test print separately. If a write is uncertain,
+   compare the platform record with the pending reservation before intervention.
+   Disable writes first to roll back. Leave the existing tablet workflow available.
+
+Local repeatable verification uses Node 22+, tsx and the project dependencies.
+Run node --import tsx --test tools/hubrise-kds/*.test.mjs tools/hubrise-kds/*.test.mts
+and, in a disposable checkout with @electric-sql/pglite 0.5.10 installed,
+node --test tools/hubrise-kds/market.integration.mjs.
+The database suite runs in memory with simulated provider responses. It never uses live tokens.

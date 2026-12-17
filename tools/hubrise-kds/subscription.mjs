@@ -1,8 +1,12 @@
 // Only called with a sealed Luton developer session and an approved administrator.
 const endpoint = 'https://api.hubrise.com/v1/callback';
-const target = 'https://mealdeck.co.uk/api/ops/hubrise?callback=developer';
+const developerTarget = 'https://mealdeck.co.uk/api/ops/hubrise?callback=developer';
 
 export async function subscription(token, register, request=fetch) {
+  return inspectSubscription(token,register,request,developerTarget);
+}
+
+async function inspectSubscription(token,register,request,target) {
   async function call(method) {
     return request(endpoint, {
       method, redirect:'manual', signal:AbortSignal.timeout(5000),
@@ -29,5 +33,20 @@ export async function subscription(token, register, request=fetch) {
     // HubRise uses replacement semantics. No automated retries on uncertainty.
     try { await call('POST'); } catch { /* read back before reporting */ }
     return await check()==='registered'?'registered':'unknown';
+  } catch { return 'unknown'; }
+}
+
+// Production registration uses the server's location token, never a staff cookie.
+export async function productionSubscription(cfg, register, request=fetch) {
+  if(cfg?.site!=='175yq-0'||!cfg.token)return 'unknown';
+  try {
+    const res=await request('https://api.hubrise.com/v1/location',{
+      method:'GET',redirect:'manual',signal:AbortSignal.timeout(3500),
+      headers:{'X-Access-Token':cfg.token}
+    });
+    if(!res.ok)return 'unknown';
+    const location=await res.json();
+    if(location?.id!==cfg.site || location.account?.id!=='175yq'||location.account.currency!=='GBP')return 'conflict';
+    return await inspectSubscription(cfg.token,register,request,'https://mealdeck.co.uk/api/ops/hubrise?callback=production');
   } catch { return 'unknown'; }
 }

@@ -213,3 +213,22 @@ test('registration checks before writing, confirms by read-back and never repeat
   assert.equal(await run('callback_register'),'registered');
   assert.deepEqual(methods,['GET','GET','POST','GET','GET']);
 });
+
+test('developer staff confirm a pickup time on acceptance and verify the response',async()=>{
+  const {setCookie:cookies}=await connect();
+  const ticket={location_id:'1jrrr-0',created_by:'Developer Tools',id:'timed',status:'received',
+    expected_time_pickup:true,created_at:new Date().toISOString()};
+  for(const minutes of ['20','0','121']){
+    let writes=0;
+    const result=await hosted({...options,cookies,input:{action:'update',id:'timed',from:'received',to:'accepted',minutes},
+      request:async(_,init)=>{
+        if(init.method==='GET')return Response.json(ticket);
+        writes++;
+        const body=JSON.parse(init.body);
+        assert.deepEqual(body,{status:'accepted',confirmed_time:new Date(options.now+1200000).toISOString()});
+        return Response.json({...ticket,...body});
+      }});
+    assert.equal(writes,minutes==='20'?1:0);
+    assert.equal(result.status,minutes==='20'?200:409);
+  }
+});

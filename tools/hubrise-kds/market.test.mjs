@@ -5,12 +5,12 @@ import {marketSettings,marketAction,marketplaceTicket,ingest,steps} from './mark
 import {observe,allowed} from './actions.mjs';
 
 const env={MEALDECK_LUTON_MARKETPLACE_APPROVAL:'signed-off',
- HUBRISE_LUTON_PRODUCTION_LOCATION:'fixture-1',HUBRISE_PRODUCTION_CLIENT_SECRET:'test-only',
+ HUBRISE_LUTON_PRODUCTION_LOCATION:'175yq-0',HUBRISE_PRODUCTION_CLIENT_SECRET:'test-only',
  HUBRISE_LUTON_PRODUCTION_TOKEN:'fixture',MEALDECK_JUST_EAT_BRIDGE_CLIENT:'FlytFixture',
  MEALDECK_JUST_EAT_COURIER_REF:'platform',MEALDECK_LUTON_MARKETPLACE_WRITES:'signed-off'};
 const cfg=marketSettings(env);
 const row={id:'a1',location_id:cfg.site,created_by:'FlytFixture',service_type:'delivery',
- service_type_ref:'platform',status:'new',created_at:new Date().toISOString(),total:'41.60 GBP',
+ service_type_ref:'platform',status:'new',expected_time:new Date(Date.now()+1800000).toISOString(),created_at:new Date().toISOString(),total:'41.60 GBP',
  customer:{first_name:'Jane',last_name:'Doe',phone:'private'},ref:'JE123',collection_code:'22',
  items:[{quantity:1,product_name:'Wrap',options:[{quantity:2,name:'Cheese'}]}]};
 const event={resource_type:'order',event_type:'create',id:'unique',order_id:row.id,
@@ -27,30 +27,30 @@ test('disabled by default and rejects developer scope',()=>{
 });
 test('verify exact bytes, location and order before writing',async()=>{
  for(const req of [signed(event,' '),signed({...event,location_id:'other'}),signed({...event,order_id:'bad'})])
-  assert.ok((await ingest(req,cfg,assert.fail)).status>=400);
+  assert.ok((await ingest(req,cfg,assert.fail,assert.fail)).status>=400);
 });
 test('signed ticket stores limited projection and waits for storage',async()=>{
  let saved;
- assert.equal((await ingest(signed(event),cfg,async(op,arg)=>{assert.equal(op,'record');saved=arg})).status,200);
+ assert.equal((await ingest(signed(event),{...cfg,write:false},async(op,arg)=>{assert.equal(op,'record');saved=arg},async()=>Response.json(row))).status,200);
  assert.equal(saved.ticket.guest,'Jane D.');
  assert.equal(saved.ticket.channel,'Just Eat');
  assert.equal(saved.ticket.ref,'JE123');
  assert.match(saved.ticket.items[0],/2 × Cheese/);
  assert.doesNotMatch(JSON.stringify(saved),/private|Doe/);
- await assert.rejects(ingest(signed(event),cfg,async()=>{throw Error('unavailable')}));
+ await assert.rejects(ingest(signed(event),cfg,async()=>{throw Error('unavailable')},async()=>Response.json(row)));
 });
 test('exclude restaurant delivery and block manual platform completion',async()=>{
  const other={...event,new_state:{...row,service_type_ref:'restaurant'}};
- assert.equal((await ingest(signed(other),cfg,assert.fail)).status,200);
+ assert.equal((await ingest(signed(other),cfg,assert.fail,async()=>Response.json(other.new_state))).status,200);
  assert.deepEqual(steps({channel:'Just Eat',status:'accepted'}),['in_preparation']);
  assert.deepEqual(steps({status:'new',pending:true}),[]);
  assert.deepEqual(allowed({courierManaged:true,status:'in_delivery'}),[]);
 });
 test('fresh read and reservation prevent duplicate writes',async()=>{
  const calls=[];
- const request=async(url,opt)=>{calls.push(opt.method);return Response.json({...row,status:opt.method==='PATCH'?'accepted':'new'})};
+ const request=async(url,opt)=>{calls.push(opt.method);return Response.json({...row,status:opt.method==='PATCH'?'accepted':'new',confirmed_time:opt.method==='PATCH'?row.expected_time:null})};
  let reserved=false;
- const store=async op=>{assert.equal(op,'reserve');if(reserved)return false;reserved=true;return true};
+ const store=async op=>{if(op==='settle')return true;assert.equal(op,'reserve');if(reserved)return false;reserved=true;return true};
  const input={action:'market_update',id:'a1',from:'new',to:'accepted'};
  assert.equal((await marketAction(input,{...cfg,write:false},assert.fail,assert.fail)).status,409);
  assert.equal((await marketAction(input,cfg,store,request)).status,200);
@@ -64,4 +64,58 @@ test('record repeated transitions and freeze terminal reversal',()=>{
   if(t.conflict)assert.deepEqual(allowed(t),[]);
  }
  assert.deepEqual(seen,['received','received','received','terminal conflict','received']);
+});
+
+test('scope and write controls reject other stores, mismatched orders and stale events',async()=>{
+  assert.equal(marketSettings({...env,HUBRISE_LUTON_PRODUCTION_LOCATION:'175yq-1'}),null);
+  for(const extra of [{account_id:'other'},{created_at:new Date(0).toISOString()}]){
+    assert.equal((await ingest(signed({...event,...extra}),cfg,assert.fail,assert.fail)).status,422);
+  }
+  for(const extra of [{location_id:'other'},{id:'another'}]){
+    assert.equal((await ingest(signed(event),cfg,assert.fail,async()=>Response.json({...row,...extra}))).status,503);
+  }
+  assert.equal((await ingest(signed({...event,new_state:{status:'cancelled'}}),cfg,assert.fail,async()=>Response.json(row))).status,503);
+});
+
+test('active order acknowledgement follows durable storage and does not imply approval to accept',async()=>{
+  const calls=[];
+  const response=await ingest(signed(event),cfg,async op=>{calls.push(op);return true},async(url,init)=>{
+    assert.ok(url.endsWith('/orders/a1'));
+    calls.push(init.method);
+    if(init.method==='PATCH')assert.deepEqual(JSON.parse(init.body),{status:'received'});
+    return Response.json({...row,status:init.method==='PATCH'?'received':'new'});
+  });
+  assert.equal(response.status,200);
+  assert.deepEqual(calls,['GET','record','claim','PATCH','settle']);
+});
+
+test('failed storage or an existing claim prevents any status write',async()=>{
+  for(const fail of [true,false]){
+    const run=ingest(signed(event),cfg,async op=>{
+      if(op==='record' && fail)throw Error('storage');
+      return op==='record';
+    },async(_,init)=>{assert.equal(init.method,'GET');return Response.json(row)});
+    if(fail)await assert.rejects(run,/storage/);
+    else assert.equal((await run).status,503);
+  }
+});
+
+test('production registration pins UK Luton and never overwrites another subscription',async()=>{
+  const {productionSubscription}=await import('./subscription.mjs');
+  for(const scenario of ['wrong','occupied','empty','check']){
+    let data=scenario==='occupied'?{url:'https://example.org',events:{order:['create']}}:{url:null,events:{}};
+    let posts=0;
+    const result=await productionSubscription(cfg,scenario!=='check',async(url,init)=>{
+      assert.equal(init.redirect,'manual');
+      if(url.endsWith('/location'))return Response.json({id:scenario==='wrong'?'1jrrr-0':cfg.site,account:{id:'175yq',currency:'GBP'}});
+      if(init.method==='POST'){
+        posts++;
+        data=JSON.parse(init.body);
+      }
+      return Response.json(data);
+    });
+    assert.equal(posts,scenario==='empty'?1:0);
+    assert.equal(result,scenario==='empty'?'registered':scenario==='check'?'absent':'conflict');
+    if(posts)assert.equal(data.url,'https://mealdeck.co.uk/api/ops/hubrise?callback=production');
+  }
 });
