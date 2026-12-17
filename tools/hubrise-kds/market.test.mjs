@@ -119,3 +119,20 @@ test('production registration pins UK Luton and never overwrites another subscri
     if(posts)assert.equal(data.url,'https://mealdeck.co.uk/api/ops/hubrise?callback=production');
   }
 });
+
+test('Deliveroo requires a mapped rider service and separate approval for writes',async()=>{
+  const settings={...env,MEALDECK_DELIVEROO_BRIDGE_CLIENT:'RooFixture',MEALDECK_DELIVEROO_COURIER_REF:'rider'};
+  const order={...row,created_by:'RooFixture',service_type_ref:'rider'};
+  assert.equal(marketplaceTicket(order,cfg),null);
+  const read=marketSettings(settings);
+  assert.equal(marketplaceTicket({...order,service_type_ref:'restaurant'},read),null);
+  assert.equal(marketplaceTicket({...order,service_type:'collection'},read),null);
+  const ticket=marketplaceTicket(order,read);
+  assert.equal(ticket.carrier,'Deliveroo courier');
+  const list=async config=>(await marketAction({action:'market_list'},config,async()=>[ticket])).body.orders[0].steps;
+  assert.deepEqual(await list(read),[]);
+  const live={...settings,MEALDECK_DELIVEROO_WRITES:'signed-off'};
+  assert.deepEqual(await list(marketSettings(live)),['accepted','rejected']);
+  assert.deepEqual(await list(marketSettings({...live,MEALDECK_LUTON_MARKETPLACE_WRITES:''})),[]);
+  assert.equal(marketSettings({...settings,MEALDECK_DELIVEROO_BRIDGE_CLIENT:'FlytFixture'}),null);
+});

@@ -65,3 +65,15 @@ Run node --import tsx --test tools/hubrise-kds/*.test.mjs tools/hubrise-kds/*.te
 and, in a disposable checkout with @electric-sql/pglite 0.5.10 installed,
 node --test tools/hubrise-kds/market.integration.mjs.
 The database suite runs in memory with simulated provider responses. It never uses live tokens.
+
+## Deliveroo Luton
+
+Keep catalogue 99g53 separate from website, Just Eat and Uber Eats. Check branch
+852417 against location 175yq-0 and verify existing middleware before routing.
+Set MEALDECK_DELIVEROO_BRIDGE_CLIENT and MEALDECK_DELIVEROO_COURIER_REF together
+from verified bridge settings. Only matching rider deliveries are eligible.
+Start read-only. Compare the tablet, options, collection code and cancellation
+with a controlled ticket. Confirm the bridge sends Succeeded on accepted only.
+Keep MEALDECK_DELIVEROO_WRITES unset until this is verified. Setting it to
+signed-off also requires global marketplace writes. Just Eat auto-accept does
+not cover Deliveroo. Leave handoff and completion to the provider.
