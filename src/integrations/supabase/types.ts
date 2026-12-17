@@ -3147,6 +3147,17 @@ export type Database = {
         Args: { p_location: string; p_tenant: string }
         Returns: boolean
       }
+      mealdeck_luton_market: {
+        Args: {
+          p_actor: string
+          p_arg: Json
+          p_location: string
+          p_op: string
+          p_site: string
+          p_tenant: string
+        }
+        Returns: Json
+      }
       mealdeck_my_cinema_entry: { Args: { p_order: string }; Returns: string }
       mealdeck_online_checkout_status: {
         Args: { p_location: string; p_tenant: string }
@@ -3237,6 +3248,13 @@ export type Database = {
           item_count: number
           order_count: number
           recorded_goods_gross_pence: number
+        }[]
+      }
+      mealdeck_ops_checkout_expirations: {
+        Args: { p_location: string; p_orders: string[]; p_tenant: string }
+        Returns: {
+          order_id: string
+          payment_session_expired: boolean
         }[]
       }
       mealdeck_ops_checkout_settings: {

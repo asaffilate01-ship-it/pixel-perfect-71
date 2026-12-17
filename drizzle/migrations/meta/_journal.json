@@ -64,6 +64,13 @@
       "when": 1796515200000,
       "tag": "0008_december_cinema_spend",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797510603422,
+      "tag": "0009_luton_hubrise_market",
+      "breakpoints": true
     }
   ]
 }
