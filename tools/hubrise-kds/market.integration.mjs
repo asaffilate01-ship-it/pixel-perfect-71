@@ -102,6 +102,11 @@ test('cancellation wins over in-flight acceptance and blocks further action',asy
   });
   assert.equal((await lookup('cancel')).status,'cancelled');
   assert.equal(await f.move('in_preparation'),409);
+  f.row.status='in_preparation';
+  await f.event(2);
+  const stopped=await lookup('cancel');
+  assert.equal(stopped.status,'cancelled');
+  assert.equal(stopped.conflict,true);
 });
 test('concurrent claims have one winner. No auto-accept for past slots',async()=>{
   const f=fixture('race',{expected_time:'2020-01-01T00:00:00Z'});

@@ -73,6 +73,13 @@ begin
      where tenant=p_tenant and site=p_site and ticket_id=t->>'id' for update;
    if found then
      if prev.reported_at>incoming and t->>'status'<>'cancelled' then return 'false'::jsonb;end if;
+     -- A late non-terminal snapshot must never remove the stop warning.
+     if prev.ticket->>'status' in ('cancelled','completed','rejected','delivery_failed')
+        and t->>'status' not in ('cancelled','completed','rejected','delivery_failed') then
+       update mealdeck_private.luton_market_queue set ticket=ticket||'{"conflict":true}'::jsonb
+         where tenant=p_tenant and site=p_site and ticket_id=t->>'id';
+       return 'false'::jsonb;
+     end if;
      problem:=coalesce((prev.ticket->>'conflict')::boolean,false) or
        prev.ticket->>'channel'<>t->>'channel' or
        (prev.ticket->>'status'<>t->>'status' and ((prev.reported_at=incoming and t->>'status'<>'cancelled' and array_position(stages,prev.ticket->>'status') >= array_position(stages,t->>'status')) or
@@ -93,4 +100,15 @@ begin
 end $$;
 revoke all on function public.mealdeck_luton_market(uuid,uuid,text,text,jsonb,uuid) from public,anon,authenticated;
 grant execute on function public.mealdeck_luton_market(uuid,uuid,text,text,jsonb,uuid) to service_role;
+-- Retain the same seven-day audit window when the kitchen is idle.
+do $schedule$
+begin
+ if exists(select 1 from pg_extension where extname='pg_cron') then
+   perform cron.schedule('mealdeck-luton-hubrise-expiry','17 3 * * *',$purge$
+     delete from mealdeck_private.luton_market_queue where reported_at<now()-interval '7 days'
+       and ticket->>'status' in ('cancelled','rejected','completed','delivery_failed');
+     delete from mealdeck_private.luton_market_events where reported_at<now()-interval '7 days';
+   $purge$);
+ end if;
+end $schedule$;
 commit;

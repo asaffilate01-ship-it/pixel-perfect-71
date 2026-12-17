@@ -72,7 +72,7 @@ export async function ingest(request,cfg,store,transport=fetch) {
   if(!cfg.sources.has(row.created_by))return ok;
   if(row.service_type!=='delivery'||row.service_type_ref!==cfg.sources.get(row.created_by).service)return ok;
   const ticket=marketplaceTicket(row,cfg);
-  if(!ticket||!ticket.items.length)return offline;
+  if(!ticket||(!ticket.items.length && !['cancelled','rejected','delivery_failed','completed'].includes(ticket.status)))return offline;
   if(e.new_state?.status==='cancelled' && ticket.status!=='cancelled')return offline;
   await store('record',{event:e.id,at:e.created_at,ticket});
   if(!cfg.write)return ok;

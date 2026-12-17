@@ -348,6 +348,10 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
       setTickets(result.orders);
       setMessage(result.write?"Check the platform for courier and refund changes.":"Read only. Use the platform to manage orders.");
     }catch{
+      if(check){
+        setConnection("unknown");
+        return;
+      }
       setTickets([]);
       setMessage("Marketplace status unconfirmed. Check the original app before preparing or repeating an action.");
     }finally{pending.current=false;setBusy(false)}
