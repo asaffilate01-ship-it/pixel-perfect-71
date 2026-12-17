@@ -33,7 +33,7 @@ export function kitchenTicket(row,source,managed) {
     return [Number(i.quantity) + ' × ' + (label(i.product_name)||'Unknown product'),
       label(i.sku_name), ...options, label(i.customer_notes)].filter(Boolean).join(' · ');
   });
-  return {id:row.id, status:row.status, created:new Date(row.created_at).toISOString(),
+  return {id:row.id, status:row.status==='awaiting_shipment'?'awaiting_collection':row.status, confirmed:time(row.confirmed_time), created:new Date(row.created_at).toISOString(),
     channel,items,totals:developerTotals(row.total),
     ref:label(row.ref).slice(0,60),collection:label(row.collection_code).slice(0,40),
     guest:customer+(customer&&initial?' '+initial+'.':''),

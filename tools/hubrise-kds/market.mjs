@@ -1,5 +1,6 @@
 // Server only. Credentials are never read from a staff action or a callback.
-import {location,kitchenTicket} from './protocol.mjs';
+import {kitchenTicket} from './protocol.mjs';
+import {statusBody,matchesTime} from './timing.mjs';
 import {allowed} from './actions.mjs';
 const valid = value => typeof value==='string' && /^[a-z0-9-]{1,60}$/i.test(value);
 const offline = {status:503,body:{error:true}};
@@ -10,7 +11,7 @@ export function marketSettings(env) {
   const secret=env.HUBRISE_PRODUCTION_CLIENT_SECRET;
   const token=env.HUBRISE_LUTON_PRODUCTION_TOKEN;
   if(env.MEALDECK_LUTON_MARKETPLACE_APPROVAL!=='signed-off' ||
-    !valid(site)||site===location||!secret||!token||secret===env.HUBRISE_DEV_CLIENT_SECRET)return null;
+    site!=='175yq-0'||!secret?.trim()||!token?.trim()||secret.trim()===env.HUBRISE_DEV_CLIENT_SECRET?.trim())return null;
   const sources=new Map();
   for(const [key,name] of [['UBER_EATS','Uber Eats'],['JUST_EAT','Just Eat']]){
     const client=env['MEALDECK_'+key+'_BRIDGE_CLIENT'];
@@ -20,7 +21,9 @@ export function marketSettings(env) {
     sources.set(client,{name,service});
   }
   if(!sources.size)return null;
-  return {site,secret,token,sources,write:env.MEALDECK_LUTON_MARKETPLACE_WRITES==='signed-off'};
+  return {site,secret,token,sources,
+    autoAccept:env.MEALDECK_JUST_EAT_AUTO_ACCEPT==='signed-off',
+    write:env.MEALDECK_LUTON_MARKETPLACE_WRITES==='signed-off'};
 }
 
 export function marketplaceTicket(row,cfg) {
@@ -41,7 +44,7 @@ async function authentic(bytes,hex,secret) {
   return crypto.subtle.verify('HMAC',key,Uint8Array.from(hex.match(/../g),x=>parseInt(x,16)),bytes);
 }
 
-export async function ingest(request,cfg,store) {
+export async function ingest(request,cfg,store,transport=fetch) {
   if(!cfg||!request.body||request.method!=='POST')return offline;
   const reader=request.body.getReader(), buffer=new Uint8Array(524288);
   let size=0;
@@ -57,16 +60,62 @@ export async function ingest(request,cfg,store) {
   let e;
   try{e=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{return offline}
   if(!e||e.resource_type!=='order'||!['create','update'].includes(e.event_type))return ok;
-  const row=e.new_state;
-  if(!valid(e.id)||!valid(e.order_id)||!row||row.id!==e.order_id||
-      !Number.isFinite(Date.parse(e.created_at))||e.location_id!==cfg.site||row.location_id!==cfg.site)return offline;
+  const age=Date.now()-Date.parse(e.created_at);
+  if(!valid(e.id)||!valid(e.order_id)||e.location_id!==cfg.site||
+     (e.account_id!==undefined && e.account_id!=='175yq')||
+     (e.new_state?.id!==undefined && e.new_state.id!==e.order_id)||
+     !Number.isFinite(age)||age < -120000||age > 3600000)return {status:422,body:{error:true}};
+
+  // Notifications can be partial or out of order. Read just the signed order ID.
+  const row=await remote(cfg,e.order_id,transport);
+  if(!row)return offline;
   if(!cfg.sources.has(row.created_by))return ok;
-  if(row.service_type!=="delivery" || row.service_type_ref!==cfg.sources.get(row.created_by).service)return ok;
+  if(row.service_type!=='delivery'||row.service_type_ref!==cfg.sources.get(row.created_by).service)return ok;
   const ticket=marketplaceTicket(row,cfg);
-  if(!ticket)return offline;
-  // Acknowledge only after the transaction commits. Never store the raw payload.
-  await store('record', {event:e.id,at:e.created_at,ticket});
+  if(!ticket||!ticket.items.length)return offline;
+  if(e.new_state?.status==='cancelled' && ticket.status!=='cancelled')return offline;
+  await store('record',{event:e.id,at:e.created_at,ticket});
+  if(!cfg.write)return ok;
+
+  // Each transition has its own database reservation. Never reuse a stale
+  // callback to accept an order whose current status has already advanced.
+  let current=ticket;
+  if(current.status==='new'){
+    current=await transition(cfg,store,transport,current,{status:'received'},true);
+    if(!current)return offline;
+  }
+  if(current.status==='received' && current.channel==='Just Eat' && cfg.autoAccept){
+    const fresh=marketplaceTicket(await remote(cfg,current.id,transport),cfg);
+    if(!fresh||fresh.channel!==current.channel)return offline;
+    if(fresh.status!=='received')return ok;
+    const body=statusBody(fresh,'accepted');
+    // Missing or overdue slots require kitchen input.
+    if(body.confirmed_time && !await transition(cfg,store,transport,fresh,body,true))return offline;
+  }
   return ok;
+}
+
+async function remote(cfg,id,transport,body){
+  const url='https://api.hubrise.com/v1/locations/'+cfg.site+'/orders/'+id;
+  const res=await transport(url,{method:body?'PATCH':'GET',redirect:'manual',
+    signal:AbortSignal.timeout(3200),
+    headers:{'X-Access-Token':cfg.token,'Content-Type':'application/json'},
+    ...(body?{body:JSON.stringify(body)}:{})});
+  if(!res.ok)return null;
+  const row=await res.json();
+  return row?.id===id && row.location_id===cfg.site ? row : null;
+}
+
+async function transition(cfg,store,transport,current,body,automatic){
+  const claim={id:current.id,channel:current.channel,from:current.status,to:body.status};
+  if(await store(automatic?'claim':'reserve',claim)!==true)return null;
+  // If a write timed out the reservation stays held. Never blindly resend.
+  const changed=marketplaceTicket(await remote(cfg,current.id,transport,body),cfg);
+  if(!changed||changed.channel!==claim.channel||changed.status!==claim.to||
+      !matchesTime(body,changed))return null;
+  // HubRise may not echo changes from this same client. A concurrent external
+  // cancellation must win over a late successful PATCH response.
+  return await store('settle',{...claim,confirmed:changed.confirmed})===true ? changed : null;
 }
 
 export function steps(ticket) {
@@ -83,18 +132,9 @@ export async function marketAction(input,cfg,store,request=fetch) {
   }
   const {id,from,to}=input;
   if(input.action!=='market_update'||!cfg.write||!valid(id))return conflict;
-  const url='https://api.hubrise.com/v1/locations/'+cfg.site+'/orders/'+id;
-  async function call(method){
-    const res=await request(url,{method,redirect:'manual',signal:AbortSignal.timeout(6500),
-      headers:{'X-Access-Token':cfg.token,'Content-Type':'application/json'},
-      ...(method==='PATCH'?{body:JSON.stringify({status:to})}:{})});
-    if(!res.ok)return null;
-    return marketplaceTicket(await res.json(),cfg);
-  }
-  const current=await call('GET');
-  if(!current||current.id!==id||current.status!==from||!steps(current).includes(to))return conflict;
-  if(await store('reserve',{id,from,to,channel:current.channel})!==true)return conflict;
-  // Do not retry a possibly successful mutation. Only the signed callback clears the reservation.
-  const changed=await call('PATCH');
-  return changed?.id===id&&changed.status===to&&changed.channel===current.channel?ok:offline;
+  const current=marketplaceTicket(await remote(cfg,id,request),cfg);
+  if(!current||current.status!==from||!steps(current).includes(to))return conflict;
+  const body=statusBody(current,to,input.minutes);
+  if(!body || (to==='accepted' && !body.confirmed_time))return conflict;
+  return await transition(cfg,store,request,current,body,false) ? ok : conflict;
 }

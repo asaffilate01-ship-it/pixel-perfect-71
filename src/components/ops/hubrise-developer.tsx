@@ -10,7 +10,7 @@ const when = (date: string) => new Date(date).toLocaleString("en-GB", {
 type Ticket = { readOnly?:boolean; signed?:boolean;
   steps?: string[]; pending?: boolean;
   collection?: string; ref?: string; guest?: string; service?: string; notes?: string;
-  due?: string; pickup?: boolean; courierManaged?: boolean; deliveryStatus?: string;
+  confirmed?: string; due?: string; pickup?: boolean; courierManaged?: boolean; deliveryStatus?: string;
   eta?: string; carrier?: string; conflict?: boolean; id: string; channel: string; status: string; items: string[]; totals: string[]; created: string };
 type Notification = { event_id:string; order_id:string; cancelled:boolean; received_at:string };
 const callbackMessages = {
@@ -221,16 +221,17 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
     </form>}
     {mode === "connected" && !tickets.length && <p>No developer tickets in the past 24 hours.</p>}
     <TicketGrid tickets={tickets} busy={busy} test
-      move={(ticket,to) => void run("update",{id:ticket.id,from:ticket.status,to})}
+      move={(ticket,to,minutes) => void run("update",{id:ticket.id,from:ticket.status,to,...(minutes ? {minutes} : {})})}
       report={setMessage} log={record} />
   </section>;
 }
 
 function TicketGrid({tickets,busy,test,move,report,log}: {
-  tickets:Ticket[]; busy:boolean; test:boolean; move:(ticket:Ticket,to:string)=>void;
+  tickets:Ticket[]; busy:boolean; test:boolean; move:(ticket:Ticket,to:string,minutes?:string)=>void;
   report:(text:string)=>void; log:(event:string,fields:{id:string})=>void;
 }) {
   const button="md-ops-button md-ops-secondary";
+  const [times,setTimes] = useState<Record<string,string>>({});
   return <div className="grid gap-3 md:grid-cols-2">
       {tickets.map(ticket => <article key={ticket.id} className="min-w-0 space-y-3 rounded-xl border p-4 [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -246,7 +247,7 @@ function TicketGrid({tickets,busy,test,move,report,log}: {
         {(ticket.collection || ticket.ref) && <p className="text-sm">Ticket #{ticket.id}</p>}
         {ticket.guest && <p className="font-bold">{ticket.guest}</p>}
         <p>{label[ticket.status] ?? ticket.status}{ticket.service && " · "+ticket.service.replaceAll("_"," ")}</p>
-        {ticket.due && <p className="font-bold">{ticket.pickup ? "Pickup" : "Due"} {when(ticket.due)}</p>}
+        {ticket.due && <p className="font-bold">{ticket.confirmed ? "Confirmed" : "Requested"} {ticket.pickup || ticket.service!=="delivery" ? "pickup" : "delivery"} {when(ticket.due)}</p>}
         {ticket.courierManaged && <div className="rounded-lg border p-2">
           {ticket.carrier || "Platform courier"} · {ticket.deliveryStatus?.replaceAll("_"," ") || "Waiting for update"}
           {ticket.eta && <p>Estimated pickup {when(ticket.eta)}</p>}
@@ -261,11 +262,27 @@ function TicketGrid({tickets,busy,test,move,report,log}: {
         <ul>{ticket.items.map((line,i) => <li key={i}>{line}</li>)}</ul>
         {ticket.totals.map(line => <div key={line}>{line}</div>)}
         <div className="flex flex-wrap gap-2">
+          {!ticket.readOnly && (test ? allowed(ticket) : ticket.steps ?? []).includes("accepted") &&
+            <label className="block w-full text-sm font-medium">
+              {ticket.pickup || ticket.service!=="delivery" ? "Ready for pickup" : "Delivery to customer"}
+              <select className="ml-2 rounded border bg-white p-2 text-slate-950"
+                value={times[ticket.id] ?? ""} disabled={busy}
+                onChange={e=>setTimes({...times,[ticket.id]:e.target.value})}>
+                <option value="">{ticket.due ? "Keep requested time" : "Choose minutes from now"}</option>
+                {[5,10,15,20,25,30,35,40,45,50,60,75,90,120].map(n=>
+                  <option key={n} value={n}>{n} min</option>)}
+              </select>
+            </label>}
           {!ticket.readOnly && (test ? allowed(ticket) : ticket.pending || ticket.conflict ? [] : ticket.steps ?? []).map(to => <button key={to} className={button} type="button"
             disabled={busy} onClick={() => {
               if (["cancelled","rejected","delivery_failed"].includes(to) &&
                 !window.confirm((test ? "Mark test #" : "Update marketplace order #") + ticket.id + " as " + label[to] + "?")) return;
-              move(ticket,to);
+              const minutes=to==="accepted" ? times[ticket.id] : undefined;
+              if(to==="accepted" && !minutes && !(ticket.due && Date.parse(ticket.due)>Date.now())){
+                report("Choose a future pickup or delivery time before accepting.");
+                return;
+              }
+              move(ticket,to,minutes);
             }}>{label[to]}</button>)}
           {!ticket.readOnly && <button type="button" disabled={busy} className={button} onClick={() => {
             if (ticket.pending || ticket.conflict || ["cancelled","rejected","delivery_failed"].includes(ticket.status)) {
@@ -301,7 +318,8 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
   const [message,setMessage]=useState("Checking marketplace access…");
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
-  const load=useCallback(async(ticket?:Ticket,to?:string)=>{
+  const [connection,setConnection]=useState("");
+  const load=useCallback(async(ticket?:Ticket,to?:string,minutes?:string,check?:"market_check"|"market_register")=>{
     if(pending.current)return;
     pending.current=true;
     setBusy(true);
@@ -318,7 +336,13 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
         if(!response.ok)throw Error();
         return response.json();
       };
-      if(ticket && to)await post({action:"market_update",id:ticket.id,from:ticket.status,to});
+      if(check){
+        setConnection("unknown");
+        const result=await post({action:check});
+        setConnection(result.subscription);
+        return;
+      }
+      if(ticket && to)await post({action:"market_update",id:ticket.id,from:ticket.status,to,minutes});
       const result=await post({action:"market_list"});
       if(!Array.isArray(result.orders))throw Error();
       setTickets(result.orders);
@@ -339,7 +363,18 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
     <h2 className="font-bold">Luton · Platform deliveries</h2>
     <p role="status">{message}</p>
     <button type="button" className="md-ops-button md-ops-secondary" disabled={busy} onClick={()=>void load()}>Refresh deliveries</button>
+    <details>
+      <summary>Production connection · designated owner only</summary>
+      <button type="button" className="md-ops-button md-ops-secondary" disabled={busy}
+        onClick={()=>void load(undefined,undefined,undefined,"market_check")}>Check Luton callback</button>
+      {connection==="absent" && <button type="button" className="md-ops-button md-ops-primary" disabled={busy}
+        onClick={()=>{if(window.confirm("Register production order notifications for MealDeck Luton 175yq-0?"))
+          void load(undefined,undefined,undefined,"market_register")}}>Register production callback</button>}
+      <p role="status">{connection==="registered" ? "Subscription confirmed. Verify receipt with a controlled order." :
+        connection==="absent" ? "No subscription found." : connection==="conflict" ? "Location or subscription mismatch. Nothing changed." :
+        connection ? "Check HubRise before retrying." : ""}</p>
+    </details>
     <TicketGrid tickets={tickets} busy={busy} test={false} report={setMessage} log={()=>{}}
-      move={(ticket,to)=>void load(ticket,to)} />
+      move={(ticket,to,minutes)=>void load(ticket,to,minutes)} />
   </section>;
 }

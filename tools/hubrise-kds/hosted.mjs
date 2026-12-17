@@ -1,3 +1,4 @@
+import {statusBody,matchesTime} from './timing.mjs';
 import {subscription} from './subscription.mjs';
 import {account,location,oauth,endpoint,project,receive} from './protocol.mjs';
 import {actions,allowed} from './actions.mjs';
@@ -103,15 +104,18 @@ export async function hosted({callbackAdmin=false,flytCreator,client,secret,iden
   const {id,from,to}=input;
   if(input.action!=='update'||!/^[a-z0-9-]{1,60}$/i.test(id)||!Object.hasOwn(actions,from)||
      !actions[from].includes(to))return fail();
-  const call=async method=>{
+  const call=async (method,body)=>{
     const res=await request(endpoint+'/'+id,{method,redirect:'manual',signal:AbortSignal.timeout(8000),
       headers:{'X-Access-Token':token,'Content-Type':'application/json'},
-      body:method==='PATCH'?JSON.stringify({status:to}):undefined});
+      body:method==='PATCH'?JSON.stringify(body):undefined});
     return res.ok?project(await res.json()):null;
   };
   const before=await call('GET');
   if(before?.id!==id||before.status!==from||!allowed(before).includes(to))return fail(409);
-  const after=await call('PATCH');
+  const body=statusBody(before,to,input.minutes,now);
+  if(!body)return fail(409);
+  const after=await call('PATCH',body);
+  if(!matchesTime(body,after))return fail(409);
   if(after?.id!==id||after.status!==to)return fail(409);
   return reply({connected:true,id,status:to});
 }
