@@ -71,6 +71,13 @@
       "when": 1797510603422,
       "tag": "0009_luton_hubrise_market",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797588000000,
+      "tag": "0010_luton_hubrise_managed_connection",
+      "breakpoints": true
     }
   ]
 }

@@ -505,6 +505,9 @@ jobs:
       - name: Install isolated PostgreSQL integration dependencies
         run: npm ci --prefix tests/postgres
 
+      - name: HubRise managed grant and scoped customer association in disposable database
+        run: node tests/postgres/hubrise-grant-behavior.mjs
+
       - name: Private cinema export eligibility in disposable database
         run: node tests/postgres/munchbox-cinema-export-behavior.mjs
 
