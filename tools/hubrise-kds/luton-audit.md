@@ -77,3 +77,39 @@ with a controlled ticket. Confirm the bridge sends Succeeded on accepted only.
 Keep MEALDECK_DELIVEROO_WRITES unset until this is verified. Setting it to
 signed-off also requires global marketplace writes. Just Eat auto-accept does
 not cover Deliveroo. Leave handoff and completion to the provider.
+
+## 18 December 2026 — integration sheet follow-up
+
+Scope: location-level order processing for the Luton KDS. Website orders,
+payments and menu prices remain native. Catalogue/customer-list write scopes are
+not requested. Do not certify unimplemented catalogue transfer or customer-list
+management simply because a marketplace portal maintains a menu.
+
+- Developer OAuth supports a no-copy/paste redirect after registering
+  `https://mealdeck.co.uk/api/ops/hubrise?oauth=developer` in the developer client
+  and setting `HUBRISE_DEV_WEB_OAUTH=enabled` on the hosted server. Until a hosted
+  approval test succeeds, the installed-app fallback remains available. The
+  original authenticated staff tab exchanges the one-use code and sealed state.
+- Successful owner-approved developer connection now checks and registers an
+  absent callback automatically. Never overwrite a differing subscription.
+  Connection resource names and IDs are shown without exposing tokens. Active
+  developer grant disconnection sends an authenticated revocation and clears the
+  cookie only after a 200 response. Expired grants require HubRise Manager;
+  persistent production token rotation/revocation is an owner operation.
+- Incoming order snapshots retain allowlisted SKU, option-list/name/ref and
+  quantities, removals, deal map and line label, discounts, charges, payments,
+  supplied amounts and tax rates, service ref and scoped customer ID. Display
+  provider gross total, never recalculate marketplace totals or infer mixed VAT.
+  Customer ID is an external association, not a local customer profile match.
+  No addresses/telephone/marketing/card details are persisted or transmitted.
+- Missing requested time still permits received acknowledgement in simulation.
+  Require a future staff-confirmed time for acceptance. Never send a customer
+  message outside the originating provider. Verify actual customer-facing status
+  propagation with each bridge and its approved acceptance ownership.
+- Production connection is intentionally not auto-enabled. The existing
+  server-pinned credential and role guards remain, and verified account/location
+  resource metadata is displayed after the owner checks the callback. A live
+  callback, KDS ticket, merchant tablet comparison, independent cancellation,
+  actual time/status propagation and print evidence remain required before
+  switching writes on. Do not change menu data, remove existing integrations or
+  send a real order as part of synthetic fixtures.

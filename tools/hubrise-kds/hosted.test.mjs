@@ -232,3 +232,47 @@ test('developer staff confirm a pickup time on acceptance and verify the respons
     assert.equal(result.status,minutes==='20'?200:409);
   }
 });
+
+test('developer web OAuth is opt-in, retains resource IDs and automatically registers only for approved owner',async()=>{
+  const auth=await hosted({...options,webAuthorize:true,input:{action:'authorize'}});
+  const url=new URL(auth.body.url),state=url.searchParams.get('state');
+  assert.equal(url.searchParams.get('redirect_uri'),'https://mealdeck.co.uk/api/ops/hubrise?oauth=developer');
+  assert.equal(url.searchParams.get('country'),'GB');
+  let callback={url:null,events:{}};
+  const calls=[];
+  const request=async(url,init)=>{
+    calls.push([url,init.method]);
+    if(url.endsWith('/token'))return Response.json({state,access_token:'sensitive',account_id:'1jrrr',location_id:'1jrrr-0',
+      account_name:'Meal Deck',location_name:'Luton',catalog_id:'cat',customer_list_id:'list',ignored:'secret'});
+    if(init.method==='POST')callback=JSON.parse(init.body);
+    return Response.json(callback);
+  };
+  const r=await hosted({...options,callbackAdmin:true,cookies:auth.setCookie,
+    input:{action:'connect',code:'example',state},request});
+  assert.equal(r.body.callbackStatus,'registered');
+  assert.equal(r.body.resources.catalog_id,'cat');
+  assert.equal(r.body.resources.customer_list_id,'list');
+  assert.doesNotMatch(JSON.stringify(r.body),/sensitive|secret/);
+  assert.deepEqual(calls.map(c=>c[1]),['POST','GET','POST','GET']);
+  const next=await hosted({...options,cookies:r.setCookie,input:{action:'tickets'},request:async()=>Response.json([])});
+  assert.equal(next.body.resources.location_name,'Luton');
+  assert.equal((await hosted({...options,cookies:r.setCookie,input:{action:'authorize'}})).body.reason,'already_connected');
+});
+
+test('revocation uses authenticated server request, only clears on confirmation and never retries uncertain results',async()=>{
+  const cookies=(await connect()).setCookie;
+  for(const code of [200,403,503,307]){
+    let calls=0;
+    const result=await hosted({...options,cookies,input:{action:'disconnect'},request:async(url,init)=>{
+      calls++;
+      assert.equal(url,'https://manager.hubrise.com/oauth2/v1/revoke');
+      assert.equal(init.method,'POST');assert.equal(init.redirect,'manual');
+      assert.equal(init.body,'token=hidden-value');
+      assert.match(init.headers.Authorization,/^Basic /);
+      return new Response(null,{status:code});
+    }});
+    assert.equal(calls,1);
+    if(code===200){assert.equal(result.body.connected,false);assert.match(result.setCookie,/Max-Age=0/);}
+    else {assert.equal(result.body.reason,'revoke_unconfirmed');assert.equal(result.setCookie,undefined);}
+  }
+});
