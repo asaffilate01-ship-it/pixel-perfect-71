@@ -1,4 +1,4 @@
 export function hosted(options: {
-  callbackAdmin:boolean; flytCreator:string; client: string; secret: string; identity: string; cookies: string;
+  callbackAdmin:boolean; webAuthorize?:boolean; flytCreator:string; client: string; secret: string; identity: string; cookies: string;
   input: {action:string};
 }): Promise<{body:unknown;status:number;setCookie?:string}>;
