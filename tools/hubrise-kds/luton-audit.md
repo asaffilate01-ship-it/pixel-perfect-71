@@ -113,3 +113,52 @@ management simply because a marketplace portal maintains a menu.
   actual time/status propagation and print evidence remain required before
   switching writes on. Do not change menu data, remove existing integrations or
   send a real order as part of synthetic fixtures.
+
+## Mandatory spreadsheet close-out — managed production grant
+
+The production owner now has a separate, opt-in browser redirect flow;
+the developer browser grant is unchanged. Do not use production for synthetic
+orders. The existing environment-token connector remains available for
+legacy commissioning, but does not qualify as the managed OAuth connection.
+
+| Row | Implementation / acceptance evidence |
+|---|---|
+| Connection 4 | Production OAuth authorisation initiation, one-use owner-bound state, redirect to the existing HTTPS route, exact Luton/GBP token scope read-back, encrypted durable token. Verify hosted popup and owner approval. |
+| Connection 10 / 11 | Owner's Disconnect and revoke access action locks the grant, uses the production client to revoke it, clears ciphertext only on confirmed HTTP 200. Verify on an isolated approved grant; never revoke an unrelated bridge. |
+| Connection 18 | Automatically checks/registers create + update subscription after durable exchange. Check existing callback first, preserve conflicts and verify read-back. Demonstrate a fresh signed production event before marking complete. |
+| Orders 45 | Existing verified HubRise status updates, including preparation and readiness, go only to the originating platform. API acknowledgement is not proof of a customer notification. Ask each provider to verify customer-visible order states; do not send marketplace customer SMS/push directly. |
+| Orders 99 / Customers 5 | Signed order GET uses the documented nested customer.id. A private unique identity maps repeat orders to the same local external customer UUID; no guest, malformed, anonymous or conflicting identity is inferred. No email/phone/name matching, native login account link or loyalty transfer. Verify two provider-approved orders for the same actual customer ID and one guest. |
+
+Owner commissioning after review and deployment:
+
+1. Independently verify MealDeck's Luton database, backup and migration history; install tracked 0010 after 0009 using the owner's migration workflow. Never execute against Dishbee. The migration creates no connections and sends no messages. Inactive external customer identities are eligible for removal after 90 days, if no retained ticket refers to them; confirm retention/anonymisation policy with the owner. No historical identity is backfilled.
+2. Confirm HubRise configured the production client for the redirect
+   `https://mealdeck.co.uk/api/ops/hubrise?oauth=production`. Configure the
+   production client ID and secret (`HUBRISE_PRODUCTION_CLIENT_ID`,
+   `HUBRISE_PRODUCTION_CLIENT_SECRET`), `HUBRISE_LUTON_PRODUCTION_LOCATION=175yq-0`
+   and the verified owner's `MEALDECK_HUBRISE_PRODUCTION_ADMIN_ID`.
+   The developer and production clients and secrets must differ.
+3. Resolve any existing legacy MealDeck production connection with HubRise
+   before setting `MEALDECK_HUBRISE_MANAGED_CONNECTION=enabled`.
+   A configured `HUBRISE_LUTON_PRODUCTION_TOKEN` prevents managed OAuth on
+   purpose. Never remove or revoke a bridge to migrate the MealDeck grant.
+   The new mode never silently falls back to the legacy token.
+4. Keep marketplace writes off, coordinate bridge routing with support.
+   In Luton KDS → Platform deliveries → Production connection, check status
+   and select Connect to HubRise; approve location 175yq-0. Confirm callback
+   read-back. If an exchange or revocation is uncertain, inspect HubRise
+   Manager/support before taking further action. Do not replay an exchange.
+5. Check signed callback reception and actual KDS persistence for a controlled
+   order using the approved bridge; record sanitised event/order IDs, times
+   and statuses. Confirm provider customer-visible acceptance, preparation,
+   readiness, courier collection, completion and external cancellation using
+   approved test facilities. Confirm merchant tablet states and print evidence.
+   Only then consider write approval. Keep Just Eat/Deliveroo activation and
+   Uber Direct dispatch separately controlled.
+6. For row 10/11, conduct a supported revoke test before real orders are
+   routed: initiate disconnect, confirm HubRise's grant removal and that a
+   subsequent API read is denied; reconnect and check callback registration.
+
+The code/tests do not establish production approval, customer-facing
+notifications, live provider acceptance, an installed database migration,
+or delivery dispatch. Keep those spreadsheet rows pending until evidenced.

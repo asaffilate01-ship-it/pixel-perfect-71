@@ -7,6 +7,16 @@ const entries = value => Array.isArray(value) ? value.filter(v=>v && typeof v===
 const named = row => ({name:text(row.name),ref:text(row.ref)});
 const id = value => typeof value==='string' && /^[a-z0-9-]{1,60}$/i.test(value) ? value : null;
 
+export function associatedCustomerId(row) {
+  if(row.customer?.anonymised===true)return null;
+  if(row.customer && Object.hasOwn(row.customer,'id')){
+    const nested=id(row.customer.id);
+    if(!nested || (row.customer_id!=null && id(row.customer_id)!==nested))return null;
+    return nested;
+  }
+  return id(row.customer_id);
+}
+
 export function orderDetails(row) {
   const deals = Object.entries(row.deals && typeof row.deals==='object' && !Array.isArray(row.deals) ? row.deals : {})
     .filter(([key,v])=>/^[a-z0-9-]{1,60}$/i.test(key)&&v&&typeof v==='object'&&!v.deleted)
@@ -22,7 +32,7 @@ export function orderDetails(row) {
     charges:entries(row.charges).map(c=>({...named(c),amount:money(c.price),taxRate:decimal(c.tax_rate)})),
     payments:entries(row.payments).map(p=>({...named(p),amount:money(p.amount),type:text(p.type)})),
     total:money(row.total),paymentDiscrepancy:money(row.payment_discrepancy),
-    customerId:id(row.customer_id),serviceRef:text(row.service_type_ref),sellerNotes:text(row.seller_notes)};
+    customerId:associatedCustomerId(row),customerIdentitySource: row.customer && Object.hasOwn(row.customer,"id") && associatedCustomerId(row) ? "hubrise-order-customer" : null,serviceRef:text(row.service_type_ref),sellerNotes:text(row.seller_notes)};
 }
 
 export function kitchenLines(details) {

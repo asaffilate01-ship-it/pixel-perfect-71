@@ -1,3 +1,4 @@
+import { grantSettings, managedToken, productionGrant } from "../../tools/hubrise-kds/production-grant.mjs";
 import { productionConnection } from "../../tools/hubrise-kds/subscription.mjs";
 import { callback } from "../../tools/hubrise-kds/callback.mjs";
 import { createClient } from "@supabase/supabase-js";
@@ -9,14 +10,44 @@ import { hosted } from "../../tools/hubrise-kds/hosted.mjs";
 
 import { ingest, marketAction, marketSettings } from "../../tools/hubrise-kds/market.mjs";
 
-async function marketplace(request:Request, env:MealDeckRuntimeEnv, actor:string|null, input?:{action:string}) {
-  const cfg=marketSettings(env);
+async function marketplace(request:Request, env:MealDeckRuntimeEnv, actor:string|null, input?:{action:string;state?:string|undefined;code?:string|undefined}) {
   const config=readMealDeckRuntimeConfig(env,"luton");
   const key=config && readMealDeckCheckoutServerKey(env,config);
   const reply=(body:unknown,status:number)=>Response.json(body,{status,headers:PAYMENT_NO_STORE});
-  if(!cfg || !config || !key || config.locationId!=="a0ba64ac-e268-44d3-8345-fce8d24999b6")
+  if(!config || !key || config.locationId!=="a0ba64ac-e268-44d3-8345-fce8d24999b6")
     return reply({error:true},503);
   const service=createClient(config.url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+  const managed=env["MEALDECK_HUBRISE_MANAGED_CONNECTION"]==="enabled";
+  const settings=grantSettings(env);
+  const grantStore=async(op:string,arg:object)=>{
+    const {data,error}=await service.rpc("mealdeck_luton_hubrise_grant",{
+      p_tenant:config.tenantId,p_location:config.locationId,p_op:op,p_actor:actor,p_arg:arg
+    });
+    if(error)throw new Error("Connection storage unavailable");
+    return data;
+  };
+  if(managed && input && ["market_authorize","market_connect","market_disconnect","market_check","market_register"].includes(input.action)){
+    // Only the owner branch in the authenticated handler can invoke these.
+    if(!actor)return reply({error:true},403);
+    // Do not advertise OAuth unless the durable signed-callback queue is installed.
+    const {data,error}=await service.rpc("mealdeck_luton_market",{
+      p_tenant:config.tenantId,p_location:config.locationId,p_site:"175yq-0",
+      p_op:"list",p_actor:actor,p_arg:{}
+    });
+    if(error||!Array.isArray(data))return reply({error:true},503);
+    const result=await productionGrant(input,settings,grantStore);
+    return reply(result.body,result.status);
+  }
+  if(!managed && input && ["market_authorize","market_connect","market_disconnect"].includes(input.action))
+    return reply({error:true,reason:"managed_connection_unavailable"},503);
+  let effectiveEnv=env;
+  if(managed){
+    const token=await managedToken(settings,grantStore);
+    if(!token)return reply({error:true},503);
+    effectiveEnv={...env,HUBRISE_LUTON_PRODUCTION_TOKEN:token};
+  }
+  const cfg=marketSettings(effectiveEnv);
+  if(!cfg)return reply({error:true},503);
   const store=async(op:string,arg:object)=>{
     const {data,error}=await service.rpc("mealdeck_luton_market",{
       p_tenant:config.tenantId,p_location:config.locationId,p_site:cfg.site,
@@ -36,7 +67,7 @@ async function marketplace(request:Request, env:MealDeckRuntimeEnv, actor:string
 
 const inputSchema = z.object({
   tenantId: z.uuid(), locationId: z.uuid(),
-  action: z.enum(["market_check","market_register","callback_check","callback_register","market_list", "market_update", "tickets", "authorize", "check", "connect", "disconnect", "update"]),
+  action: z.enum(["market_authorize","market_connect","market_disconnect","market_check","market_register","callback_check","callback_register","market_list", "market_update", "tickets", "authorize", "check", "connect", "disconnect", "update"]),
   state: z.uuid().optional(),
   code: z.string().trim().min(1).max(512).optional(),
   id: z.string().regex(/^[a-z0-9-]{1,60}$/i).optional(),
@@ -69,7 +100,7 @@ export async function handleHubriseDeveloperRequest(request: Request, env: MealD
     if (error || !Array.isArray(data)) return deny();
     const permissions = effectiveOpsPermissions(data, input.tenantId, input.locationId);
     if (!permissions.has("orders.read") || !permissions.has("orders.status")) return deny();
-    if(input.action==="market_check" || input.action==="market_register"){
+    if(["market_authorize","market_connect","market_disconnect","market_check","market_register"].includes(input.action)){
       if(url.origin!=="https://mealdeck.co.uk" || !permissions.has("staff.manage") ||
           !data.some(a=>a.tenant_id===input.tenantId && a.location_id===null && a.role==="owner") ||
           user!==env["MEALDECK_HUBRISE_PRODUCTION_ADMIN_ID"]) return deny();
@@ -160,3 +191,4 @@ export async function handleDeveloperCallback(request: Request, env: MealDeckRun
   }
   return new Response(null,{status, headers:PAYMENT_NO_STORE});
 }
+

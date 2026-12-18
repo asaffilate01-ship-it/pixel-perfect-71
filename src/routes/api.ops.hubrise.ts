@@ -5,7 +5,7 @@ export const Route = createFileRoute("/api/ops/hubrise")({
     handlers: {
       GET: ({ request }) => {
         const url = new URL(request.url);
-        if (url.origin !== "https://mealdeck.co.uk" || url.searchParams.get("oauth") !== "developer")
+        if (url.origin !== "https://mealdeck.co.uk" || !["developer","production"].includes(url.searchParams.get("oauth") ?? ""))
           return new Response(null, { status: 404 });
         // The authenticated opening tab reads this same-origin URL and
         // exchanges the code with its sealed state. No credentials in HTML.
