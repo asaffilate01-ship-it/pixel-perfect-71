@@ -1,5 +1,6 @@
 // Server-only, owner-controlled Luton OAuth. No environment-token fallback in managed mode.
 import {productionConnection} from './subscription.mjs';
+import {marketSettings} from './market.mjs';
 const oauth='https://manager.hubrise.com/oauth2/v1/';
 export const PRODUCTION_REDIRECT='https://mealdeck.co.uk/api/ops/hubrise?oauth=production';
 const bytes=new TextEncoder();
@@ -113,4 +114,27 @@ export async function productionGrant(input,settings,store,request=fetch) {
  const token=await managedToken(settings,store);
  if(!token)return failed('connection_unreadable',503);
  return reply({phase:'connected',...await productionConnection({...settings,token},action==='market_register',request)});
+}
+
+// Owner control preflight. The callback receiver must be usable before the
+// owner can authorise a grant or register a subscription. Revocation is an
+// independent safety action and must remain available even if the queue fails.
+export async function managedProductionAction(input,env,store,checkQueue,request=fetch) {
+ const settings=grantSettings(env);
+ if(!settings)return failed('managed_connection_unavailable',503);
+ if(input.action==='market_disconnect')return productionGrant(input,settings,store,request);
+ const cfg=marketSettings({...env,HUBRISE_LUTON_PRODUCTION_TOKEN:'managed-preflight'});
+ let readiness='receiver_unconfigured';
+ if(cfg){
+  try{readiness=await checkQueue()===true?'ready':'receiver_unavailable'}
+  catch{readiness='receiver_unavailable'}
+ }
+ if(input.action==='market_check'){
+  const result=await productionGrant(input,settings,store,request);
+  return {...result,body:{...result.body,receiverReadiness:readiness}};
+ }
+ if(!['market_authorize','market_connect','market_register'].includes(input.action))
+  return failed('unsupported_action',400);
+ if(readiness!=='ready')return failed(readiness,503);
+ return productionGrant(input,settings,store,request);
 }
