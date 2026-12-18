@@ -136,3 +136,44 @@ test('Deliveroo requires a mapped rider service and separate approval for writes
   assert.deepEqual(await list(marketSettings({...live,MEALDECK_LUTON_MARKETPLACE_WRITES:''})),[]);
   assert.equal(marketSettings({...settings,MEALDECK_DELIVEROO_BRIDGE_CLIENT:'FlytFixture'}),null);
 });
+
+test('full order payload projects bundles, modifiers, refs, charges, discounts and payments without inventing amounts',()=>{
+ const ticket=marketplaceTicket({...row,customer_id:'a101',deals:{'0':{name:'Ace Meal',ref:'MEAL'}},
+  items:[{product_name:'Ace',sku_name:'Standard',sku_ref:'ACE-1',quantity:'2.0',price:'7.49 GBP',tax_rate:'20.0',
+    deal_line:{deal_key:'0',label:'Main'},options:[{option_list_name:'Upgrade',name:'Fries',ref:'FRIES',quantity:2,price:'1.00 GBP'},
+     {option_list_name:'Ingredients',name:'Onion',ref:'ONION',removed:true}]}],
+  discounts:[{name:'Offer',ref:'OFF',price_off:'1.50 GBP'},{name:'old',deleted:true,price_off:'9.00 GBP'}],
+  charges:[{name:'Delivery',ref:'DEL',price:'2.50 GBP',tax_rate:'20.0'}],
+  payments:[{name:'Card',ref:'ONLINE',amount:'41.60 GBP',card_number:'never retain'}],
+  customer:{first_name:'Jane',last_name:'Doe',phone:'private',address:'private'},seller_notes:'Ready at pass'},cfg);
+ assert.equal(ticket.details.items[0].skuRef,'ACE-1');
+ assert.equal(ticket.details.items[0].options[0].ref,'FRIES');
+ assert.equal(ticket.details.items[0].options[0].group,'Upgrade');
+ assert.equal(ticket.details.items[0].options[0].quantity,'2');
+ assert.equal(ticket.details.deals[0].ref,'MEAL');
+ assert.match(ticket.items[0],/Ace Meal \/ Main/);
+ assert.match(ticket.items[0],/Upgrade: 2 × Fries/);
+ assert.match(ticket.items[0],/REMOVE Onion/);
+ assert.equal(ticket.details.discounts.length,1);
+ assert.equal(ticket.details.discounts[0].ref,'OFF');
+ assert.equal(ticket.details.charges[0].taxRate,'20.0');
+ assert.equal(ticket.details.payments[0].ref,'ONLINE');
+ assert.equal(ticket.details.customerId,'a101');
+ assert.equal(ticket.details.serviceRef,'platform');
+ assert.deepEqual(ticket.totals,['Total 41.60 GBP']);
+ assert.doesNotMatch(JSON.stringify(ticket),/private|Doe|never retain/);
+ assert.match(ticket.financialLines.join(' '),/Payment: Card 41.60 GBP/);
+});
+test('missing expected time still records a received order but requires staff to set acceptance time',async()=>{
+ const noTime={...row,expected_time:null,customer_id:null};
+ const writeCalls=[];
+ const result=await ingest(signed(event),{...cfg,autoAccept:true},async(op,arg)=>{
+  if(op==='record'){assert.equal(arg.ticket.due,'');assert.equal(arg.ticket.details.customerId,null);}
+  return true;
+ },async(_,init)=>{
+  if(init.method==='PATCH')writeCalls.push(JSON.parse(init.body));
+  return Response.json({...noTime,status:writeCalls.length?'received':'new'});
+ });
+ assert.equal(result.status,200);
+ assert.deepEqual(writeCalls,[{status:'received'}]);
+});
