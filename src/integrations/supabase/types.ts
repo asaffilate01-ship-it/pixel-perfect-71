@@ -3147,6 +3147,16 @@ export type Database = {
         Args: { p_location: string; p_tenant: string }
         Returns: boolean
       }
+      mealdeck_luton_hubrise_grant: {
+        Args: {
+          p_actor: string
+          p_arg: Json
+          p_location: string
+          p_op: string
+          p_tenant: string
+        }
+        Returns: Json
+      }
       mealdeck_luton_market: {
         Args: {
           p_actor: string

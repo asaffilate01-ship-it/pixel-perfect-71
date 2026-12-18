@@ -78,6 +78,13 @@
       "when": 1797588000000,
       "tag": "0010_luton_hubrise_managed_connection",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797593252705,
+      "tag": "0011_verify_luton_hubrise_managed_connection",
+      "breakpoints": true
     }
   ]
 }
