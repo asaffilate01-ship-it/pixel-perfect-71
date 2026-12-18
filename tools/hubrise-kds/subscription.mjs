@@ -37,16 +37,25 @@ async function inspectSubscription(token,register,request,target) {
 }
 
 // Production registration uses the server's location token, never a staff cookie.
-export async function productionSubscription(cfg, register, request=fetch) {
-  if(cfg?.site!=='175yq-0'||!cfg.token)return 'unknown';
+export async function productionConnection(cfg, register, request=fetch) {
+  if(cfg?.site!=='175yq-0'||!cfg.token)return {subscription:'unknown'};
   try {
     const res=await request('https://api.hubrise.com/v1/location',{
       method:'GET',redirect:'manual',signal:AbortSignal.timeout(3500),
       headers:{'X-Access-Token':cfg.token}
     });
-    if(!res.ok)return 'unknown';
+    if(!res.ok)return {subscription:'unknown'};
     const location=await res.json();
-    if(location?.id!==cfg.site || location.account?.id!=='175yq'||location.account.currency!=='GBP')return 'conflict';
-    return await inspectSubscription(cfg.token,register,request,'https://mealdeck.co.uk/api/ops/hubrise?callback=production');
-  } catch { return 'unknown'; }
+    if(location?.id!==cfg.site || location.account?.id!=='175yq'||location.account.currency!=='GBP')return {subscription:'conflict'};
+    const resources={account_id:location.account.id,location_id:location.id};
+    for(const [key,value] of [['account_name',location.account.name],['location_name',location.name],
+      ['catalog_id',location.catalog_id??location.catalog?.id],['catalog_name',location.catalog?.name],
+      ['customer_list_id',location.customer_list_id??location.customer_list?.id],['customer_list_name',location.customer_list?.name]]){
+      if(typeof value==='string'&&value.length<=100)resources[key]=value.replace(/[\p{Cc}\p{Cf}]/gu,' ');
+    }
+    return {resources,subscription:await inspectSubscription(cfg.token,register,request,'https://mealdeck.co.uk/api/ops/hubrise?callback=production')};
+  } catch { return {subscription:'unknown'}; }
+}
+export async function productionSubscription(cfg, register, request=fetch) {
+  return (await productionConnection(cfg,register,request)).subscription;
 }
