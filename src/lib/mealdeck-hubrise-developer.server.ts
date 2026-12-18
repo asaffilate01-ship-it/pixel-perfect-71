@@ -1,4 +1,4 @@
-import { productionSubscription } from "../../tools/hubrise-kds/subscription.mjs";
+import { productionConnection } from "../../tools/hubrise-kds/subscription.mjs";
 import { callback } from "../../tools/hubrise-kds/callback.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -27,8 +27,8 @@ async function marketplace(request:Request, env:MealDeckRuntimeEnv, actor:string
   };
   if(input?.action==="market_check" || input?.action==="market_register"){
     if(!actor || !Array.isArray(await store("list",{})))return reply({error:true},503);
-    const status=await productionSubscription(cfg,input.action==="market_register");
-    return reply({subscription:status},200);
+    const result=await productionConnection(cfg,input.action==="market_register");
+    return reply(result,200);
   }
   const result=input ? await marketAction(input,cfg,store) : await ingest(request,cfg,store);
   return reply(result.body,result.status);
@@ -78,14 +78,14 @@ export async function handleHubriseDeveloperRequest(request: Request, env: MealD
     if(input.action==="market_list"||input.action==="market_update")
       return await marketplace(request,env,user,input);
     const registration = input.action === "callback_check" || input.action === "callback_register";
-    const control = registration || input.action === "tickets"
+    const control = registration || input.action === "tickets" || input.action === "connect"
       ? await developerControl(env).catch(()=>null) : null;
     const callbackAdmin = url.origin === "https://mealdeck.co.uk" &&
       control?.admin_id === user && permissions.has("staff.manage") &&
       !!env["HUBRISE_DEV_CLIENT_SECRET"]?.trim() &&
       env["HUBRISE_DEV_CLIENT_SECRET"]?.trim() !== env["HUBRISE_PRODUCTION_CLIENT_SECRET"]?.trim() &&
       data.some(a=>a.tenant_id===input.tenantId && a.location_id===null && a.role==="owner");
-    if (registration) {
+    if (registration || (input.action === "connect" && callbackAdmin)) {
       if (!callbackAdmin) return deny();
       const {table,scope} = eventStore(env);
       const {error} = await table.select("event_id").match(scope).limit(1).abortSignal(AbortSignal.timeout(3000));
@@ -93,6 +93,7 @@ export async function handleHubriseDeveloperRequest(request: Request, env: MealD
     }
     const result = await hosted({
       callbackAdmin,
+      webAuthorize: url.origin === "https://mealdeck.co.uk" && env["HUBRISE_DEV_WEB_OAUTH"] === "enabled",
       flytCreator: env["HUBRISE_DEV_JUST_EAT_CREATOR"]?.trim() ?? "",
       input, identity: [user, input.tenantId, input.locationId].join("/"),
       client: env["HUBRISE_DEV_CLIENT_ID"]?.trim() ?? "",
