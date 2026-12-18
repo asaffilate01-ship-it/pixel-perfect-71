@@ -9,6 +9,7 @@ const when = (date: string) => new Date(date).toLocaleString("en-GB", {
 });
 type Ticket = { readOnly?:boolean; signed?:boolean;
   steps?: string[]; pending?: boolean;
+  financialLines?: string[];
   collection?: string; ref?: string; guest?: string; service?: string; notes?: string;
   confirmed?: string; due?: string; pickup?: boolean; courierManaged?: boolean; deliveryStatus?: string;
   eta?: string; carrier?: string; conflict?: boolean; id: string; channel: string; status: string; items: string[]; totals: string[]; created: string };
@@ -19,7 +20,7 @@ const callbackMessages = {
   registered:"Subscription confirmed. Verify a fresh signed event from Developer Tools.",
   unknown:"Registration uncertain. Check again before making any changes.",
 };
-type Result = { callbackAdmin?:boolean; callbackStatus?:keyof typeof callbackMessages; callbacks?:Notification[]; callbackUnavailable?:boolean; flytUnavailable?:boolean; ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
+type Result = { resources?: Record<string,string>; callbackAdmin?:boolean; callbackStatus?:keyof typeof callbackMessages; callbacks?:Notification[]; callbackUnavailable?:boolean; flytUnavailable?:boolean; ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
 type Event = { eventId?:string; time: string; event: string; id?: string; status?: string };
 
 const issues: Record<string,string> = {
@@ -38,6 +39,8 @@ const issues: Record<string,string> = {
   exchange_failed: "The approval service returned an unexpected status.",
   invalid_reply: "The approval service did not return a usable token.",
   orders_unavailable: "The saved session could not read orders. Refresh before reconnecting.",
+  revoke_unconfirmed: "HubRise has not confirmed revocation. Your session is retained. Check HubRise Manager before retrying.",
+  already_connected: "Disconnect the existing developer grant before starting another connection.",
   token_missing: "The connection was approved but the browser did not retain it.",
   staff: "MealDeck could not verify staff access. Sign in again and select Luton.",
 };
@@ -47,6 +50,9 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [mode, setMode] = useState("checking");
   const [url, setUrl] = useState("");
+  const [resources,setResources]=useState<Record<string,string>>({});
+  const popupTimer=useRef<number | undefined>(undefined);
+  const popupWindow=useRef<Window | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [canManage,setCanManage] = useState(false);
@@ -72,7 +78,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
           method: "POST", cache: "no-store", credentials: "same-origin",
           headers: { Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" },
           body: JSON.stringify({ tenantId, locationId, action: command, ...payload }),
-          signal: AbortSignal.timeout(25000),
+          signal: AbortSignal.timeout(40000),
         });
         if (!res.ok) {
           const failure = await res.json().catch(() => null);
@@ -89,9 +95,9 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
       if (result.callbackStatus) {
         setSubscription(result.callbackStatus);
         record("developer subscription", {status:result.callbackStatus});
-        return;
+        if(action==="callback_check"||action==="callback_register")return;
       }
-      if (action !== "tickets" || !result.connected) setSubscription(undefined);
+      if (!result.connected) setSubscription(undefined);
       if (result.configured === false) {
         setMode("missing");
         setTickets([]);
@@ -115,6 +121,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
         if (!result.connected) throw new ConnectionIssue("token_missing");
       }
       setMode(result.connected ? "connected" : "offline");
+      setResources(result.connected ? result.resources ?? {} : {});
       setCanManage(result.callbackAdmin === true);
       if (!result.connected) memory.current.clear();
       setMessage([result.callbackUnavailable && "Callback history unavailable. Showing polled orders.",
@@ -161,6 +168,38 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
     return () => window.clearInterval(timer);
   }, [mode, run]);
 
+  useEffect(()=>()=>{if(popupTimer.current!==undefined)window.clearInterval(popupTimer.current);
+    popupWindow.current?.close();},[]);
+  const webApproval = !!url && new URL(url).searchParams.get("redirect_uri") ===
+    "https://mealdeck.co.uk/api/ops/hubrise?oauth=developer";
+  function openWebApproval(){
+    if(popupTimer.current!==undefined)return;
+    const popup=window.open(url,"mealdeck-hubrise-approval","popup,width=850,height=720");
+    if(!popup){setMessage("Allow the HubRise approval window and try again.");return;}
+    popupWindow.current=popup;
+    const deadline=Date.now()+600000;
+    const expected=new URL(url).searchParams.get("state");
+    const finish=()=>{
+      window.clearInterval(popupTimer.current);
+      popupTimer.current=undefined;
+      popupWindow.current=null;
+      popup.close();
+    };
+    popupTimer.current=window.setInterval(()=>{
+      if(popup.closed || Date.now()>=deadline){finish();setMessage("Approval window closed or expired. Start a new connection.");return;}
+      let returned:URL;
+      try{returned=new URL(popup.location.href);}catch{return;}
+      if(returned.origin!==window.location.origin||returned.pathname!=="/api/ops/hubrise"||returned.searchParams.get("oauth")!=="developer")return;
+      const state=returned.searchParams.get("state")??"";
+      const code=cleanCode(returned.searchParams.get("code")??"");
+      finish();
+      if(returned.searchParams.has("error")||!code||!expected||state!==expected){
+        setMessage("Approval cancelled or invalid. Start a new connection.");setMode("offline");setUrl("");return;
+      }
+      void run("connect",{code,state});
+    },500);
+  }
+
   function download() {
     const data = JSON.stringify({ location: "1jrrr-0", mode: "developer", events: events.current }, null, 2);
     const link = document.createElement("a");
@@ -178,7 +217,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
       checking: "Checking access…", missing: "Test order credentials are missing on this server.",
       offline: "Disconnected. Select Connect test orders to verify access for Luton.",
       connected: "Connected · Test orders from the past 24 hours · Refreshes every 20 seconds",
-      code: "Browser session verified. Choose Meal Deck → LUTON (1jrrr-0) on the approval page. Enter the one-time code here within 10 minutes.",
+      code: webApproval ? "Choose Meal Deck → LUTON (1jrrr-0) and approve access. The kitchen will connect automatically." : "Choose Meal Deck → LUTON (1jrrr-0), then enter the one-time code within 10 minutes.",
     } as Record<string,string>)[mode]}</p>
     <div className="flex flex-wrap gap-2">
       {(mode === "offline" || mode === "error") && <button type="button" className={button} disabled={busy}
@@ -186,9 +225,17 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
       {mode !== "code" && <button type="button" className={button} disabled={busy}
         onClick={() => void run("tickets")}>Refresh</button>}
       {["connected","code","error"].includes(mode) && <button type="button" className={button} disabled={busy}
-        onClick={() => void run("disconnect")}>End local session</button>}
+        onClick={() => void run("disconnect")}>{mode==="connected"?"Disconnect and revoke access":"End approval session"}</button>}
       <button type="button" className={button} onClick={download}>Download sanitised session log</button>
     </div>
+    <a href="https://manager.hubrise.com" target="_blank" rel="noopener noreferrer" className="underline">HubRise Manager</a>
+    {mode === "connected" && <dl className="grid grid-cols-1 gap-1 sm:grid-cols-2 text-sm">
+      <div><dt>Account</dt><dd>{resources.account_name||"Meal Deck"} ({resources.account_id||"1jrrr"})</dd></div>
+      <div><dt>Location</dt><dd>{resources.location_name||"LUTON"} ({resources.location_id||"1jrrr-0"})</dd></div>
+      {resources.catalog_id && <div><dt>Catalogue</dt><dd>{resources.catalog_name} ({resources.catalog_id})</dd></div>}
+      {resources.customer_list_id && <div><dt>Customer list</dt><dd>{resources.customer_list_name} ({resources.customer_list_id})</dd></div>}
+      <div><dt>Scope</dt><dd>Location orders (read/write)</dd></div>
+    </dl>}
     {mode === "connected" && canManage && <div className="space-y-2">
       <button type="button" className={button} disabled={busy}
         onClick={()=>void run("callback_check")}>Check developer callback</button>
@@ -199,7 +246,8 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
             void run("callback_register");
         }}>Register developer callback</button>}
     </div>}
-    {url && <form className="flex flex-wrap items-center gap-3" onSubmit={e => {
+    {url && webApproval && <button type="button" className={button} disabled={busy} onClick={openWebApproval}>Approve in HubRise</button>}
+    {url && !webApproval && <form className="flex flex-wrap items-center gap-3" onSubmit={e => {
       e.preventDefault();
       if (pending.current) return;
       const code = cleanCode(String(new FormData(e.currentTarget).get("code") ?? ""));
@@ -260,6 +308,7 @@ function TicketGrid({tickets,busy,test,move,report,log}: {
         {test && ticket.signed && <p>Signed callback received · Status checked by polling</p>}
         {ticket.status==="cancelled" && <p role="alert">Stop preparation. Verify refund separately.</p>}
         <ul>{ticket.items.map((line,i) => <li key={i}>{line}</li>)}</ul>
+        {ticket.financialLines?.map((line,i)=><div key={i} className="text-sm">{line}</div>)}
         {ticket.totals.map(line => <div key={line}>{line}</div>)}
         <div className="flex flex-wrap gap-2">
           {!ticket.readOnly && (test ? allowed(ticket) : ticket.steps ?? []).includes("accepted") &&
@@ -301,7 +350,7 @@ function TicketGrid({tickets,busy,test,move,report,log}: {
               ticket.collection && "Collection #"+ticket.collection, ticket.ref && "Order #"+ticket.ref,
               ticket.guest, ticket.service, ticket.due && "Due "+when(ticket.due), ticket.notes,
               ticket.courierManaged && "Platform courier · no extra booking",
-              ...ticket.items, ...ticket.totals, test && "TEST ONLY · NO DISPATCH"].filter(Boolean).join("\n");
+              ...ticket.items, ...(ticket.financialLines??[]), ...ticket.totals, test && "TEST ONLY · NO DISPATCH"].filter(Boolean).join("\n");
             preview.document.body.append(receipt);
             log("print dialog opened", {id:ticket.id});
             preview.print();
@@ -319,6 +368,7 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
   const [connection,setConnection]=useState("");
+  const [productionResources,setProductionResources]=useState<Record<string,string>>({});
   const load=useCallback(async(ticket?:Ticket,to?:string,minutes?:string,check?:"market_check"|"market_register")=>{
     if(pending.current)return;
     pending.current=true;
@@ -340,6 +390,7 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
         setConnection("unknown");
         const result=await post({action:check});
         setConnection(result.subscription);
+        setProductionResources(result.resources??{});
         return;
       }
       if(ticket && to)await post({action:"market_update",id:ticket.id,from:ticket.status,to,minutes});
@@ -350,6 +401,7 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
     }catch{
       if(check){
         setConnection("unknown");
+        setProductionResources({});
         return;
       }
       setTickets([]);
@@ -369,6 +421,13 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
     <button type="button" className="md-ops-button md-ops-secondary" disabled={busy} onClick={()=>void load()}>Refresh deliveries</button>
     <details>
       <summary>Production connection · designated owner only</summary>
+      <p>Expected Meal Deck Luton (account 175yq, location 175yq-0). Location-scoped order access.</p>
+      {productionResources.location_id && <dl className="text-sm">
+        <dt>Verified resources</dt><dd>{productionResources.account_name} ({productionResources.account_id}), {productionResources.location_name} ({productionResources.location_id})</dd>
+        {productionResources.catalog_id && <dd>Catalogue: {productionResources.catalog_name} ({productionResources.catalog_id})</dd>}
+        {productionResources.customer_list_id && <dd>Customer list: {productionResources.customer_list_name} ({productionResources.customer_list_id})</dd>}
+      </dl>}
+      <a href="https://manager.hubrise.com" target="_blank" rel="noopener noreferrer" className="underline">HubRise Manager</a>
       <button type="button" className="md-ops-button md-ops-secondary" disabled={busy}
         onClick={()=>void load(undefined,undefined,undefined,"market_check")}>Check Luton callback</button>
       {connection==="absent" && <button type="button" className="md-ops-button md-ops-primary" disabled={busy}
