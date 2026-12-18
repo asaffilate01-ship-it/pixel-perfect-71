@@ -177,3 +177,17 @@ test('missing expected time still records a received order but requires staff to
  assert.equal(result.status,200);
  assert.deepEqual(writeCalls,[{status:'received'}]);
 });
+
+test('managed token lookup waits for a signed in-scope event and never falls back to placeholder token',async()=>{
+ let loaded=0;
+ const managed={...cfg,write:false,token:'managed-pending',loadToken:async()=>{loaded++;return 'decrypted-fixture'}};
+ assert.equal((await ingest(signed(event,' '),managed,assert.fail,assert.fail)).status,403);
+ assert.equal((await ingest(signed({...event,location_id:'other'}),managed,assert.fail,assert.fail)).status,422);
+ assert.equal(loaded,0);
+ assert.equal((await ingest(signed(event),{...managed,loadToken:async()=>null},assert.fail,assert.fail)).status,503);
+ assert.equal((await ingest(signed(event),managed,async()=>true,async(_,init)=>{
+  assert.equal(init.headers['X-Access-Token'],'decrypted-fixture');
+  return Response.json(row);
+ })).status,200);
+ assert.equal(loaded,1);
+});

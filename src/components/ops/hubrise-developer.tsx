@@ -400,6 +400,9 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
         approvalTimer.current=window.setInterval(()=>{
           const stop=()=>{window.clearInterval(approvalTimer.current);approvalTimer.current=undefined;approvalWindow.current=null;popup.close()};
           if(popup.closed||Date.now()>=deadline){stop();setConnection("approval_closed");return;}
+          // The approval code is one-use. Do not close the popup while
+          // another staff request owns the action lock.
+          if(pending.current)return;
           let returned:URL;
           try{returned=new URL(popup.location.href)}catch{return}
           if(returned.origin!==window.location.origin||returned.pathname!=="/api/ops/hubrise"||
@@ -418,7 +421,7 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
     }finally{pending.current=false;setBusy(false)}
   },[tenantId,locationId]);
   const load=useCallback(async(ticket?:Ticket,to?:string,minutes?:string)=>{
-    if(pending.current)return;
+    if(pending.current||approvalTimer.current!==undefined)return;
     pending.current=true;
     setBusy(true);
     try{

@@ -67,6 +67,12 @@ export async function ingest(request,cfg,store,transport=fetch) {
      (e.new_state?.id!==undefined && e.new_state.id!==e.order_id)||
      !Number.isFinite(age)||age < -120000||age > 3600000)return {status:422,body:{error:true}};
 
+  // Never access managed grant storage for a counterfeit or out-of-scope event.
+  if(cfg.loadToken){
+    const token=await cfg.loadToken();
+    if(!token)return offline;
+    cfg={...cfg,token};
+  }
   // Notifications can be partial or out of order. Read just the signed order ID.
   const row=await remote(cfg,e.order_id,transport);
   if(!row)return offline;

@@ -42,12 +42,16 @@ async function marketplace(request:Request, env:MealDeckRuntimeEnv, actor:string
     return reply({error:true,reason:"managed_connection_unavailable"},503);
   let effectiveEnv=env;
   if(managed){
-    const token=await managedToken(settings,grantStore);
+    if(!settings)return reply({error:true},503);
+    // Incoming callbacks authenticate and check their resource scope before
+    // touching grant storage. Staff actions already have verified authority.
+    const token=input ? await managedToken(settings,grantStore) : "managed-pending";
     if(!token)return reply({error:true},503);
     effectiveEnv={...env,HUBRISE_LUTON_PRODUCTION_TOKEN:token};
   }
   const cfg=marketSettings(effectiveEnv);
   if(!cfg)return reply({error:true},503);
+  if(managed&&!input)cfg.loadToken=()=>managedToken(settings,grantStore);
   const store=async(op:string,arg:object)=>{
     const {data,error}=await service.rpc("mealdeck_luton_market",{
       p_tenant:config.tenantId,p_location:config.locationId,p_site:cfg.site,
