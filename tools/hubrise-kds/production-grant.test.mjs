@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {grantSettings,productionGrant,managedToken,PRODUCTION_REDIRECT} from './production-grant.mjs';
+import {grantSettings,productionGrant,managedToken,managedProductionAction,PRODUCTION_REDIRECT} from './production-grant.mjs';
 import {orderDetails} from './order-details.mjs';
 const env={MEALDECK_HUBRISE_MANAGED_CONNECTION:'enabled',HUBRISE_PRODUCTION_CLIENT_ID:'production-client',
  HUBRISE_PRODUCTION_CLIENT_SECRET:'fixture-only-secret',HUBRISE_DEV_CLIENT_ID:'developer',
@@ -98,4 +98,46 @@ test('documented nested customer ID is authoritative, never infer identity from 
  assert.equal(customer.customerId,'a1');assert.equal(customer.customerIdentitySource,'hubrise-order-customer');
  assert.doesNotMatch(JSON.stringify(customer),/private@example.org/);
  assert.equal(orderDetails({customer_id:'a1'}).customerIdentitySource,null);
+});
+
+const receiverEnv={...env,MEALDECK_LUTON_MARKETPLACE_APPROVAL:'signed-off',
+ MEALDECK_UBER_EATS_BRIDGE_CLIENT:'UberFixture',MEALDECK_UBER_EATS_COURIER_REF:'courier'};
+test('owner preflight refuses authorisation, exchange and subscription until receiver configuration and queue are ready',async()=>{
+ for(const action of ['market_authorize','market_connect','market_register']){
+  const input={action,state:'fixture-state',code:'fixture-code'};
+  const noReceiver=await managedProductionAction(input,env,assert.fail,assert.fail,assert.fail);
+  assert.equal(noReceiver.status,503);assert.equal(noReceiver.body.reason,'receiver_unconfigured');
+  for(const checkQueue of [async()=>false,async()=>{throw Error('queue offline')}]) {
+   const noQueue=await managedProductionAction(input,receiverEnv,assert.fail,checkQueue,assert.fail);
+   assert.equal(noQueue.status,503);assert.equal(noQueue.body.reason,'receiver_unavailable');
+  }
+ }
+ const {store}=fixture();
+ const result=await managedProductionAction({action:'market_authorize'},receiverEnv,store,async()=>true,assert.fail);
+ assert.equal(result.body.phase,'authorising');
+ assert.equal(new URL(result.body.url).searchParams.get('redirect_uri'),PRODUCTION_REDIRECT);
+});
+test('owner check reports receiver readiness without enabling writes or registering a callback',async()=>{
+ const {store}=fixture();
+ for(const [config,queue,expected] of [[env,assert.fail,'receiver_unconfigured'],
+ [receiverEnv,async()=>false,'receiver_unavailable'],[receiverEnv,async()=>true,'ready']]){
+  const result=await managedProductionAction({action:'market_check'},config,store,queue,assert.fail);
+  assert.deepEqual(result.body,{phase:'disconnected',receiverReadiness:expected});
+ }
+});
+test('owner revocation bypasses unavailable receiver and queue while keeping the exact token binding',async()=>{
+ const {store}=fixture();
+ const auth=await productionGrant({action:'market_authorize'},settings,store,assert.fail);
+ const state=new URL(auth.body.url).searchParams.get('state');
+ await productionGrant({action:'market_connect',state,code:'test'},settings,store,async url=>
+  url.endsWith('/token')?Response.json({state,access_token:'private',account_id:'175yq',location_id:'175yq-0'}):
+  url.endsWith('/location')?Response.json(loc):Response.json({url:'https://other.invalid',events:{order:['create']}}));
+ assert.equal(await managedToken(settings,store),'private');
+ const result=await managedProductionAction({action:'market_disconnect'},env,store,assert.fail,async(url,init)=>{
+  assert.equal(url,'https://manager.hubrise.com/oauth2/v1/revoke');
+  assert.equal(init.method,'POST');assert.equal(init.body,'token=private');
+  return new Response(null,{status:200});
+ });
+ assert.deepEqual(result.body,{phase:'disconnected'});
+ assert.equal(await managedToken(settings,store),null);
 });
