@@ -20,7 +20,9 @@ const callbackMessages = {
   registered:"Subscription confirmed. Verify a fresh signed event from Developer Tools.",
   unknown:"Registration uncertain. Check again before making any changes.",
 };
-type Result = { resources?: Record<string,string>; callbackAdmin?:boolean; callbackStatus?:keyof typeof callbackMessages; callbacks?:Notification[]; callbackUnavailable?:boolean; flytUnavailable?:boolean; ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
+type Resources = {account_id?:string; account_name?:string; location_id?:string; location_name?:string;
+  catalog_id?:string; catalog_name?:string; customer_list_id?:string; customer_list_name?:string};
+type Result = { resources?: Resources; callbackAdmin?:boolean; callbackStatus?:keyof typeof callbackMessages; callbacks?:Notification[]; callbackUnavailable?:boolean; flytUnavailable?:boolean; ready?: boolean; configured?: boolean; connected?: boolean; url?: string; orders?: Ticket[] };
 type Event = { eventId?:string; time: string; event: string; id?: string; status?: string };
 
 const issues: Record<string,string> = {
@@ -50,7 +52,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [mode, setMode] = useState("checking");
   const [url, setUrl] = useState("");
-  const [resources,setResources]=useState<Record<string,string>>({});
+  const [resources,setResources]=useState<Resources>({});
   const popupTimer=useRef<number | undefined>(undefined);
   const popupWindow=useRef<Window | null>(null);
   const [message, setMessage] = useState("");
@@ -368,7 +370,7 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
   const [connection,setConnection]=useState("");
-  const [productionResources,setProductionResources]=useState<Record<string,string>>({});
+  const [productionResources,setProductionResources]=useState<Resources>({});
   const load=useCallback(async(ticket?:Ticket,to?:string,minutes?:string,check?:"market_check"|"market_register")=>{
     if(pending.current)return;
     pending.current=true;
