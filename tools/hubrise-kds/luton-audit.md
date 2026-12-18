@@ -162,3 +162,24 @@ Owner commissioning after review and deployment:
 The code/tests do not establish production approval, customer-facing
 notifications, live provider acceptance, an installed database migration,
 or delivery dispatch. Keep those spreadsheet rows pending until evidenced.
+
+## Pending HubRise approval — receiver readiness and independent revocation
+
+Managed production approval, code exchange and explicit callback registration
+now require the same Luton approval and exact bridge/service mapping used by
+the signed receiver, plus a successful read of the existing scoped queue RPC.
+The designated owner can check receiver readiness without sending an order.
+A green check verifies configuration and queue reachability only, not a real
+callback, provider acceptance or delivery. Marketplace writes and automatic
+acceptance remain separately gated. If the queue or receiver configuration
+fails, the owner can still revoke the already-authorised grant using the
+independent grant store. No production migration or additional OAuth scopes
+are required for these changes.
+
+Before customer orders are routed, HubRise must issue/approve distinct
+production OAuth credentials, confirm the exact provider mappings, and review
+the developer integration logs. Verify one controlled production callback
+and ticket per approved platform, acknowledgement, acceptance time, status
+propagation, independent cancellation and printer evidence. No synthetic order
+may be sent to a live ordering platform. Keep the existing provider devices
+available until their respective acceptance tests and onboarding are complete.
