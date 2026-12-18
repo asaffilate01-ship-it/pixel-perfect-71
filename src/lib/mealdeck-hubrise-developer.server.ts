@@ -1,4 +1,4 @@
-import { grantSettings, managedToken, productionGrant } from "../../tools/hubrise-kds/production-grant.mjs";
+import { grantSettings, managedToken, managedProductionAction } from "../../tools/hubrise-kds/production-grant.mjs";
 import { productionConnection } from "../../tools/hubrise-kds/subscription.mjs";
 import { callback } from "../../tools/hubrise-kds/callback.mjs";
 import { createClient } from "@supabase/supabase-js";
@@ -29,13 +29,13 @@ async function marketplace(request:Request, env:MealDeckRuntimeEnv, actor:string
   if(managed && input && ["market_authorize","market_connect","market_disconnect","market_check","market_register"].includes(input.action)){
     // Only the owner branch in the authenticated handler can invoke these.
     if(!actor)return reply({error:true},403);
-    // Do not advertise OAuth unless the durable signed-callback queue is installed.
-    const {data,error}=await service.rpc("mealdeck_luton_market",{
-      p_tenant:config.tenantId,p_location:config.locationId,p_site:"175yq-0",
-      p_op:"list",p_actor:actor,p_arg:{}
+    const result=await managedProductionAction(input,env,grantStore,async()=>{
+      const {data,error}=await service.rpc("mealdeck_luton_market",{
+        p_tenant:config.tenantId,p_location:config.locationId,p_site:"175yq-0",
+        p_op:"list",p_actor:actor,p_arg:{}
+      }).abortSignal(AbortSignal.timeout(3000));
+      return !error && Array.isArray(data);
     });
-    if(error||!Array.isArray(data))return reply({error:true},503);
-    const result=await productionGrant(input,settings,grantStore);
     return reply(result.body,result.status);
   }
   if(!managed && input && ["market_authorize","market_connect","market_disconnect"].includes(input.action))
