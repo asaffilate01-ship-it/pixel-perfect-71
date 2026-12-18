@@ -372,12 +372,14 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
   const [connection,setConnection]=useState("");
   const [productionResources,setProductionResources]=useState<Resources>({});
   const [grantPhase,setGrantPhase]=useState("");
+  const [receiverReadiness,setReceiverReadiness]=useState("");
   const approvalTimer=useRef<number|undefined>(undefined);
   const approvalWindow=useRef<Window|null>(null);
   useEffect(()=>()=>{window.clearInterval(approvalTimer.current);approvalWindow.current?.close()},[]);
   const control=useCallback(async(action:string,fields:Record<string,string>={},popup?:Window|null):Promise<void>=>{
     if(pending.current){popup?.close();return;}
     pending.current=true;setBusy(true);
+    if(action==="market_check")setReceiverReadiness("");
     try{
       const db=await initializeMealDeckOpsClient();
       const session=(await db.auth.getSession()).data.session;
@@ -388,6 +390,7 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
       const result=await res.json();
       if(!res.ok)throw new ConnectionIssue(typeof result?.reason==="string"?result.reason:"staff");
       setGrantPhase(result.phase??"");setConnection(result.subscription??"");setProductionResources(result.resources??{});
+      if(action==="market_check")setReceiverReadiness(result.receiverReadiness??"");
       if(action==="market_disconnect"){setTickets([]);setMessage("Disconnected from the MealDeck production grant. Manage outstanding orders in their original apps.");}
       if(action==="market_authorize"){
         if(!popup||!result.url)throw Error();
@@ -416,8 +419,10 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
       }
     }catch(error){
       popup?.close();
-      setConnection(error instanceof ConnectionIssue?error.message:"unknown");
-      if(action==="market_disconnect"||action==="market_connect")setGrantPhase("uncertain");
+      const reason=error instanceof ConnectionIssue?error.message:"unknown";
+      setConnection(reason);
+      if(reason==="receiver_unconfigured"||reason==="receiver_unavailable")setReceiverReadiness(reason);
+      if(action==="market_disconnect"||(action==="market_connect"&&!["receiver_unconfigured","receiver_unavailable"].includes(reason)))setGrantPhase("uncertain");
     }finally{pending.current=false;setBusy(false)}
   },[tenantId,locationId]);
   const load=useCallback(async(ticket?:Ticket,to?:string,minutes?:string)=>{
@@ -470,7 +475,7 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
       <div className="flex flex-wrap gap-2">
         <button type="button" className="md-ops-button md-ops-secondary" disabled={busy}
           onClick={()=>void control("market_check")}>Check connection and callback</button>
-        {grantPhase==="disconnected" && <button type="button" className="md-ops-button md-ops-primary" disabled={busy}
+        {grantPhase==="disconnected" && receiverReadiness==="ready" && <button type="button" className="md-ops-button md-ops-primary" disabled={busy}
           onClick={()=>{const popup=window.open("about:blank","mealdeck-hubrise-production","popup,width=850,height=720");
             if(!popup){setConnection("popup_blocked");return;}void control("market_authorize",{},popup)}}>Connect to HubRise</button>}
         {["connected","authorising","revoking"].includes(grantPhase) && <button type="button"
@@ -479,16 +484,20 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
             window.clearInterval(approvalTimer.current);approvalTimer.current=undefined;approvalWindow.current?.close();
             void control("market_disconnect");
           }}}>Disconnect and revoke access</button>}
-        {connection==="absent" && (grantPhase==="connected"||!grantPhase) && <button type="button" className="md-ops-button md-ops-primary" disabled={busy}
+        {connection==="absent" && (grantPhase==="connected"||!grantPhase) && (!grantPhase||receiverReadiness==="ready") && <button type="button" className="md-ops-button md-ops-primary" disabled={busy}
           onClick={()=>{if(window.confirm("Register production order notifications for MealDeck Luton 175yq-0?"))
             void control("market_register")}}>Register production callback</button>}
       </div>
+      {receiverReadiness && <p role="status">{receiverReadiness==="ready" ? "Production receiver prerequisites verified. This does not activate live order routing." :
+        receiverReadiness==="receiver_unconfigured" ? "Production receiver not configured. Confirm the Luton approval and exact platform courier mappings with your administrator." :
+        "Production queue unavailable. Connection and registration are paused; disconnection remains available."}</p>}
       <p role="status">{connection==="registered" ? "Subscription confirmed. Verify receipt with a controlled order." :
         connection==="absent" ? "No subscription found." : connection==="conflict" ? "Location or subscription mismatch. Nothing changed." :
         connection==="popup_blocked" ? "Allow the HubRise approval window and try again." :
         connection==="approval_closed" ? "Approval cancelled or expired. End the approval session before trying again." :
         connection==="revoke_unconfirmed" ? "Revocation uncertain. No new work will start. Check connection before retrying." :
         connection==="managed_connection_unavailable" ? "Managed production connection has not been configured." :
+        connection==="receiver_unconfigured"||connection==="receiver_unavailable" ? "Connection paused until receiver readiness is verified. Recheck after configuration." :
         grantPhase==="disconnected" ? "Disconnected. Connect to HubRise to approve the Luton grant." :
         grantPhase==="exchanging"||grantPhase==="uncertain" ? "Exchange outcome needs reconciliation. Check HubRise before retrying." :
         grantPhase==="authorising" ? "Approve access in HubRise." :
