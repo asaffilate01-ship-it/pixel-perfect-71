@@ -1,3 +1,4 @@
+import {orderDetails,kitchenLines,financeLines} from './order-details.mjs';
 import {developerTotals} from "../../src/lib/luton-vat.mjs";
 export const account = '1jrrr', location = '1jrrr-0';
 export const oauth = 'https://manager.hubrise.com/oauth2/v1/';
@@ -27,14 +28,13 @@ export function kitchenTicket(row,source,managed) {
   const deliveryStatus=['pending','assigned','pickup_enroute','pickup_approaching','pickup_waiting','dropoff_enroute',
     'dropoff_approaching','dropoff_waiting','delivered','cancelled','failed','returned','return_enroute'].includes(delivery?.status)
     ? delivery.status : '';
-  const items = (Array.isArray(row.items) ? row.items : []).filter(i=>i && !i.deleted).map(i=>{
-    const options = (Array.isArray(i.options)?i.options:[]).filter(o=>o && !o.deleted)
-      .map(o=>(Number(o.quantity)>1?Number(o.quantity)+' × ':'')+label(o.name)).filter(Boolean);
-    return [Number(i.quantity) + ' × ' + (label(i.product_name)||'Unknown product'),
-      label(i.sku_name), ...options, label(i.customer_notes)].filter(Boolean).join(' · ');
-  });
+  const details=orderDetails(row);
+  const items=kitchenLines(details);
+  // Real provider tax may vary by line. Carry the supplied rates in details,
+  // but never invent a VAT breakdown for a marketplace receipt.
+  const totals=managed ? (details.total ? ['Total '+details.total] : []) : developerTotals(row.total);
   return {id:row.id, status:row.status==='awaiting_shipment'?'awaiting_collection':row.status, confirmed:time(row.confirmed_time), created:new Date(row.created_at).toISOString(),
-    channel,items,totals:developerTotals(row.total),
+    channel,items,totals,details,financialLines:financeLines(details),
     ref:label(row.ref).slice(0,60),collection:label(row.collection_code).slice(0,40),
     guest:customer+(customer&&initial?' '+initial+'.':''),
     service:['delivery','collection','eat_in'].includes(row.service_type)?row.service_type:'',
