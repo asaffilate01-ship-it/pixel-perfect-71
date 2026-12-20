@@ -1,3 +1,4 @@
+import { useFestive } from "@/components/marketing/festive";
 import { CinemaEntry } from "@/components/marketing/cinema-entry";
 import { CheckCircle2, Clock3, Package } from "lucide-react";
 import type { GroupOrderRoom } from "@/lib/mealdeck-group-rooms";
@@ -12,6 +13,7 @@ export function GroupRoomBilling({
   room: GroupOrderRoom;
   payment: SharedPaymentRoom;
 }) {
+  const festive = useFestive();
   const paid = payment.status === "paid";
   const closed = ["expired", "cancelled", "hold", "refund_review"].includes(payment.status);
   return (
@@ -80,7 +82,7 @@ export function GroupRoomBilling({
             {payment.orderNumber && (
               <p className="md-room-handoff">Order <strong>{payment.orderNumber}</strong></p>
             )}
-                    {payment.handoffCode && <CinemaEntry key={payment.orderId} orderId={payment.orderId} />}
+                    {payment.handoffCode && <CinemaEntry festive={!!festive?.approved} key={payment.orderId} orderId={payment.orderId} />}
             {payment.handoffCode && (
               <p className="md-room-handoff">
                 Collection code <strong>{payment.handoffCode}</strong>

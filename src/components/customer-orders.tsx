@@ -1,3 +1,4 @@
+import { festiveDate } from "@/lib/amar";
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, RefreshCw, ShoppingBag } from "lucide-react";
@@ -151,8 +152,8 @@ export function CustomerOrders() {
                       Confirmation code <strong>{visibleCustomerConfirmationCode(order)}</strong>
                     </span>
                   )}
-                  {order.verifiedPaid && order.paidAt && cinemaPromoPhase(Date.parse(order.paidAt), true) === "active" && (
-                    <CinemaEntry orderId={order.orderId} historyLine />
+                  {order.verifiedPaid && order.paidAt && (festiveDate(Date.parse(order.paidAt)) || cinemaPromoPhase(Date.parse(order.paidAt), true) === "active") && (
+                    <CinemaEntry orderId={order.orderId} festive={festiveDate(Date.parse(order.paidAt))} historyLine />
                   )}
                   <b
                     data-ready={

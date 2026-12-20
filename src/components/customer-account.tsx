@@ -84,6 +84,7 @@ function Preferences({
       <p>
         Select the messages you want from MealDeck. Each option is separate and off by default.
         Email verification and essential order updates do not require marketing consent.
+        Leave offers unticked to opt out. You can change or withdraw each choice in your account at any time. Prize draw entry is independent of marketing choices.
       </p>
       <p className="md-account-preference-group-title">Choose the channels you want</p>
       <label>
