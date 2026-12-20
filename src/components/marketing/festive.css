@@ -33,18 +33,38 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 6px;
+  padding: 7px 0;
+  border-bottom: 1px solid #ce9f56;
 }
-.aa-top img {
-  width: 170px;
-  max-width: 65%;
+.aa-brand {
+  display: block;
+  background: #000;
+}
+.aa-brand img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.aa-brand:focus-visible {
+  outline: 2px solid #ffe1a6;
+  outline-offset: 2px;
+}
+.aa-top .aa-brand {
+  width: min(342px, calc(100% - 76px));
+  margin-right: min(40px, 10vw);
 }
 .aa-top button {
   position: absolute;
-  right: 8px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  color: #ffe3a7;
+  border-radius: 50%;
+  background: #1b1410;
+  border: 1px solid #997345;
   width: 44px;
   height: 44px;
-  color: white;
   font-size: 28px;
   cursor: pointer;
 }
@@ -125,16 +145,37 @@
 }
 .aa-strip {
   display: grid;
-  grid-template-columns: 145px minmax(0, 1fr) 185px;
-  gap: 20px;
+  grid-template-columns: 145px minmax(0, 1fr) clamp(230px, 22vw, 280px);
+  grid-template-areas: "prize copy brand" "prize copy actions";
+  gap: 10px 24px;
   align-items: center;
   padding: 14px max(4vw, (100vw - 1160px)/2);
   border-bottom: 1px solid #bb9048;
+}
+.aa-strip .aa-brand {
+  grid-area: brand;
+  border-radius: 14px;
+  border: 1px solid #b38b50;
+  overflow: hidden;
+  align-self: end;
+}
+.aa-strip .aa-actions {
+  grid-area: actions;
+  align-self: start;
+  margin: 0;
+}
+.aa-strip .aa-actions a {
+  flex-basis: 90px;
+  font-size: 13px;
+}
+.aa-strip .aa-text {
+  grid-area: copy;
 }
 .aa-strip > div:only-child {
   grid-column: 1/-1;
 }
 .aa-strip .aa-prize {
+  grid-area: prize;
   height: 128px;
   border-radius: 15px;
 }
@@ -143,12 +184,16 @@
 }
 @media (max-width: 850px) {
   .aa-strip {
-    grid-template-columns: 105px minmax(0, 1fr);
+    grid-template-columns: minmax(165px, 30%) minmax(0, 1fr);
+    grid-template-areas: "brand copy" "prize copy" "actions actions";
     gap: 10px;
     padding: 12px 16px;
   }
   .aa-strip .aa-prize {
-    height: 98px;
+    width: 118px;
+    justify-self: center;
+    align-self: start;
+    height: 102px;
   }
   .aa-strip .aa-actions {
     grid-column: 1/-1;
@@ -159,6 +204,18 @@
   .aa-strip {
     display: block;
     font-size: 13px;
+  }
+  .aa-strip .aa-brand {
+    background: black;
+    margin: -12px -16px 12px;
+    border: 0;
+    border-bottom: 1px solid #b38b50;
+    border-radius: 0;
+    padding: 6px 0;
+  }
+  .aa-strip .aa-brand img {
+    width: min(78%, 290px);
+    margin: auto;
   }
   .aa-strip .aa-prize {
     float: right;
