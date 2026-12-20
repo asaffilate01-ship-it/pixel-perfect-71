@@ -138,7 +138,11 @@ function Popup() {
       <Prize />
       <div className="aa-body">
         <b>✦ Festive giveaway ✦</b>
-        <h2 id="aa-title">Win the Ibraq Mega Diamond Collection</h2>
+        <h2 id="aa-title">
+          Win the Ibraq Mega
+          <br />
+          Diamond&nbsp;Collection
+        </h2>
         <p>21 Dec 2026 – 3 Jan 2027 · Ends 11:59pm UK</p>
         <p>
           <strong>Sign in and spend £10+</strong> after discounts, excluding delivery. One entry per
