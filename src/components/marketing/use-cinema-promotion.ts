@@ -5,7 +5,9 @@ import { cinemaPromoRefreshDelay, type CinemaPromoSnapshot } from "@/lib/mealdec
 /** A fresh server answer opens the next phase. Expire cached visible copy at its
  * own boundary (or on loss of server confirmation), rather than using Date.now().
  */
-export function useCinemaPromotion() {
+export function useCinemaPromotion(
+  load: () => Promise<CinemaPromoSnapshot> = getMealDeckCinemaPromotion,
+) {
   const [snapshot, setSnapshot] = useState<CinemaPromoSnapshot | null>(null);
   useEffect(() => {
     let disposed = false;
@@ -37,12 +39,14 @@ export function useCinemaPromotion() {
         refreshTimer = setTimeout(() => void refresh(), 30_000);
       }, 15_000);
       try {
-        const next = await getMealDeckCinemaPromotion();
+        const next = await load();
         if (disposed || request !== revision) return;
         clearTimers();
         const elapsed = performance.now() - started;
-        const remaining = next.nextTransitionAt === null ? Infinity :
-          Date.parse(next.nextTransitionAt) - Date.parse(next.serverNow) - elapsed;
+        const remaining =
+          next.nextTransitionAt === null
+            ? Infinity
+            : Date.parse(next.nextTransitionAt) - Date.parse(next.serverNow) - elapsed;
         // A response crossing a phase boundary is stale; request the new phase.
         if (remaining <= 0) {
           setSnapshot(null);
@@ -85,6 +89,6 @@ export function useCinemaPromotion() {
       window.removeEventListener("offline", invalidate);
       window.removeEventListener("online", onVisible);
     };
-  }, []);
+  }, [load]);
   return snapshot;
 }

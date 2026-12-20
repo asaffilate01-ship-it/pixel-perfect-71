@@ -1,3 +1,4 @@
+import { useFestive } from "@/components/marketing/festive";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -177,7 +178,8 @@ function MembershipNotice() {
   const entry = useCustomerEntryPolicy();
   // Preserve the original server-owned registration gate; never advertise
   // deferred registration or fall back to launch-weekend copy.
-  if (!entry || entry.emailRegistrationDeferred) return null;
+  const festive = useFestive();
+  if (!festive || festive.phase === "active" || !entry || entry.emailRegistrationDeferred) return null;
   return (
     <TimedMarketingNotice>
       <section className="md-own-driver-offer md-member-banner" aria-label="MealDeck membership and delivery">

@@ -1,3 +1,4 @@
+import { FestiveBanner } from "@/components/marketing/festive";
 import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
@@ -140,6 +141,7 @@ function LandingPage() {
     <div className="md-marketing-shell">
       <SiteHeader />
       <main>
+        <FestiveBanner popup />
         <MunchboxCinemaBanner />
         <section className="md-hero">
           <div className="md-hero-pattern" aria-hidden="true" />

@@ -1,3 +1,4 @@
+import { useFestive } from "@/components/marketing/festive";
 import { CinemaEntry } from "@/components/marketing/cinema-entry";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -267,6 +268,7 @@ function RoomShares({
 }
 
 export function GroupPaymentRoom({ routeRoomId }: { routeRoomId?: string }) {
+  const festive = useFestive();
   const identity = usePaymentIdentity();
   const payerKey =
     identity.mode +
@@ -821,7 +823,7 @@ export function GroupPaymentRoom({ routeRoomId }: { routeRoomId?: string }) {
                   {room.orderNumber && (
                     <p>Order <strong className="md-shared-handoff">{room.orderNumber}</strong></p>
                   )}
-                    {room.handoffCode && <CinemaEntry key={room.orderId} orderId={room.orderId} />}
+                    {room.handoffCode && <CinemaEntry festive={!!festive?.approved} key={room.orderId} orderId={room.orderId} />}
                   {room.handoffCode && (
                     <p>
                       Collection code{" "}

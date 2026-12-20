@@ -1,3 +1,6 @@
+import { FestiveCheckout } from "@/components/marketing/festive-checkout";
+import { Partner, useFestive } from "@/components/marketing/festive";
+import { festiveDate } from "@/lib/amar";
 import { includedVat } from "@/lib/luton-vat.mjs";
 import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
 import { CinemaEntry } from "@/components/marketing/cinema-entry";
@@ -863,6 +866,7 @@ function LaunchCheckoutView({
   const checkoutRequestId = useRef(0);
   const statusRequestId = useRef(0);
   const guestStateVersion = useRef(0);
+  const festive = useFestive()?.phase === "active";
   const registered = account?.status === "signed_in" && account.profile.registered;
   const checkoutMode = checkoutModeForEntry(selectedCheckoutMode, {
     hasOrder: !!orderId || !!whatsAppPaymentAttempt || !!whatsAppBoundMode,
@@ -1345,6 +1349,17 @@ function LaunchCheckoutView({
       /* The selection still applies to this screen. */
     }
   }
+  const festiveReminder = festive && !orderId && (
+    <FestiveCheckout
+      registered={!!registered}
+      member={checkoutMode === "member"}
+      locked={!!whatsAppBoundMode || !!whatsAppPaymentAttempt}
+      busy={busy}
+      returnTo={accountReturnTo}
+      selectMember={() => chooseCheckoutMode("member")}
+      quote={quote}
+    />
+  );
   async function saveGuestDetails() {
     if (busy || !guestEligible) return;
     if (whatsAppDraft && !whatsAppPrivacyAcknowledged) {
@@ -1994,7 +2009,10 @@ function LaunchCheckoutView({
                         </small>
                       </div>
                     )}
-                    {checkoutMode === "member" && receipt.verifiedPaid && !receipt.held && receipt.handoffCode && <CinemaEntry key={receipt.orderId} orderId={receipt.orderId} />}
+                    {checkoutMode === "member" && receipt.verifiedPaid && !receipt.held && receipt.handoffCode && <CinemaEntry key={receipt.orderId} orderId={receipt.orderId} festive={!!receipt.paidAt && festiveDate(Date.parse(receipt.paidAt))} />}
+                    {festive && receipt.verifiedPaid && !receipt.held && !receipt.completedAt && (
+                      <p className="aa-check">While you wait for your food, <Partner>explore Amar Attire</Partner></p>
+                    )}
                     {receipt.verifiedPaid && orderDisplayNumber(receipt.orderNumber, "") && (
                       <div className="md-checkout-order-code">
                         <span>Your order number</span>
@@ -2289,6 +2307,7 @@ function LaunchCheckoutView({
                       last 4 registration characters.
                     </p>
                   )}
+                  {!quote && festiveReminder}
                   {memberEntryVisible &&
                     (guestEligible || guestSession || checkoutMode === "guest") && (
                       <div
@@ -2491,7 +2510,7 @@ function LaunchCheckoutView({
                       )}
                       <Link
                         to="/account"
-                        search={{ returnTo: accountReturnTo, signin: 1 }}
+                        search={{ returnTo: accountReturnTo, ...(festive ? {} : { signin: 1 as const }) }}
                         className="md-checkout-primary"
                       >
                         {entryPolicy?.emailRegistrationDeferred !== false
@@ -3089,6 +3108,7 @@ function LaunchCheckoutView({
                             : "all required payments are confirmed"}
                           .
                         </p>
+                        {festiveReminder}
                         <label className="md-checkout-check md-checkout-review-ack">
                           <input
                             type="checkbox"

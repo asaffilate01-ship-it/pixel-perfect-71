@@ -1,3 +1,4 @@
+import { FestiveProvider, FestiveBanner } from "@/components/marketing/festive";
 import { MunchboxCinemaBanner } from "@/components/marketing/munchbox-cinema-banner";
 import { MobileTabBar } from "@/components/mobile-tab-bar";
 import { MealDeckCookieChoices } from "@/components/mealdeck-cookie-choices";
@@ -223,8 +224,11 @@ function RootComponent() {
           {/* The URL can change before the outgoing route unmounts. Keep its
               context in place throughout navigation, including delayed loads. */}
           <ArcadeProgressProvider>
+            <FestiveProvider internal={internal}>
+            {!internal && !offersPage && pathname !== "/" && <FestiveBanner popup={pathname === "/luton"} />}
             {!internal && pathname !== "/" && !offersPage && <MunchboxCinemaBanner compact />}
             <Outlet />
+            </FestiveProvider>
           </ArcadeProgressProvider>
         </div>
         {!internal && !basketPage && <BackToTop />}
