@@ -4,8 +4,8 @@ import { WhatsAppOrderLink } from "@/components/whatsapp-order-link";
 import { MEALDECK_OPEN_COOKIE_SETTINGS } from "@/components/mealdeck-cookie-choices";
 import { MealDeckLogo } from "@/components/mealdeck-logo";
 import { MEALDECK_BUSINESS } from "@/lib/business-identity";
-import { MEALDECK_LUTON_WEEKLY_HOURS } from "@/lib/mealdeck-launch-schedule";
-import { LutonTodayHours } from "@/components/luton-today-hours";
+import { MEALDECK_LUTON_HOURS_ROWS } from "@/lib/mealdeck-launch-schedule";
+import { LutonSpecialOpenings, LutonTodayHours } from "@/components/luton-today-hours";
 import deliverooLogo from "@/assets/deliveroo-app.png.asset.json";
 import uberEatsLogo from "@/assets/ubereats-app.png.asset.json";
 import justEatLogo from "@/assets/justeat-app.png.asset.json";
@@ -64,12 +64,13 @@ export function SiteFooter() {
             <p>314–318 Selbourne Road</p>
             <p>Luton · LU4 8NU</p>
             <p>Opening hours</p>
-            {MEALDECK_LUTON_WEEKLY_HOURS.map((row) => (
+            {MEALDECK_LUTON_HOURS_ROWS.map((row) => (
               <p key={row.shortDays}>
                 {row.shortDays} · {row.hoursLabel}
               </p>
             ))}
             <p>All times are UK local time.</p>
+            <LutonSpecialOpenings as="p" />
             <LutonTodayHours variant="footer" />
             <p>Order direct for collection, kerbside or eligible local delivery during opening hours.</p>
             <p>Free direct delivery within 4 km of LU4 8NU on orders of £15+ after discounts. Check current availability at checkout.</p>

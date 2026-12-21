@@ -7,7 +7,14 @@ import {
   MEALDECK_LAUNCH_DAYS,
   MEALDECK_LAUNCH_TIME_ZONE,
   isMealDeckLutonRegularHoursAt,
+  isMealDeckLutonClosedDayAt,
+  mealDeckLutonHoursOn,
+  mealDeckLutonSpecialOpeningsNote,
+  mealDeckLutonUpcomingSpecialOpenings,
   MEALDECK_LUTON_HOURS_LABEL,
+  MEALDECK_LUTON_HOURS_PROSE,
+  MEALDECK_LUTON_HOURS_ROWS,
+  MEALDECK_LUTON_SPECIAL_OPENINGS,
 } from "../src/lib/mealdeck-launch-schedule";
 
 describe("MealDeck's confirmed Luton launch hours", () => {
@@ -92,27 +99,97 @@ describe("MealDeck's confirmed Luton launch hours", () => {
 });
 
 
-describe("regular Luton hours (owner update 9 Nov 2026)", () => {
-  test("Monday to Thursday opens 5pm and closes 11pm UK time", () => {
-    // Mon 9 Nov 2026 (GMT)
-    expect(isMealDeckLutonRegularHoursAt(Date.parse("2026-11-09T16:59:59Z"))).toBe(false);
-    expect(isMealDeckLutonRegularHoursAt(Date.parse("2026-11-09T17:00:00Z"))).toBe(true);
-    expect(isMealDeckLutonRegularHoursAt(Date.parse("2026-11-12T22:59:59Z"))).toBe(true);
-    expect(isMealDeckLutonRegularHoursAt(Date.parse("2026-11-12T23:00:00Z"))).toBe(false);
-    expect(isMealDeckLutonRegularHoursAt(Date.parse("2026-11-12T16:30:00Z"))).toBe(false);
+describe("regular Luton hours (Mondays closed, owner correction 21 Dec 2026)", () => {
+  const open = (iso: string) => isMealDeckLutonRegularHoursAt(Date.parse(iso));
+  test("Tuesday to Thursday opens 5pm and closes 11pm UK time", () => {
+    // Tue 10 Nov 2026 (GMT)
+    expect(open("2026-11-10T16:59:59Z")).toBe(false);
+    expect(open("2026-11-10T17:00:00Z")).toBe(true);
+    expect(open("2026-11-12T22:59:59Z")).toBe(true);
+    expect(open("2026-11-12T23:00:00Z")).toBe(false);
+    expect(open("2026-11-12T16:30:00Z")).toBe(false);
   });
   test("Friday to Sunday opens 4pm and closes 11pm UK time", () => {
-    expect(isMealDeckLutonRegularHoursAt(Date.parse("2026-11-13T15:59:59Z"))).toBe(false);
-    expect(isMealDeckLutonRegularHoursAt(Date.parse("2026-11-13T16:00:00Z"))).toBe(true);
-    expect(isMealDeckLutonRegularHoursAt(Date.parse("2026-11-15T16:30:00Z"))).toBe(true);
-    expect(isMealDeckLutonRegularHoursAt(Date.parse("2026-11-15T23:00:00Z"))).toBe(false);
+    expect(open("2026-11-13T15:59:59Z")).toBe(false);
+    expect(open("2026-11-13T16:00:00Z")).toBe(true);
+    expect(open("2026-11-15T16:30:00Z")).toBe(true);
+    expect(open("2026-11-15T23:00:00Z")).toBe(false);
   });
   test("uses UK summer time", () => {
     // Fri 5 Jun 2026, BST: 4pm local = 15:00Z
-    expect(isMealDeckLutonRegularHoursAt(Date.parse("2026-06-05T15:00:00Z"))).toBe(true);
-    expect(isMealDeckLutonRegularHoursAt(Date.parse("2026-06-05T14:59:59Z"))).toBe(false);
+    expect(open("2026-06-05T15:00:00Z")).toBe(true);
+    expect(open("2026-06-05T14:59:59Z")).toBe(false);
   });
-  test("shows the confirmed label", () => {
-    expect(MEALDECK_LUTON_HOURS_LABEL).toBe("Mon–Thu 5pm–11pm · Fri–Sun 4pm–11pm · UK time");
+  test("a regular Monday is closed all day, winter and summer", () => {
+    for (const iso of [
+      "2026-11-09T18:00:00Z",
+      "2026-12-14T18:00:00Z",
+      "2027-01-11T00:00:00Z",
+      "2027-01-11T17:00:00Z",
+      "2027-01-11T22:59:59Z",
+      "2027-01-18T18:00:00Z",
+      "2027-06-21T17:00:00Z", // 6pm BST
+      "2027-12-20T18:00:00Z", // a year after the first special Monday
+      "2027-12-27T18:00:00Z",
+    ]) {
+      expect(open(iso)).toBe(false);
+      expect(isMealDeckLutonClosedDayAt(Date.parse(iso))).toBe(true);
+    }
+  });
+  test("only 21 Dec, 28 Dec and 4 Jan open on a Monday, 5pm–11pm", () => {
+    expect(MEALDECK_LUTON_SPECIAL_OPENINGS.map((day) => day.date)).toEqual([
+      "2026-12-21",
+      "2026-12-28",
+      "2027-01-04",
+    ]);
+    for (const date of ["2026-12-21", "2026-12-28", "2027-01-04"]) {
+      expect(open(`${date}T16:59:59Z`)).toBe(false);
+      expect(open(`${date}T17:00:00Z`)).toBe(true);
+      expect(open(`${date}T22:59:59Z`)).toBe(true);
+      expect(open(`${date}T23:00:00Z`)).toBe(false);
+      // Not a closed day at any hour, so the server check leaves it alone.
+      expect(isMealDeckLutonClosedDayAt(Date.parse(`${date}T09:00:00Z`))).toBe(false);
+      expect(mealDeckLutonHoursOn(date)).toMatchObject({ weekday: "Monday", special: true });
+    }
+    expect(mealDeckLutonHoursOn("2027-01-11")).toEqual({ weekday: "Monday", open: null, special: false });
+    expect(mealDeckLutonHoursOn("2027-02-30")).toBeNull();
+  });
+  test("the closed day follows the UK date across midnight and summer time", () => {
+    // Sunday 10 Jan 2027: open until 11pm, then Monday 11 Jan starts at midnight.
+    expect(open("2027-01-10T22:59:59Z")).toBe(true);
+    expect(isMealDeckLutonClosedDayAt(Date.parse("2027-01-10T23:59:59Z"))).toBe(false);
+    expect(isMealDeckLutonClosedDayAt(Date.parse("2027-01-11T00:00:00Z"))).toBe(true);
+    expect(isMealDeckLutonClosedDayAt(Date.parse("2027-01-11T23:59:59Z"))).toBe(true);
+    // Tuesday 12 Jan is a normal day again.
+    expect(isMealDeckLutonClosedDayAt(Date.parse("2027-01-12T00:00:00Z"))).toBe(false);
+    expect(open("2027-01-12T17:00:00Z")).toBe(true);
+    // Summer: 23:00Z on Sunday 20 Jun 2027 is already Monday in the UK.
+    expect(isMealDeckLutonClosedDayAt(Date.parse("2027-06-20T22:59:59Z"))).toBe(false);
+    expect(isMealDeckLutonClosedDayAt(Date.parse("2027-06-20T23:00:00Z"))).toBe(true);
+    expect(isMealDeckLutonClosedDayAt(Date.parse("2027-06-21T22:59:59Z"))).toBe(true);
+    expect(isMealDeckLutonClosedDayAt(Date.parse("2027-06-21T23:00:00Z"))).toBe(false);
+    // A bad clock is never reported as a closed day (callers reject it themselves).
+    expect(isMealDeckLutonClosedDayAt(Number.NaN)).toBe(false);
+  });
+  test("special dates leave the public note by themselves and nothing is promoted after 4 Jan", () => {
+    const note = (iso: string) => mealDeckLutonSpecialOpeningsNote(Date.parse(iso));
+    expect(note("2026-12-21T18:00:00Z")).toBe("Special Monday openings: 21 Dec, 28 Dec and 4 Jan, 5pm–11pm.");
+    expect(note("2026-12-21T23:00:00Z")).toBe("Special Monday openings: 28 Dec and 4 Jan, 5pm–11pm.");
+    expect(note("2027-01-04T22:59:00Z")).toBe("Special Monday opening: 4 Jan, 5pm–11pm.");
+    expect(note("2027-01-04T23:00:00Z")).toBeNull();
+    expect(note("2027-01-11T18:00:00Z")).toBeNull();
+    expect(note("2027-12-21T18:00:00Z")).toBeNull();
+    expect(mealDeckLutonUpcomingSpecialOpenings(Number.NaN)).toEqual([]);
+  });
+  test("shows the confirmed label and wording", () => {
+    expect(MEALDECK_LUTON_HOURS_LABEL).toBe("Mon closed · Tue–Thu 5pm–11pm · Fri–Sun 4pm–11pm · UK time");
+    expect(MEALDECK_LUTON_HOURS_PROSE).toBe(
+      "Closed on Mondays. Tuesday to Thursday, 5pm–11pm; Friday to Sunday, 4pm–11pm. All times are UK local time.",
+    );
+    expect(MEALDECK_LUTON_HOURS_ROWS.map((row) => `${row.shortDays} ${row.hoursLabel}`)).toEqual([
+      "Mon Closed",
+      "Tue–Thu 5pm–11pm",
+      "Fri–Sun 4pm–11pm",
+    ]);
   });
 });

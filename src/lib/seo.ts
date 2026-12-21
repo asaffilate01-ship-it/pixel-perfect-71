@@ -1,5 +1,9 @@
 import { MEALDECK_BUSINESS } from "./business-identity";
-import { MEALDECK_LAUNCH_DAYS, MEALDECK_LUTON_WEEKLY_HOURS } from "./mealdeck-launch-schedule";
+import {
+  MEALDECK_LAUNCH_DAYS,
+  MEALDECK_LUTON_SPECIAL_OPENINGS,
+  MEALDECK_LUTON_WEEKLY_HOURS,
+} from "./mealdeck-launch-schedule";
 import { MEALDECK_MENU_PAGES, type MealDeckMenuPage } from "./mealdeck-menu-seo";
 
 export const SITE_URL = "https://mealdeck.co.uk";
@@ -114,20 +118,32 @@ export const lutonBusiness = {
     postalCode: "LU4 8NU",
     addressCountry: "GB",
   },
-  // Regular weekly hours. Static SEO cannot assert live ordering availability.
+  // Regular weekly hours: Monday is absent because regular Mondays are closed.
+  // Static SEO cannot assert live ordering availability.
   openingHoursSpecification: MEALDECK_LUTON_WEEKLY_HOURS.map((row) => ({
     "@type": "OpeningHoursSpecification",
     dayOfWeek: [...row.schemaDays],
     opens: `${row.opens}:00`,
     closes: `${row.closes}:00`,
   })),
-  specialOpeningHoursSpecification: MEALDECK_LAUNCH_DAYS.map((day) => ({
-    "@type": "OpeningHoursSpecification",
-    validFrom: day.date,
-    validThrough: day.date,
-    opens: day.opensAt.slice(11, 19),
-    closes: day.closesAt.slice(11, 19),
-  })),
+  // Each entry is bound to its own single date, so none of them can outlive it.
+  specialOpeningHoursSpecification: [
+    ...MEALDECK_LAUNCH_DAYS.map((day) => ({
+      "@type": "OpeningHoursSpecification",
+      validFrom: day.date,
+      validThrough: day.date,
+      opens: day.opensAt.slice(11, 19),
+      closes: day.closesAt.slice(11, 19),
+    })),
+    ...MEALDECK_LUTON_SPECIAL_OPENINGS.map((day) => ({
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: "Monday",
+      validFrom: day.date,
+      validThrough: day.date,
+      opens: `${day.opens}:00`,
+      closes: `${day.closes}:00`,
+    })),
+  ],
 };
 
 // A future location is an informational page, not an operating Restaurant.

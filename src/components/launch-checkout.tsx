@@ -1,3 +1,4 @@
+import { MEALDECK_LUTON_HOURS_PROSE } from "@/lib/mealdeck-launch-schedule";
 import { FestiveCheckout } from "@/components/marketing/festive-checkout";
 import { Partner, useFestive } from "@/components/marketing/festive";
 import { festiveDate } from "@/lib/amar";
@@ -216,6 +217,7 @@ type CheckoutStatus = {
   fulfilments?: Fulfilment[];
   prelaunchVerification?: boolean;
   staffVoucherEligible?: boolean;
+  closedToday?: boolean;
   openingOffer: MealDeckOpeningOffer;
   guestCheckout: GuestCheckoutState;
   kitchen: KitchenAvailability | null;
@@ -275,6 +277,10 @@ function KitchenAvailabilityNotice({
   if (!current) {
     heading = "We can't confirm ordering availability";
     message = "Check your connection to see the latest availability.";
+  } else if (status.closedToday === true) {
+    tone = "closed";
+    heading = "MealDeck Luton is closed today";
+    message = `${MEALDECK_LUTON_HOURS_PROSE} You can still browse and keep your basket for when we next open.`;
   } else if (kitchen?.state === "paused") {
     tone = "paused";
     heading = "Ordering is temporarily paused";

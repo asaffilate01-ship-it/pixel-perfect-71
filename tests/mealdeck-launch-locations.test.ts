@@ -114,7 +114,7 @@ describe("the first MealDeck launch is Luton only", () => {
     expect(lutonBusiness.openingHoursSpecification).toEqual([
       {
         "@type": "OpeningHoursSpecification",
-        dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday"],
+        dayOfWeek: ["Tuesday", "Wednesday", "Thursday"],
         opens: "17:00:00",
         closes: "23:00:00",
       },
@@ -136,6 +136,10 @@ describe("the first MealDeck launch is Luton only", () => {
       ["2026-11-06", "2026-11-06", "15:00:00", "00:00:00"],
       ["2026-11-07", "2026-11-07", "15:00:00", "00:00:00"],
       ["2026-11-08", "2026-11-08", "15:00:00", "23:00:00"],
+      // The only Monday openings: three single dates, none of them recurring.
+      ["2026-12-21", "2026-12-21", "17:00:00", "23:00:00"],
+      ["2026-12-28", "2026-12-28", "17:00:00", "23:00:00"],
+      ["2027-01-04", "2027-01-04", "17:00:00", "23:00:00"],
     ]);
   });
 });

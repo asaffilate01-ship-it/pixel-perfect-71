@@ -70,6 +70,7 @@ function fixture() {
     notesAvailable: true,
     notesEcho: "echo" as "echo" | "missing" | "different",
     kitchen: { state: "online", collectionEstimateMinutes: 25 } as unknown,
+    serverNow: "2026-11-06T16:00:00Z",
   };
   let receiptHash: string | null = null;
   const error = (message: string) => Response.json({ message, code: "P0001" }, { status: 400 });
@@ -100,7 +101,7 @@ function fixture() {
           startsAt: "2026-11-06T15:00:00Z",
           endsAt: "2026-11-08T23:00:00Z",
           timezone: "Europe/London",
-          serverNow: "2026-11-06T16:00:00Z",
+          serverNow: state.serverNow,
         },
       });
     if (name === "mealdeck_begin_guest_session") {
@@ -474,6 +475,55 @@ describe("guest checkout private browser capability", () => {
         ).available,
       ).toBe(false);
     }
+  });
+  test("a regular Monday refuses every new order while the kitchen is Online; special Mondays and other days are untouched", async () => {
+    const f = fixture();
+    const cookie = await f.start();
+    const prepares = () => f.calls.filter((call) => /prepare.*stripe_order/.test(call.name)).length;
+    const quotes = () => f.calls.filter((call) => /create_.*quote/.test(call.name)).length;
+    // Closed: Monday 11 Jan 2027 at midnight, 6pm and 11:59pm; a summer Monday; a Monday a year on.
+    for (const serverNow of [
+      "2027-01-11T00:00:00Z",
+      "2027-01-11T18:00:00Z",
+      "2027-01-11T23:59:59Z",
+      "2027-06-21T17:00:00Z",
+      "2027-12-20T18:00:00Z",
+    ]) {
+      f.state.serverNow = serverNow;
+      const status = await readOnlineCheckoutStatus(env, f.fetcher);
+      expect(status.kitchen?.state).toBe("online");
+      expect(status).toMatchObject({ available: false, closedToday: true });
+      expect(status.guestCheckout.eligible).toBe(false);
+      const before = [quotes(), prepares()];
+      for (const body of [contact, selection(), pay]) {
+        const response = await f.post(body, cookie);
+        expect(response.status).toBe(503);
+        expect((await response.json()).error).toBe("closed_today");
+      }
+      const member = await f.post(selection(), cookie, { Authorization: `Bearer ${"m".repeat(40)}` });
+      expect(member.status).toBe(503);
+      // Nothing reached the database: no quote, no payment preparation.
+      expect([quotes(), prepares()]).toEqual(before);
+    }
+    // Open: the three special Mondays, the Sunday before and the Tuesday after.
+    for (const serverNow of [
+      "2026-12-21T18:00:00Z",
+      "2026-12-28T18:00:00Z",
+      "2027-01-04T18:00:00Z",
+      "2027-01-10T18:00:00Z",
+      "2027-01-10T23:59:59Z",
+      "2027-01-12T00:00:00Z",
+      "2027-01-12T18:00:00Z",
+    ]) {
+      f.state.serverNow = serverNow;
+      const status = await readOnlineCheckoutStatus(env, f.fetcher);
+      expect(status.available).toBe(true);
+      expect(status.closedToday).toBeUndefined();
+      expect((await f.post(selection(), cookie)).status).toBe(200);
+    }
+    // A staff pause still wins on an open day.
+    f.state.kitchen = { state: "paused", collectionEstimateMinutes: 25 };
+    expect((await (await f.post(selection(), cookie)).json()).error).toBe("kitchen_paused");
   });
   test("pause and close refuse fresh member/guest checkout while keeping an existing receipt accessible", async () => {
     const f = fixture();

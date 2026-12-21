@@ -52,12 +52,28 @@ export function lutonTradingStatus(
   today: MealDeckLutonToday | null,
   answer: LutonTradingAnswer | null,
 ): LutonTradingStatus {
+  if (today?.phase === "closed" && (!answer || !answer.kitchen))
+    return {
+      tone: "stopped",
+      text: "Closed today",
+      openNow: false,
+      staffNote: "Luton is closed today, so the website takes no new orders. Tickets on this screen are unaffected.",
+    };
   if (!today || !answer || !answer.kitchen)
     return {
       tone: "unknown",
       text: "Live status not confirmed",
       openNow: false,
       staffNote: "The website's ordering state could not be read. Tickets on this screen are unaffected.",
+    };
+  if (today.phase === "closed")
+    return {
+      tone: "stopped",
+      text: "Closed today",
+      openNow: false,
+      staffNote: answer.available
+        ? "Luton is closed today, but the website answered that it is taking orders. Choose Closed."
+        : "Luton is closed today, so the website takes no new orders. Tickets on this screen are unaffected.",
     };
   const state = answer.kitchen.state;
   const inHours = today.phase === "open";

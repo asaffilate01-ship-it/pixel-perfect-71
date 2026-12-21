@@ -216,13 +216,21 @@ describe("structured data reflects confirmed launch facts", () => {
         opens: "15:00:00",
         closes: "23:00:00",
       },
+      ...["2026-12-21", "2026-12-28", "2027-01-04"].map((date) => ({
+        validFrom: date,
+        validThrough: date,
+        opens: "17:00:00",
+        closes: "23:00:00",
+      })),
     ]);
+    // Regular Mondays are closed: no weekly row may name Monday.
+    expect(JSON.stringify(lutonBusiness.openingHoursSpecification)).not.toContain("Monday");
     // Regular hours have since been confirmed for Luton. These schema rows
     // describe the published schedule, not a claim that checkout is open now.
     expect(lutonBusiness.openingHoursSpecification).toEqual([
       {
         "@type": "OpeningHoursSpecification",
-        dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday"],
+        dayOfWeek: ["Tuesday", "Wednesday", "Thursday"],
         opens: "17:00:00",
         closes: "23:00:00",
       },

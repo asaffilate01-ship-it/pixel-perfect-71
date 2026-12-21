@@ -45,7 +45,7 @@ Turn-by-turn navigation **for the driver** is not the same thing as live **custo
 ## Phase D — group ordering and schedules
 
 - Group rooms: two verified participant devices, invite expiry (3 minutes), unplaced room expiry (30 minutes), per-participant unpaid draft expiry follow-up (issue #210), split/organiser payment, one fully funded KDS release, receipt and handover closure. Never delete partially paid orders.
-- Scheduled orders: user slot picker and payment-authoritative persistence are not yet available. Build with actual Mon–Thu 17:00 / Fri–Sun 16:00 kitchen hours and London DST; 15-minute slots, paid-time revalidation, KDS prep labels, and group scheduling. Do not advertise scheduling until Stripe + KDS acceptance passes.
+- Scheduled orders: user slot picker and payment-authoritative persistence are not yet available. Build with actual Tue–Thu 17:00 / Fri–Sun 16:00 kitchen hours, regular Mondays closed (dated special Mondays only), hours and London DST; 15-minute slots, paid-time revalidation, KDS prep labels, and group scheduling. Do not advertise scheduling until Stripe + KDS acceptance passes.
 - NHS/Blue Light/educator discounts remain OFF until a verified provider and commercial offer are approved; never use self-declared category for an active discount.
 
 ## Phase E — WhatsApp and marketplace Sunmi

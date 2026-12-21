@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { mealDeckLutonTodayAt, type MealDeckLutonToday } from "@/lib/mealdeck-launch-schedule";
+import {
+  mealDeckLutonSpecialOpeningsNote,
+  mealDeckLutonTodayAt,
+  type MealDeckLutonToday,
+} from "@/lib/mealdeck-launch-schedule";
 import {
   lutonTradingStatus,
   parseLutonTradingAnswer,
@@ -94,12 +98,14 @@ export function LutonTodayBadge({
   pending?: boolean;
 }) {
   if (!today) return null;
+  // A closed day needs no live answer: the label already says Closed.
+  const closed = today.phase === "closed";
   const body = (
     <>
-      <i className={`md-today-dot is-${pending ? "unknown" : status.tone}`} aria-hidden="true" />
+      <i className={`md-today-dot is-${closed ? "stopped" : pending ? "unknown" : status.tone}`} aria-hidden="true" />
       <span>
         Today: <b>{today.label}</b>
-        {!pending && <> · <span className="md-today-state">{status.text}</span></>}
+        {!pending && !closed && <> · <span className="md-today-state">{status.text}</span></>}
       </span>
     </>
   );
@@ -107,7 +113,10 @@ export function LutonTodayBadge({
     return (
       <div className="md-ops-card md-today md-today-staff px-3 py-2 text-sm" role="status" aria-label="Luton hours today">
         <p className="md-today-line font-bold">{body}</p>
-        {!pending && status.staffNote && <p className="md-ops-muted mt-1 text-xs">{status.staffNote}</p>}
+        {today.special && (
+          <p className="md-ops-muted mt-1 text-xs">Special Monday opening. Regular Mondays are closed.</p>
+        )}
+        {(closed || !pending) && status.staffNote && <p className="md-ops-muted mt-1 text-xs">{status.staffNote}</p>}
       </div>
     );
   return variant === "hero" ? (
@@ -122,4 +131,21 @@ export function LutonTodayHours({ variant }: { variant: "hero" | "footer" | "sta
   const trading = useLutonTrading();
   if (!trading) return null;
   return <LutonTodayBadge today={trading.today} status={trading.status} variant={variant} pending={trading.pending} />;
+}
+
+/**
+ * The dated special Monday openings still ahead. Read from the device clock
+ * after the page loads, so a stored or cached page never shows a past date,
+ * and nothing is shown once the last one has ended.
+ */
+export function LutonSpecialOpenings({ as: Tag, className }: { as: "p" | "span"; className?: string }) {
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    const read = () => setNote(mealDeckLutonSpecialOpeningsNote(Date.now()));
+    read();
+    const timer = window.setInterval(read, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  if (!note) return null;
+  return <Tag className={className ? `md-special-openings ${className}` : "md-special-openings"}>{note}</Tag>;
 }

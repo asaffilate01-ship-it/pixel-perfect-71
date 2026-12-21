@@ -20,28 +20,61 @@ const answer = (
 });
 
 describe("Luton Monday hours", () => {
-  test("Monday is open 5pm–11pm UK time: before, during and after", () => {
-    // Monday 21 December 2026, GMT.
-    expect(at("2026-12-21T16:59:59Z")).toMatchObject({ label: "Monday · 5pm–11pm", phase: "before" });
+  test("a special Monday is open 5pm–11pm UK time: before, during and after", () => {
+    // Monday 21 December 2026, GMT: one of the three dated openings.
+    expect(at("2026-12-21T16:59:59Z")).toMatchObject({ label: "Monday · 5pm–11pm", phase: "before", special: true });
     expect(at("2026-12-21T17:00:00Z")).toMatchObject({ label: "Monday · 5pm–11pm", phase: "open" });
     expect(at("2026-12-21T22:59:59Z")?.phase).toBe("open");
     expect(at("2026-12-21T23:00:00Z")).toMatchObject({ weekday: "Monday", phase: "after" });
     expect(at("2026-12-21T00:00:00Z")).toMatchObject({ weekday: "Monday", phase: "before" });
+    expect(at("2026-12-28T18:00:00Z")).toMatchObject({ label: "Monday · 5pm–11pm", phase: "open", special: true });
+    expect(at("2027-01-04T18:00:00Z")).toMatchObject({ label: "Monday · 5pm–11pm", phase: "open", special: true });
   });
 
-  test("UK summer time moves the Monday window by an hour in UTC", () => {
-    // Monday 22 June 2026, BST: 5pm local is 16:00Z, 11pm local is 22:00Z.
-    expect(at("2026-06-22T15:59:59Z")).toMatchObject({ label: "Monday · 5pm–11pm", phase: "before" });
-    expect(at("2026-06-22T16:00:00Z")?.phase).toBe("open");
-    expect(at("2026-06-22T21:59:59Z")?.phase).toBe("open");
-    expect(at("2026-06-22T22:00:00Z")?.phase).toBe("after");
+  test("a regular Monday is closed, including Monday 11 January 2027 and summer Mondays", () => {
+    for (const iso of ["2027-01-11T18:00:00Z", "2026-12-14T18:00:00Z", "2027-06-21T17:30:00Z"])
+      expect(at(iso)).toMatchObject({ label: "Monday · Closed", hoursLabel: "Closed", phase: "closed", special: false });
     // 23:30Z on Sunday is already Monday in the UK during summer time.
-    expect(at("2026-06-21T23:30:00Z")).toMatchObject({ weekday: "Monday", phase: "before" });
+    expect(at("2026-06-21T23:30:00Z")).toMatchObject({ weekday: "Monday", phase: "closed" });
+    expect(at("2026-06-21T21:30:00Z")).toMatchObject({ label: "Sunday · 4pm–11pm", phase: "open" });
   });
 
-  test("other days keep their own hours and a bad clock gives nothing", () => {
+  test("the days around a closed Monday keep their own hours and a bad clock gives nothing", () => {
+    expect(at("2027-01-10T18:00:00Z")).toMatchObject({ label: "Sunday · 4pm–11pm", phase: "open", special: false });
+    expect(at("2027-01-12T18:00:00Z")).toMatchObject({ label: "Tuesday · 5pm–11pm", phase: "open", special: false });
     expect(at("2026-12-25T16:00:00Z")?.label).toBe("Friday · 4pm–11pm");
     expect(mealDeckLutonTodayAt(Number.NaN)).toBeNull();
+  });
+});
+
+describe("Closed Monday", () => {
+  const closed = at("2027-01-11T18:00:00Z");
+  test("never says open, whatever the kitchen switch or the website answers", () => {
+    for (const state of ["online", "busy", "paused", "closed"] as const)
+      expect(lutonTradingStatus(closed, answer(state))).toMatchObject({ text: "Closed today", openNow: false });
+    expect(lutonTradingStatus(closed, null)).toMatchObject({ text: "Closed today", openNow: false });
+    expect(lutonTradingStatus(closed, answer("online", true)).staffNote).toContain("Choose Closed");
+  });
+  test("shows Closed once, with no live state, even before the first read", () => {
+    const html = renderToStaticMarkup(
+      <LutonTodayBadge today={closed} status={lutonTradingStatus(closed, null)} variant="hero" pending />,
+    );
+    expect(html).toContain("Monday · Closed");
+    expect(html).not.toMatch(/Open now|Closed today|not confirmed|5pm/);
+    const staff = renderToStaticMarkup(
+      <LutonTodayBadge today={closed} status={lutonTradingStatus(closed, answer("online", false))} variant="staff" />,
+    );
+    expect(staff).toContain("takes no new orders");
+  });
+  test("a special Monday is marked for staff only", () => {
+    const today = at("2026-12-28T18:00:00Z");
+    const status = lutonTradingStatus(today, answer("online"));
+    expect(renderToStaticMarkup(<LutonTodayBadge today={today} status={status} variant="staff" />)).toContain(
+      "Special Monday opening",
+    );
+    expect(renderToStaticMarkup(<LutonTodayBadge today={today} status={status} variant="hero" />)).not.toContain(
+      "Special Monday opening",
+    );
   });
 });
 
@@ -133,6 +166,6 @@ describe("where the label appears", () => {
     expect(hook).not.toMatch(/api\/ops|market|hubrise/i);
     const settings = readFileSync("src/components/ops/checkout-launch-settings.tsx", "utf8");
     expect(settings).not.toContain("until regular opening hours are");
-    expect(settings).toContain("MEALDECK_LUTON_WEEKLY_HOURS");
+    expect(settings).toContain("MEALDECK_LUTON_HOURS_ROWS");
   });
 });

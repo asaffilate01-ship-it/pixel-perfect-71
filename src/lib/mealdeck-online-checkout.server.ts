@@ -1,3 +1,4 @@
+import { isMealDeckLutonClosedDayAt } from "./mealdeck-launch-schedule";
 import { lutonReceiptTracking } from "./mealdeck-luton-receipt-tracking.server";
 import { createHash } from "node:crypto";
 import { parseCustomerCommsAction } from "./mealdeck-order-comms";
@@ -246,6 +247,8 @@ export type MealDeckOnlineCheckoutStatus = {
   guestCheckout: GuestCheckoutState;
   kitchen: KitchenAvailability | null;
   prelaunchVerification: boolean;
+  /** The server's UK date is a day Luton does not open; no new orders. */
+  closedToday?: boolean;
   staffVoucherEligible?: boolean;
 };
 
@@ -321,7 +324,13 @@ export async function readOnlineCheckoutStatus(
       serverNow >= verificationStartsAt &&
       serverNow < verificationExpiresAt;
     const stripe = readMealDeckStripeConfig(env);
+    // Regular Mondays are closed. The staff Online switch cannot open a day
+    // the kitchen does not trade: the database clock decides the UK date, and
+    // only the dated special Mondays are exempt.
+    const closedToday = isMealDeckLutonClosedDayAt(serverNow);
     const available =
+      Number.isFinite(serverNow) &&
+      !closedToday &&
       state["channelOpen"] === true &&
       kitchen !== null &&
       kitchenAcceptsNewOrders(kitchen.state) &&
@@ -351,6 +360,7 @@ export async function readOnlineCheckoutStatus(
     return {
       ...base,
       ...(staffVoucherEligible ? { staffVoucherEligible: true } : {}),
+      ...(closedToday ? { closedToday: true } : {}),
       fulfilments: localDeliveryReady ? ["pickup", "curbside", "delivery"] : ["pickup", "curbside"],
       openingOffer,
       available,
@@ -381,6 +391,12 @@ export async function readRequestOnlineCheckoutStatus(
 }
 
 function newOrderingUnavailable(status: MealDeckOnlineCheckoutStatus): CheckoutProblem {
+  if (status.closedToday)
+    return new CheckoutProblem(
+      "closed_today",
+      "MealDeck Luton is closed today. Check the opening hours and order when we next open.",
+      503,
+    );
   if (status.kitchen?.state === "paused")
     return new CheckoutProblem(
       "kitchen_paused",
@@ -522,7 +538,7 @@ export async function handleOnlineCheckoutRequest(
       requireGuestOrigin(request);
       const details = normaliseGuestInput(input);
       const status = await readOnlineCheckoutStatus(env, fetcher);
-      if (status.kitchen?.state === "paused" || status.kitchen?.state === "closed")
+      if (status.closedToday || status.kitchen?.state === "paused" || status.kitchen?.state === "closed")
         throw newOrderingUnavailable(status);
       if (!status.guestCheckout.eligible)
         throw new CheckoutProblem(

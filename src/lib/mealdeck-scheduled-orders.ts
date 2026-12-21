@@ -1,3 +1,5 @@
+import { mealDeckLutonHoursOn } from "./mealdeck-launch-schedule";
+
 /**
  * Scheduled fulfilment policy for MealDeck Luton, evaluated with the timestamp
  * verified by Stripe. A browser-selected slot is only a request, never payment
@@ -71,10 +73,15 @@ function millisAtLondonMinute(day: LondonTime, minuteOfDay: number): number | nu
   return timestamp;
 }
 
-/** Pre-order opens at 13:00, but physical fulfilment cannot precede actual kitchen hours. */
-function lutonKitchenOpeningMinute(day: LondonTime): number {
-  const weekday = new Date(Date.UTC(day.year, day.month - 1, day.day)).getUTCDay();
-  return weekday >= 1 && weekday <= 4 ? 17 * 60 : 16 * 60;
+/**
+ * Pre-order opens at 13:00, but physical fulfilment cannot precede actual
+ * kitchen hours. Null on a day Luton does not open (a regular Monday).
+ */
+function lutonKitchenOpeningMinute(day: LondonTime): number | null {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const hours = mealDeckLutonHoursOn(`${day.year}-${pad(day.month)}-${pad(day.day)}`);
+  if (!hours?.open) return null;
+  return Number(hours.open.opens.slice(0, 2)) * 60 + Number(hours.open.opens.slice(3, 5));
 }
 
 function asInstant(value: Date | string | number): number {
@@ -96,11 +103,14 @@ export function mealDeckScheduledSlots(
   if (!day || !rule || day.hour * 60 + day.minute < MEALDECK_SCHEDULE_OPEN_MINUTE)
     return [];
   const result: MealDeckScheduledSlot[] = [];
-  // Meals cannot be prepared or handed out before Luton opens: Monday–Thursday
-  // 17:00, Friday–Sunday 16:00. Scheduling orders can still be PLACED from 13:00.
+  // Meals cannot be prepared or handed out before Luton opens: Tuesday–Thursday
+  // 17:00, Friday–Sunday 16:00, plus the dated special Mondays at 17:00. A
+  // closed day has no slots. Scheduling orders can still be PLACED from 13:00.
+  const opening = lutonKitchenOpeningMinute(day);
+  if (opening === null) return [];
   const firstMinute = Math.max(
     MEALDECK_SCHEDULE_OPEN_MINUTE + rule.leadMinutes,
-    lutonKitchenOpeningMinute(day) + rule.leadMinutes,
+    opening + rule.leadMinutes,
   );
   for (let minute = firstMinute; minute <= rule.lastMinute; minute += MEALDECK_SCHEDULE_STEP_MINUTES) {
     const fulfilmentAt = millisAtLondonMinute(day, minute);

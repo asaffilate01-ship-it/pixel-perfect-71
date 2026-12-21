@@ -17,7 +17,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { PwaInstallCard } from "@/components/pwa-install-card";
 import { approvedBrandLogos } from "@/lib/brand-logos";
-import { MEALDECK_LUTON_WEEKLY_HOURS } from "@/lib/mealdeck-launch-schedule";
+import { MEALDECK_LUTON_HOURS_ROWS } from "@/lib/mealdeck-launch-schedule";
 import { seo } from "@/lib/seo";
 import "@/styles.first-order.css";
 
@@ -77,7 +77,7 @@ function FirstOrderExplainer() {
           <div className="md-first-confirmed-launch">
             <p>Opening hours · UK time</p>
             <dl aria-label="Luton weekly opening hours">
-              {MEALDECK_LUTON_WEEKLY_HOURS.map((row) => (
+              {MEALDECK_LUTON_HOURS_ROWS.map((row) => (
                 <div key={row.shortDays}>
                   <dt>{row.shortDays}</dt>
                   <dd>{row.hoursLabel}</dd>

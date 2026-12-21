@@ -10,8 +10,8 @@ import {
   Save,
 } from "lucide-react";
 import { opsRpc } from "@/lib/mealdeck-ops-browser";
-import { MEALDECK_LUTON_WEEKLY_HOURS } from "@/lib/mealdeck-launch-schedule";
-import { LutonTodayHours } from "@/components/luton-today-hours";
+import { MEALDECK_LUTON_HOURS_ROWS } from "@/lib/mealdeck-launch-schedule";
+import { LutonSpecialOpenings, LutonTodayHours } from "@/components/luton-today-hours";
 import {
   kitchenAcceptsNewOrders,
   parseKitchenAvailabilityState,
@@ -276,25 +276,27 @@ export function CheckoutLaunchSettings({
             </p>
           )}
           <p className="text-sm md-ops-muted" id="checkout-availability-help">
-            Online and Busy accept new orders only when the kitchen is ready and opening hours
-            allow. Pause and Closed stop new orders and do not resume automatically. Existing paid
+            Online and Busy accept new orders only when the kitchen is ready and the day is an
+            opening day. Pause and Closed stop new orders and do not resume automatically. Existing paid
             orders continue on the kitchen display.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-2 text-sm md-ops-text">
               <strong>Regular Luton opening hours · UK time</strong>
               <dl className="grid gap-2">
-                {MEALDECK_LUTON_WEEKLY_HOURS.map((row) => (
+                {MEALDECK_LUTON_HOURS_ROWS.map((row) => (
                   <div key={row.shortDays} className="flex flex-wrap justify-between gap-2">
                     <dt>{row.days}</dt>
                     <dd>{row.hoursLabel}</dd>
                   </div>
                 ))}
               </dl>
+              <LutonSpecialOpenings as="p" className="text-xs md-ops-muted" />
               <LutonTodayHours variant="staff" />
               <p className="text-xs md-ops-muted">
-                These hours are shown to customers. They do not open or close ordering: choose
-                Online when service starts and Closed when it ends.
+                These hours are shown to customers. On open days they do not open or close
+                ordering: choose Online when service starts and Closed when it ends. On a closed
+                Monday the website takes no new orders, whatever is chosen here.
               </p>
             </div>
             <form onSubmit={saveEstimate}>
