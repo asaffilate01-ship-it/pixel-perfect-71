@@ -198,3 +198,11 @@ Neither is configured and neither is activated by this change.
   staff managers only. The older connector panel is labelled as a separate feed with its own failure message.
 - HubRise documents callback read, create and delete at Location access level for any connection, with one
   callback per connection. Registration with a read-only grant is confirmed only by the read-back after connecting.
+
+### Same day update — verified bridge settings, blank-ref collection
+
+- Verified from live bridge rk6jj at 175yq-0: Takeaway ref code blank, both delivery ref codes blank, "Send orders
+  delivered by Uber as delivery orders" selected. With no `MEALDECK_UBER_EATS_COLLECTION_REF`, exactly
+  `created_by` "Uber Eats Bridge" + `channel` "Uber Eats" + `service_type` "collection" + null `service_type_ref`
+  is a customer-collection ticket with no courier state. Setting a collection ref switches to that exact ref only.
+  No blank-ref fallback exists for Just Eat, Deliveroo or any other location.

@@ -32,7 +32,11 @@ export function marketSettings(env) {
     // Only Uber Eats may run without a courier ref, and then only a null ref matches.
     const refless=key==='UBER_EATS'&&!service;
     if(!client||(!service&&!refless)||client==='Developer Tools'||sources.has(client)||(collection&&collection===service))return null;
-    sources.set(client,{name,...(service?{service}:{}),...(refless?{refless:true}:{}),...(collection?{collection}:{})});
+    // Verified bridge rk6jj at 175yq-0: the Takeaway ref code is blank. Uber Eats only, and only
+    // while no collection ref is configured; an explicit ref always takes precedence.
+    const collectionRefless=key==='UBER_EATS'&&!collection;
+    sources.set(client,{name,...(service?{service}:{}),...(refless?{refless:true}:{}),
+      ...(collection?{collection}:{}),...(collectionRefless?{collectionRefless:true}:{})});
   }
   if(!sources.size)return null;
   return {site,secret,token,sources,
@@ -50,8 +54,11 @@ export function marketplaceTicket(row,cfg) {
   // The order is real kitchen work, but who delivers it is not stated, so it is never assumed.
   const unconfirmed=!courier&&source.refless===true&&row.service_type==='delivery'&&
     row.service_type_ref===null&&row.channel===source.name;
-  const collection=!courier&&!unconfirmed&&row.service_type==='collection'&&!!source.collection&&
-    row.service_type_ref===source.collection;
+  // Collection: the exact configured ref, or, only when none is configured, the exact
+  // null-ref tuple with channel equal to the platform name. Decided by service type, never by ref alone.
+  const collection=!courier&&!unconfirmed&&row.service_type==='collection'&&(source.collection?
+    row.service_type_ref===source.collection:
+    source.collectionRefless===true&&row.service_type_ref===null&&row.channel===source.name);
   if(!courier&&!collection&&!unconfirmed)return null;
   const ticket=kitchenTicket(row,source.name,true);
   if(!ticket)return null;
@@ -72,7 +79,7 @@ export function sourceOrder(row,cfg) {
   const base=kitchenTicket(row,source.name,true);
   if(!base)return null;
   const diagnostic=!['delivery','collection'].includes(row.service_type)?'service_type_unsupported':
-    row.service_type==='collection'&&!source.collection?'collection_not_configured':'service_ref_unmatched';
+    row.service_type==='collection'&&!source.collection&&!source.collectionRefless?'collection_not_configured':'service_ref_unmatched';
   return {id:base.id,status:base.status,created:base.created,channel:base.channel,ref:base.ref,
     collection:base.collection,service:base.service,serviceRef:base.details.serviceRef.slice(0,60),
     due:base.due,items:[],totals:[],readOnly:true,diagnostic};

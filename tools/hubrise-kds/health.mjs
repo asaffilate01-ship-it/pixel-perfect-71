@@ -28,7 +28,7 @@ export function configurationHealth(env) {
   need('MEALDECK_UBER_EATS_BRIDGE_CLIENT',uber.client,'The exact HubRise client name of the Uber Eats connection is not set.');
   // Optional: verified Luton delivery orders carry no service ref, and no collection order has been observed yet.
   if(!uber.courier)notes.push('Uber Eats deliveries are matched with an empty service ref. Who delivers is shown as not confirmed.');
-  if(!uber.collection)notes.push('No Uber Eats collection ref is set. A collection order will show as not matched until its real ref is added.');
+  if(!uber.collection)notes.push('Uber Eats collections are matched with an empty service ref, as customer collection with no courier.');
   if(uber.collection&&uber.courier&&env.MEALDECK_UBER_EATS_COLLECTION_REF===env.MEALDECK_UBER_EATS_COURIER_REF)
     gaps.push({name:'MEALDECK_UBER_EATS_COLLECTION_REF',why:'Collection and courier refs are identical. They must differ.'});
   if(flags.writes)warnings.push('Provider status writes are switched on. They must stay off during read-only commissioning.');

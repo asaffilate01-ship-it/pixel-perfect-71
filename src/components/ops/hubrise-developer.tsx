@@ -606,7 +606,7 @@ export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locatio
             {health.queue && <div><dt className="font-bold">Last order update received</dt><dd>{health.queue.lastSeen ? when(health.queue.lastSeen)+" by "+(health.queue.lastVia==="recovery"?"missed-order check":"signed notification") : "None in the last 24 hours"}</dd></div>}
           </dl>
           <ul>{health.sources.map(source=><li key={source.name}>{source.name}: {source.name==="Uber Eats" ?
-            (source.client ? "source set · "+(source.courier?"courier ref set":"delivery with empty ref")+" · "+(source.collection?"collection ref set":"no collection ref") : "not set up") :
+            (source.client ? "source set · "+(source.courier?"courier ref set":"delivery with empty ref")+" · "+(source.collection?"collection ref set":"collection with empty ref") : "not set up") :
             (source.client&&source.courier ? "configured" : "not set up")}</li>)}</ul>
         </div>}
       </div>

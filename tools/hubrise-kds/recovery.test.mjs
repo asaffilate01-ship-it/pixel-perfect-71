@@ -86,7 +86,8 @@ test('ambiguous orders become a visible diagnostic without order content',()=>{
     assert.doesNotMatch(JSON.stringify(d),/Sam|Patel|Burger|12\.00|private/);
   }
   const noCollection=marketSettings({...env,MEALDECK_UBER_EATS_COLLECTION_REF:undefined});
-  assert.equal(sourceOrder(order('q',{service_type:'collection',service_type_ref:'UE-COLLECT'}),noCollection).diagnostic,'collection_not_configured');
+  // With no collection ref configured, only a null ref is a collection; any stated ref is unmatched.
+  assert.equal(sourceOrder(order('q',{service_type:'collection',service_type_ref:'UE-COLLECT'}),noCollection).diagnostic,'service_ref_unmatched');
   assert.equal(sourceOrder(order('q',{created_by:'Someone Else'}),cfg),null);
   assert.equal(sourceOrder(order('q',{location_id:'175yq-1'}),cfg),null);
   assert.equal(sourceOrder(order('q',{status:'mystery'}),cfg),null);
@@ -279,7 +280,7 @@ test('Luton evidence: Uber Eats Bridge delivery with a null service ref is a kit
 test('Luton evidence: every departure from the exact tuple fails closed as a visible diagnostic or is ignored',()=>{
   for(const [extra,reason] of [[{service_type_ref:'SOMETHING'},'service_ref_unmatched'],[{service_type_ref:''},'service_ref_unmatched'],
     [{service_type_ref:undefined},'service_ref_unmatched'],[{channel:'Uber Direct'},'service_ref_unmatched'],
-    [{channel:undefined},'service_ref_unmatched'],[{service_type:'collection'},'collection_not_configured'],
+    [{channel:undefined},'service_ref_unmatched'],[{service_type:'collection',service_type_ref:'TAKEAWAY'},'service_ref_unmatched'],
     [{service_type:'eat_in'},'service_type_unsupported']]){
     assert.equal(marketplaceTicket(real('x',extra),luton),null);
     assert.equal(sourceOrder(real('x',extra),luton).diagnostic,reason);
@@ -309,4 +310,65 @@ test('Luton evidence: six completed orders are never replayed, and a seventh ope
   assert.deepEqual([...q.tickets.keys()],['live1']);
   assert.equal(q.tickets.get('live1').courier,'unconfirmed');
   assert.deepEqual(alertIds([...q.tickets.values()]),['live1']);
+});
+
+// ---- Regression: verified bridge rk6jj at 175yq-0, Takeaway and delivery ref codes blank ----
+const pickup=(id,extra={})=>real(id,{service_type:'collection',...extra});
+
+test('Luton evidence: Uber Eats Bridge collection with a null ref is customer collection, distinct from delivery, with no courier',async()=>{
+  const ticket=marketplaceTicket(pickup('c1'),luton);
+  assert.equal(ticket.fulfilment,'collection');
+  assert.equal(ticket.service,'collection');
+  assert.equal(ticket.courierManaged,false);
+  assert.equal(ticket.carrier,'');
+  assert.equal(ticket.courier,undefined,'a collection never carries a courier state');
+  assert.equal(ticket.diagnostic,undefined);
+  const delivery=marketplaceTicket(real('d1'),luton);
+  assert.equal(delivery.fulfilment,undefined);
+  assert.equal(delivery.courier,'unconfirmed');
+  // No provider write for a collection, whatever switches are on.
+  assert.deepEqual((await marketAction({action:'market_list'},{...luton,write:true,autoAccept:true},async()=>[ticket])).body.orders[0].steps,[]);
+});
+
+test('Luton evidence: null-ref collection is isolated to the exact tuple and an explicit ref takes precedence',()=>{
+  for(const [extra,reason] of [[{service_type_ref:''},'service_ref_unmatched'],[{service_type_ref:undefined},'service_ref_unmatched'],
+    [{service_type_ref:'TAKEAWAY'},'service_ref_unmatched'],[{channel:'Uber Direct'},'service_ref_unmatched'],
+    [{channel:undefined},'service_ref_unmatched'],[{service_type:'eat_in'},'service_type_unsupported']]){
+    assert.equal(marketplaceTicket(pickup('x',extra),luton),null);
+    assert.equal(sourceOrder(pickup('x',extra),luton).diagnostic,reason);
+  }
+  for(const extra of [{created_by:'Uber Eats'},{created_by:'uber eats bridge'},{location_id:'175yq-1'},{created_by:'Developer Tools'}])
+    assert.equal(sourceOrder(pickup('x',extra),luton),null);
+  // Explicit collection ref configured: only that ref matches; null is refused and delivery is unaffected.
+  const explicit=marketSettings({...lutonEnv,MEALDECK_UBER_EATS_COLLECTION_REF:'UE-COLLECT'});
+  assert.equal(marketplaceTicket(pickup('x'),explicit),null);
+  assert.equal(sourceOrder(pickup('x'),explicit).diagnostic,'service_ref_unmatched');
+  assert.equal(marketplaceTicket(pickup('x',{service_type_ref:'UE-COLLECT'}),explicit).fulfilment,'collection');
+  assert.equal(marketplaceTicket(real('x'),explicit).courier,'unconfirmed');
+  // Explicit courier ref configured, no collection ref: a null-ref delivery is refused, a null-ref collection still matches.
+  const courierRef=marketSettings({...lutonEnv,MEALDECK_UBER_EATS_COURIER_REF:'UE-COURIER'});
+  assert.equal(marketplaceTicket(real('x'),courierRef),null);
+  assert.equal(marketplaceTicket(pickup('x'),courierRef).fulfilment,'collection');
+  // No null-ref fallback for any other marketplace.
+  const withOthers=marketSettings({...lutonEnv,MEALDECK_JUST_EAT_BRIDGE_CLIENT:'Flyt',MEALDECK_JUST_EAT_COURIER_REF:'JE',
+    MEALDECK_DELIVEROO_BRIDGE_CLIENT:'Roo',MEALDECK_DELIVEROO_COURIER_REF:'ROO'});
+  for(const [client,channel] of [['Flyt','Just Eat'],['Roo','Deliveroo']]){
+    assert.equal(marketplaceTicket(pickup('x',{created_by:client,channel}),withOthers),null);
+    assert.equal(sourceOrder(pickup('x',{created_by:client,channel}),withOthers).diagnostic,'collection_not_configured');
+  }
+});
+
+test('Luton evidence: null-ref collections are deduplicated, and completed or cancelled ones are never replayed',async()=>{
+  const closed=[pickup('cdone',{status:'completed',created_at:iso(-3600000)}),pickup('ccancel',{status:'cancelled',created_at:iso(-1800000)})];
+  const q=queue();
+  const first=await recover(luton,q,provider([...closed,pickup('copen')]).transport,now);
+  assert.equal(first.body.recorded,1);
+  assert.equal(first.body.closedSkipped,2);
+  assert.deepEqual([...q.tickets.keys()],['copen']);
+  assert.equal(q.tickets.get('copen').fulfilment,'collection');
+  const events=q.log.length;
+  const again=await recover(luton,q,provider([...closed,pickup('copen')]).transport,now);
+  assert.equal(again.body.recorded,0,'the same order state is recorded once');
+  assert.equal(q.log.length,events);
+  assert.equal(q.tickets.size,1);
 });
