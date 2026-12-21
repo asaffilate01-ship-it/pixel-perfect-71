@@ -75,8 +75,10 @@ export function sourceStatus({state,link,summary,known=true,at=String}) {
   else if(notifications==='conflict')add('Order notifications','Set up differently. Tell the owner','alert');
   else add('Order notifications',connection?'Could not be checked':pendingText,'wait');
   if(!known){add('Orders','Not known yet','wait');return rows}
-  add('Last order',summary.lastOrder?at(summary.lastOrder):'None in the last 24 hours');
-  add('Now',summary.active?summary.active+' active':'No active orders');
+  // Wording is about tickets on this screen only, never about the merchant's sales:
+  // orders already completed elsewhere are deliberately not imported.
+  add('Last KDS ticket',summary.lastOrder?at(summary.lastOrder):'None received here in the last 24 hours');
+  add('Now',summary.active?summary.active+' active':'No active marketplace tickets');
   if(summary.unmatched)add('Not matched',String(summary.unmatched),'alert');
   return rows;
 }

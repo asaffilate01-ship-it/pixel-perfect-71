@@ -175,7 +175,7 @@ describe("marketplace feed status rules", () => {
     expect(sourceStatus({ state: "not_connected", summary: none })[0]).toEqual({ label: "Connection", value: "Not connected", tone: "alert" });
     const link = { connection: "verified", notifications: "registered", at: "T" };
     expect(text({ state: "ready", link, summary: none, at: (t) => "at " + t })).toEqual([
-      "Connection: Verified at T", "Order notifications: On", "Last order: None in the last 24 hours", "Now: No active orders"]);
+      "Connection: Verified at T", "Order notifications: On", "Last KDS ticket: None received here in the last 24 hours", "Now: No active marketplace tickets"]);
     const tickets = [
       { id: "a", channel: "Uber Eats", status: "new", created: "2026-12-21T14:00:00Z", via: "callback", seen: "2026-12-21T14:00:05Z" },
       { id: "b", channel: "Uber Eats", status: "completed", created: "2026-12-21T13:00:00Z" },
@@ -186,12 +186,17 @@ describe("marketplace feed status rules", () => {
     const summary = sourceSummary(tickets, "Uber Eats");
     expect(summary).toEqual({ active: 1, unmatched: 1, lastOrder: "2026-12-21T14:00:00Z", lastNotification: "2026-12-21T14:00:05Z" });
     expect(text({ state: "ready", link: { connection: "verified", notifications: "absent" }, summary })).toEqual([
-      "Connection: Verified", "Order notifications: Not switched on. Tell the owner", "Last order: 2026-12-21T14:00:00Z", "Now: 1 active", "Not matched: 1"]);
+      "Connection: Verified", "Order notifications: Not switched on. Tell the owner", "Last KDS ticket: 2026-12-21T14:00:00Z", "Now: 1 active", "Not matched: 1"]);
     // A temporary error with nothing read yet states no connection result and no order counts.
     expect(text({ state: "temporary", summary: none, known: false })).toEqual([
       "Connection: Could not be checked", "Order notifications: Could not be checked", "Orders: Not known yet"]);
+    // The empty state speaks only of tickets on this screen, never of the merchant's sales.
+    expect(JSON.stringify(sourceStatus({ state: "ready", link, summary: none }))).not.toMatch(/No active orders|None in the last 24 hours|No marketplace orders|sales/);
     // A verified connection never implies an order was received.
-    expect(JSON.stringify(sourceStatus({ state: "ready", link, summary: none }))).not.toMatch(/received|arrived/i);
+    // The only mention of receipt is the ticket row's explicit "None received here".
+    const emptyRows = sourceStatus({ state: "ready", link, summary: none });
+    expect(JSON.stringify(emptyRows.filter((r) => r.label !== "Last KDS ticket"))).not.toMatch(/received|arrived/i);
+    expect(emptyRows.filter((r) => /received|arrived/i.test(r.value)).map((r) => r.value)).toEqual(["None received here in the last 24 hours"]);
   });
 });
 

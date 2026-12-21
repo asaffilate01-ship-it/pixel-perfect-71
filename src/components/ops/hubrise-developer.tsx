@@ -660,7 +660,6 @@ export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locatio
     {alerts.audioError && <p role="status" className="text-sm">{alerts.audioError}</p>}
     {unmatched>0 && <p role="alert" className="font-bold">{unmatched} {unmatched===1?"order":"orders"} could not be matched. Handle on the platform tablet and tell the owner.</p>}
     {state==="ready" && <button type="button" className="md-ops-button md-ops-secondary" onClick={()=>void sweep()}>Check for missed orders</button>}
-    {state==="ready" && !tickets.length && <p>No marketplace orders in the last 24 hours.</p>}
     <TicketGrid tickets={tickets} busy={busy} test={false} report={setNotice} log={()=>{}}
       move={(ticket,to,minutes)=>void load(ticket,to,minutes)} />
     {owner && <details className="rounded-lg border p-3">

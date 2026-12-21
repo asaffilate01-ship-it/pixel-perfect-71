@@ -52,7 +52,7 @@ async def main():
             panel = page.get_by_role("region").or_(page.locator("section")).first
             await expect(page.get_by_text("still being set up for this kitchen")).to_be_visible()
             await expect(page.get_by_text("Setup pending", exact=True)).to_be_visible()
-            await expect(page.get_by_text("No active orders")).to_have_count(0)
+            await expect(page.get_by_text("No active marketplace tickets")).to_have_count(0)
             s["mode"] = "live"
             await page.get_by_role("button", name="Refresh now", exact=True).click()
             await expect(page.get_by_text("1 × Burger")).to_be_visible()
@@ -108,9 +108,12 @@ async def main():
             await expect(page.get_by_text("Not connected", exact=True)).to_be_visible()
             s["mode"] = "empty"
             await page.get_by_role("button", name="Refresh now", exact=True).click()
-            await expect(page.get_by_text("No active orders")).to_be_visible()
-            await expect(page.get_by_text("None in the last 24 hours")).to_be_visible()
-            await expect(page.get_by_text("No marketplace orders in the last 24 hours.")).to_be_visible()
+            await expect(page.get_by_text("Last KDS ticket", exact=True)).to_be_visible()
+            await expect(page.get_by_text("None received here in the last 24 hours", exact=True)).to_be_visible()
+            # One empty-state line only, and nothing that reads as "no sales".
+            await expect(page.get_by_text("No active marketplace tickets")).to_have_count(1)
+            await expect(page.get_by_text(re.compile(r"No marketplace orders|No active orders|None in the last 24 hours"))).to_have_count(0)
+            await expect(page.get_by_text("Verified", exact=False).first).to_be_visible()
             print("check 5 ok: not connected is an alert; connected with no orders says so without claiming receipt")
 
             # 6. Expired sign-in and refused access are reported as access, not as setup or outage.
