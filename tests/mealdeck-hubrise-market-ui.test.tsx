@@ -80,3 +80,46 @@ describe("Luton platform order cards", () => {
     expect(render({ status: "cancelled" })).toContain("Stop preparation");
   });
 });
+
+describe("Luton HubRise panel visibility", () => {
+  const panel = async (owner: boolean) => {
+    const { LutonMarket } = await import("../src/components/ops/hubrise-developer");
+    return renderToStaticMarkup(
+      <LutonMarket
+        tenantId="10000000-0000-4000-8000-000000000001"
+        locationId="10000000-0000-4000-8000-000000000002"
+        owner={owner}
+      />,
+    );
+  };
+
+  test("authorised kitchen staff always see the panel and its status, without owner controls", async () => {
+    const html = await panel(false);
+    expect(html).toContain("Luton · Uber Eats orders via HubRise");
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain("Connection health");
+    expect(html).not.toContain("Check connection and callback");
+    expect(html).not.toContain("Connect to HubRise");
+  });
+
+  test("the owner sees connection health and the production connection controls", async () => {
+    const html = await panel(true);
+    expect(html).toContain("Connection health · owner");
+    expect(html).toContain("Check connection health");
+    expect(html).toContain("Production connection · designated owner only");
+    expect(html).toContain("Check connection and callback");
+  });
+
+  test("a delivery with an unconfirmed courier says so and offers no driver action", () => {
+    const html = render({
+      service: "delivery",
+      courier: "unconfirmed",
+      courierManaged: false,
+      steps: [],
+    });
+    expect(html).toContain("who delivers is not confirmed");
+    expect(html).toContain("Do not book a driver from this screen");
+    expect(html).not.toContain("Platform courier");
+    expect(html.match(/<button/g)?.length).toBe(1);
+  });
+});

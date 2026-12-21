@@ -201,7 +201,8 @@ test('status writes and auto-accept stay off unless separately approved',async()
   const managed={MEALDECK_HUBRISE_MANAGED_CONNECTION:'enabled',HUBRISE_PRODUCTION_CLIENT_ID:'prod',HUBRISE_PRODUCTION_CLIENT_SECRET:'s',
     HUBRISE_LUTON_PRODUCTION_LOCATION:'175yq-0'};
   assert.equal(grantSettings(managed).scope,'location[orders.read]');
-  assert.equal(grantSettings({...managed,MEALDECK_LUTON_MARKETPLACE_WRITES:approved}).scope,'location[orders.write]');
+  // The grant stays read-only even if a write flag is ever set by mistake.
+  assert.equal(grantSettings({...managed,MEALDECK_LUTON_MARKETPLACE_WRITES:approved}).scope,'location[orders.read]');
 });
 
 test('owner health names missing settings and never returns a value',()=>{
@@ -209,7 +210,8 @@ test('owner health names missing settings and never returns a value',()=>{
   assert.equal(empty.reading,false);
   assert.deepEqual(empty.gaps.map(g=>g.name),['HUBRISE_LUTON_PRODUCTION_LOCATION','HUBRISE_PRODUCTION_CLIENT_ID',
     'HUBRISE_PRODUCTION_CLIENT_SECRET','MEALDECK_HUBRISE_MANAGED_CONNECTION','MEALDECK_HUBRISE_PRODUCTION_ADMIN_ID',
-    'MEALDECK_LUTON_MARKETPLACE_APPROVAL','MEALDECK_UBER_EATS_BRIDGE_CLIENT','MEALDECK_UBER_EATS_COURIER_REF','MEALDECK_UBER_EATS_COLLECTION_REF']);
+    'MEALDECK_LUTON_MARKETPLACE_APPROVAL','MEALDECK_UBER_EATS_BRIDGE_CLIENT']);
+  assert.equal(empty.notes.length,2);
   const full={HUBRISE_DEV_CLIENT_ID:'dev-id',HUBRISE_DEV_CLIENT_SECRET:'dev-secret',HUBRISE_LUTON_PRODUCTION_LOCATION:'175yq-0',
     HUBRISE_PRODUCTION_CLIENT_ID:'prod-id-VALUE',HUBRISE_PRODUCTION_CLIENT_SECRET:'prod-secret-VALUE',MEALDECK_HUBRISE_MANAGED_CONNECTION:'enabled',
     MEALDECK_HUBRISE_PRODUCTION_ADMIN_ID:'20000000-0000-4000-8000-000000000001',MEALDECK_LUTON_MARKETPLACE_APPROVAL:approved,
@@ -239,4 +241,72 @@ test('kitchen alerts and printing follow the ticket state',()=>{
   for(const blocked of [tickets[1],tickets[2],tickets[3],{id:'p',status:'new',pending:true},{id:'k',status:'new',conflict:true},
     {id:'r',status:'rejected'},{id:'f',status:'delivery_failed'}])
     assert.equal(printDecision(blocked,printed).allowed,false);
+});
+
+// ---- Regression: verified Luton production evidence, 21 December 2026 ----
+// A real order read from 175yq-0 carried exactly this tuple. Fixture content is synthetic.
+const lutonEnv={MEALDECK_LUTON_MARKETPLACE_APPROVAL:approved,HUBRISE_LUTON_PRODUCTION_LOCATION:'175yq-0',
+  HUBRISE_PRODUCTION_CLIENT_SECRET:'fixture-secret',HUBRISE_LUTON_PRODUCTION_TOKEN:'fixture-token',
+  MEALDECK_UBER_EATS_BRIDGE_CLIENT:'Uber Eats Bridge'};
+const luton=marketSettings(lutonEnv);
+const real=(id,extra={})=>order(id,{created_by:'Uber Eats Bridge',channel:'Uber Eats',service_type:'delivery',service_type_ref:null,...extra});
+
+test('Luton evidence: Uber Eats Bridge delivery with a null service ref is a kitchen ticket with courier unconfirmed',async()=>{
+  assert.ok(luton,'Uber Eats needs no courier ref to be configured');
+  const ticket=marketplaceTicket(real('ue1'),luton);
+  assert.equal(ticket.channel,'Uber Eats');
+  assert.equal(ticket.service,'delivery');
+  assert.equal(ticket.courier,'unconfirmed');
+  assert.equal(ticket.courierManaged,false,'courier responsibility is not assumed');
+  assert.equal(ticket.carrier,'');
+  assert.equal(ticket.fulfilment,undefined);
+  assert.equal(ticket.diagnostic,undefined);
+  assert.match(ticket.items[0],/Burger/);
+  // It is stored from a signed callback, not dropped, and nothing is written to the provider
+  // even if every write switch were on.
+  const raw=JSON.stringify({resource_type:'order',event_type:'create',id:'evt-ue1',order_id:'ue1',location_id:'175yq-0',created_at:new Date().toISOString()});
+  const q=queue();
+  for(const settings of [luton,{...luton,write:true,autoAccept:true}]){
+    const result=await ingest(new Request('https://example.org',{method:'POST',body:raw,
+      headers:{'X-HubRise-Hmac-SHA256':createHmac('sha256',luton.secret).update(raw).digest('hex')}}),settings,q.record,
+      async(_,init)=>{assert.equal(init.method,'GET');return Response.json(real('ue1'))});
+    assert.equal(result.status,200);
+  }
+  assert.equal(q.tickets.get('ue1').courier,'unconfirmed');
+  assert.deepEqual((await marketAction({action:'market_list'},{...luton,write:true},async()=>[ticket])).body.orders[0].steps,[]);
+});
+
+test('Luton evidence: every departure from the exact tuple fails closed as a visible diagnostic or is ignored',()=>{
+  for(const [extra,reason] of [[{service_type_ref:'SOMETHING'},'service_ref_unmatched'],[{service_type_ref:''},'service_ref_unmatched'],
+    [{service_type_ref:undefined},'service_ref_unmatched'],[{channel:'Uber Direct'},'service_ref_unmatched'],
+    [{channel:undefined},'service_ref_unmatched'],[{service_type:'collection'},'collection_not_configured'],
+    [{service_type:'eat_in'},'service_type_unsupported']]){
+    assert.equal(marketplaceTicket(real('x',extra),luton),null);
+    assert.equal(sourceOrder(real('x',extra),luton).diagnostic,reason);
+  }
+  // Near-miss client names and other locations are not this source at all.
+  for(const extra of [{created_by:'Uber Eats'},{created_by:'uber eats bridge'},{location_id:'175yq-1'}])
+    assert.equal(sourceOrder(real('x',extra),luton),null);
+  // A null ref never matches once a courier ref is configured, and never for another marketplace.
+  assert.equal(marketplaceTicket(real('x'),marketSettings({...lutonEnv,MEALDECK_UBER_EATS_COURIER_REF:'UE-COURIER'})),null);
+  assert.equal(marketSettings({...lutonEnv,MEALDECK_UBER_EATS_BRIDGE_CLIENT:undefined,MEALDECK_JUST_EAT_BRIDGE_CLIENT:'Flyt'}),null);
+  const withJustEat=marketSettings({...lutonEnv,MEALDECK_JUST_EAT_BRIDGE_CLIENT:'Flyt',MEALDECK_JUST_EAT_COURIER_REF:'JE'});
+  assert.equal(marketplaceTicket(real('x',{created_by:'Flyt',channel:'Just Eat'}),withJustEat),null);
+});
+
+test('Luton evidence: six completed orders are never replayed, and a seventh open order is recovered once',async()=>{
+  const done=Array.from({length:6},(_,i)=>real('past'+i,{status:'completed',created_at:iso(-3600000*(i+1))}));
+  const q=queue();
+  const p=provider(done);
+  const first=await recover(luton,q,p.transport,now);
+  assert.deepEqual([first.status,first.body.checked,first.body.recorded,first.body.closedSkipped],[200,6,0,6]);
+  assert.equal(q.tickets.size,0);
+  assert.equal(q.log.length,0,'no ticket, alert or print source is created for completed history');
+  assert.equal(p.calls.length,1,'completed history is not even re-read order by order');
+  assert.match(p.calls[0],/created_by=Uber\+Eats\+Bridge/);
+  const again=await recover(luton,q,provider([...done,real('live1')]).transport,now);
+  assert.equal(again.body.recorded,1);
+  assert.deepEqual([...q.tickets.keys()],['live1']);
+  assert.equal(q.tickets.get('live1').courier,'unconfirmed');
+  assert.deepEqual(alertIds([...q.tickets.values()]),['live1']);
 });

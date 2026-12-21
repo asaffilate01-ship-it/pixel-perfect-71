@@ -5,7 +5,7 @@ const has=(env,name)=>!!env[name]?.trim();
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function configurationHealth(env) {
-  const flags=approvals(env), gaps=[], warnings=[];
+  const flags=approvals(env), gaps=[], warnings=[], notes=[];
   const need=(name,ok,why)=>{if(!ok)gaps.push({name,why})};
   const site=env.HUBRISE_LUTON_PRODUCTION_LOCATION;
   need('HUBRISE_LUTON_PRODUCTION_LOCATION',site==='175yq-0',site?'Must be exactly the Luton location 175yq-0.':'Not set.');
@@ -26,8 +26,9 @@ export function configurationHealth(env) {
     collection:key==='UBER_EATS'&&has(env,'MEALDECK_UBER_EATS_COLLECTION_REF')}));
   const uber=sources[0];
   need('MEALDECK_UBER_EATS_BRIDGE_CLIENT',uber.client,'The exact HubRise client name of the Uber Eats connection is not set.');
-  need('MEALDECK_UBER_EATS_COURIER_REF',uber.courier,'The exact Uber Eats courier-delivery service ref is not set.');
-  need('MEALDECK_UBER_EATS_COLLECTION_REF',uber.collection,'The exact Uber Eats customer-collection service ref is not set. Collection orders will show as unmatched.');
+  // Optional: verified Luton delivery orders carry no service ref, and no collection order has been observed yet.
+  if(!uber.courier)notes.push('Uber Eats deliveries are matched with an empty service ref. Who delivers is shown as not confirmed.');
+  if(!uber.collection)notes.push('No Uber Eats collection ref is set. A collection order will show as not matched until its real ref is added.');
   if(uber.collection&&uber.courier&&env.MEALDECK_UBER_EATS_COLLECTION_REF===env.MEALDECK_UBER_EATS_COURIER_REF)
     gaps.push({name:'MEALDECK_UBER_EATS_COLLECTION_REF',why:'Collection and courier refs are identical. They must differ.'});
   if(flags.writes)warnings.push('Provider status writes are switched on. They must stay off during read-only commissioning.');
@@ -36,8 +37,7 @@ export function configurationHealth(env) {
   for(const other of sources.slice(1))
     if(other.client||other.courier)warnings.push(other.name+' is configured. Only Uber Eats is approved for Luton at present.');
   const reading=managed?!!grantSettings(env)&&!!marketSettings({...env,HUBRISE_LUTON_PRODUCTION_TOKEN:'presence-check'}):!!marketSettings(env);
-  return {managed,reading,gaps,warnings,sources,writes:flags.writes,autoAccept:flags.autoAccept,
-    scope:flags.writes?'orders read and write':'orders read only'};
+  return {managed,reading,gaps,warnings,notes,sources,writes:flags.writes,autoAccept:flags.autoAccept,scope:'orders read only'};
 }
 
 // Counts only. No order content leaves the queue through this summary.

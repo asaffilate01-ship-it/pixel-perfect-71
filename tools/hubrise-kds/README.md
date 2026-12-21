@@ -183,3 +183,18 @@ Just Eat and Deliveroo: code paths exist for exact-ref platform-courier delivery
 only (no collection), read-only, each needing its own verified client name and
 courier ref; Deliveroo writes and Just Eat auto-accept have independent gates.
 Neither is configured and neither is activated by this change.
+
+### Same day update — verified Luton order shape and panel access
+
+- Verified production evidence: `location_id` 175yq-0, `created_by` "Uber Eats Bridge", `channel` "Uber Eats",
+  `service_type` "delivery", `service_type_ref` null. With `MEALDECK_UBER_EATS_BRIDGE_CLIENT` set and no
+  `MEALDECK_UBER_EATS_COURIER_REF`, exactly that tuple becomes a kitchen ticket marked **courier not confirmed**:
+  no platform-courier claim, no driver action, never written to the provider. Any other ref, channel or
+  service type from that client is a "not matched" diagnostic. Only Uber Eats may run without a courier ref.
+  `MEALDECK_UBER_EATS_COLLECTION_REF` stays optional until a real collection order shows its ref.
+- The managed grant scope is fixed to `location[orders.read]` for this rollout, regardless of other settings.
+- The Luton HubRise panel no longer depends on `VITE_MEALDECK_LUTON_MARKET_QUEUE=true`; staff with order read and
+  status permission always see it with its own status line. Owner health and connection controls show for
+  staff managers only. The older connector panel is labelled as a separate feed with its own failure message.
+- HubRise documents callback read, create and delete at Location access level for any connection, with one
+  callback per connection. Registration with a read-only grant is confirmed only by the read-back after connecting.

@@ -1025,9 +1025,8 @@ function MarketplaceActiveKitchenPanel({
         setError(
           reason instanceof OpsRequestError && reason.code === "unconfigured"
             ? "The marketplace feed needs setup for this kitchen. Continue using the merchant apps."
-            : reason instanceof Error
-              ? reason.message
-              : "The marketplace feed is unavailable. Check the merchant apps.",
+            : "This marketplace connector feed could not be read. Continue using the merchant apps." +
+                (reason instanceof Error ? " (" + reason.message + ")" : ""),
         );
       } finally {
         if (current === sequence.current) {

@@ -28,8 +28,11 @@ export function marketSettings(env) {
     // Customer collection is commissioned for Uber Eats only, from its own exact ref.
     const collection=key==='UBER_EATS'?env.MEALDECK_UBER_EATS_COLLECTION_REF:undefined;
     if(!client&&!service&&!collection)continue;
-    if(!client||!service||client==='Developer Tools'||sources.has(client)||collection===service)return null;
-    sources.set(client,{name,service,...(collection?{collection}:{})});
+    // Verified Luton evidence: Uber Eats delivery orders arrive with no service ref.
+    // Only Uber Eats may run without a courier ref, and then only a null ref matches.
+    const refless=key==='UBER_EATS'&&!service;
+    if(!client||(!service&&!refless)||client==='Developer Tools'||sources.has(client)||(collection&&collection===service))return null;
+    sources.set(client,{name,...(service?{service}:{}),...(refless?{refless:true}:{}),...(collection?{collection}:{})});
   }
   if(!sources.size)return null;
   return {site,secret,token,sources,
@@ -42,13 +45,18 @@ export function marketplaceTicket(row,cfg) {
   const source=cfg.sources.get(row?.created_by);
   if(!source||row.location_id!==cfg.site||row.created_by==='Developer Tools')return null;
   // Exact configured refs only. Restaurant delivery, eat-in and unknown mappings stay outside this feed.
-  const courier=row.service_type==='delivery'&&row.service_type_ref===source.service;
-  const collection=!courier&&row.service_type==='collection'&&!!source.collection&&
+  const courier=!!source.service&&row.service_type==='delivery'&&row.service_type_ref===source.service;
+  // Exact observed tuple: delivery, null service ref, channel equal to the platform name.
+  // The order is real kitchen work, but who delivers it is not stated, so it is never assumed.
+  const unconfirmed=!courier&&source.refless===true&&row.service_type==='delivery'&&
+    row.service_type_ref===null&&row.channel===source.name;
+  const collection=!courier&&!unconfirmed&&row.service_type==='collection'&&!!source.collection&&
     row.service_type_ref===source.collection;
-  if(!courier&&!collection)return null;
+  if(!courier&&!collection&&!unconfirmed)return null;
   const ticket=kitchenTicket(row,source.name,true);
   if(!ticket)return null;
   if(courier)ticket.carrier=source.name+' courier';
+  else if(unconfirmed){ticket.carrier='';ticket.courierManaged=false;ticket.courier='unconfirmed';}
   else {ticket.carrier='';ticket.courierManaged=false;ticket.fulfilment='collection';}
   return ticket;
 }
@@ -162,7 +170,7 @@ async function transition(cfg,store,transport,current,body,automatic){
 // only after checking that the bridge uses accepted as its success trigger.
 function canWrite(cfg,ticket) {
   // Collection status writes are not commissioned. Diagnostics are never written.
-  return cfg.write && !ticket.diagnostic && ticket.fulfilment!=='collection' && (ticket.channel!=='Deliveroo' || cfg.deliverooWrite===true);
+  return cfg.write && !ticket.diagnostic && ticket.fulfilment!=='collection' && ticket.courier!=='unconfirmed' && (ticket.channel!=='Deliveroo' || cfg.deliverooWrite===true);
 }
 
 export function steps(ticket) {

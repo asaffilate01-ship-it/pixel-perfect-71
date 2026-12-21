@@ -11,7 +11,7 @@ const when = (date: string) => new Date(date).toLocaleString("en-GB", {
   timeZone: "Europe/London", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
 });
 type Ticket = { readOnly?:boolean; signed?:boolean;
-  diagnostic?: string; historical?: boolean; recovered?: boolean; serviceRef?: string; fulfilment?: string;
+  courier?: string; diagnostic?: string; historical?: boolean; recovered?: boolean; serviceRef?: string; fulfilment?: string;
   steps?: string[]; pending?: boolean;
   financialLines?: string[];
   collection?: string; ref?: string; guest?: string; service?: string; notes?: string;
@@ -318,6 +318,10 @@ export function TicketGrid({tickets,busy,test,move,report,log}: {
         {ticket.historical && <p role="alert" className="rounded-lg border-2 border-amber-600 p-2 font-bold">
           Older order found during recovery. Check the {ticket.channel} tablet before doing anything. No alert was sounded and printing is blocked.</p>}
         {ticket.recovered && !ticket.historical && <p className="text-sm font-bold">Recovered after a missed notification.</p>}
+        {ticket.courier==="unconfirmed" && <div className="rounded-lg border-2 border-amber-600 p-2">
+          Delivery · who delivers is not confirmed
+          <p className="text-sm">Check the {ticket.channel} tablet for the courier. Do not book a driver from this screen.</p>
+        </div>}
         {ticket.fulfilment==="collection" && <div className="rounded-lg border p-2">
           Customer collection{ticket.collection ? " · code "+ticket.collection : ""}
           <p className="text-sm">The customer collects in person. Do not book a driver.</p>
@@ -379,6 +383,7 @@ export function TicketGrid({tickets,busy,test,move,report,log}: {
               ticket.guest, ticket.service, ticket.due && "Due "+when(ticket.due), ticket.notes,
               ticket.courierManaged && "Platform courier · no extra booking",
               ticket.fulfilment==="collection" && "Customer collection · no driver",
+              ticket.courier==="unconfirmed" && "Delivery · courier not confirmed · check tablet",
               ...ticket.items, ...(ticket.financialLines??[]), ...ticket.totals, test && "TEST ONLY · NO DISPATCH"].filter(Boolean).join("\n");
             preview.document.body.append(receipt);
             log("print dialog opened", {id:ticket.id});
@@ -564,11 +569,9 @@ export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locatio
       setHealth(await res.json());setHealthNote("Checked "+clock(Date.now()));
     }catch{setHealth(null);setHealthNote("Health could not be read. Sign in again as the owner and retry.");}
   },[send]);
-  // Kitchen staff see nothing until the integration is set up. The owner always sees its health.
-  if(!owner&&(state==="checking"||state==="not_configured"))return null;
   const unmatched=tickets.filter(t=>t.diagnostic).length;
   return <section className="md-ops-card space-y-3 p-4" aria-busy={busy}>
-    <h2 className="font-bold">Luton · Platform orders</h2>
+    <h2 className="font-bold">Luton · Uber Eats orders via HubRise</h2>
     <p role={state==="not_connected"||state==="failed"?"alert":"status"} className={state==="not_connected"||state==="failed"?"font-bold":""}>{message}</p>
     {state==="ready" && <p className="text-sm">Last checked {checkedAt} · refreshes every 15 seconds{recovery && " · "+recovery}</p>}
     <StaffSoundUnlock alerts={alerts} />
@@ -592,6 +595,7 @@ export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locatio
             health.grant==="connected" ? "Settings complete and HubRise is connected" : "Settings complete. HubRise still needs connecting below."}</p>
           {health.gaps.length>0 && <ul className="list-disc pl-5">{health.gaps.map((gap,i)=><li key={i}><code>{gap.name}</code> — {gap.why}</li>)}</ul>}
           {health.warnings.map((warning,i)=><p key={i} role="alert" className="font-bold">{warning}</p>)}
+          {health.notes.map((note,i)=><p key={i}>{note}</p>)}
           <dl className="grid grid-cols-1 gap-1 sm:grid-cols-2">
             <div><dt className="font-bold">HubRise connection</dt><dd>{grantLabels[health.grant] ?? health.grant}</dd></div>
             <div><dt className="font-bold">Access requested</dt><dd>{health.scope}</dd></div>
@@ -601,12 +605,13 @@ export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locatio
             {health.queue && <div><dt className="font-bold">Queue</dt><dd>{health.queue.active} open · {health.queue.unmatched} not matched · {health.queue.historical} older · {health.queue.conflicts} conflicting</dd></div>}
             {health.queue && <div><dt className="font-bold">Last order update received</dt><dd>{health.queue.lastSeen ? when(health.queue.lastSeen)+" by "+(health.queue.lastVia==="recovery"?"missed-order check":"signed notification") : "None in the last 24 hours"}</dd></div>}
           </dl>
-          <ul>{health.sources.map(source=><li key={source.name}>{source.name}: {source.client&&source.courier ?
-            "courier delivery set"+(source.name==="Uber Eats"?(source.collection?", collection set":", collection NOT set"):"") : "not set up"}</li>)}</ul>
+          <ul>{health.sources.map(source=><li key={source.name}>{source.name}: {source.name==="Uber Eats" ?
+            (source.client ? "source set · "+(source.courier?"courier ref set":"delivery with empty ref")+" · "+(source.collection?"collection ref set":"no collection ref") : "not set up") :
+            (source.client&&source.courier ? "configured" : "not set up")}</li>)}</ul>
         </div>}
       </div>
     </details>}
-    <details>
+    {owner && <details>
       <summary>Production connection · designated owner only</summary>
       <p>Expected Meal Deck Luton (account 175yq, location 175yq-0). Location-scoped order access, read only while status updates are off.</p>
       {productionResources.location_id && <dl className="text-sm">
@@ -641,7 +646,7 @@ export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locatio
         grantPhase==="exchanging"||grantPhase==="uncertain" ? "Exchange outcome needs reconciliation. Check HubRise before retrying." :
         grantPhase==="authorising" ? "Approve access in HubRise." :
         connection ? "Check HubRise before retrying." : ""}</p>
-    </details>
+    </details>}
     <TicketGrid tickets={tickets} busy={busy} test={false} report={setMessage} log={()=>{}}
       move={(ticket,to,minutes)=>void load(ticket,to,minutes)} />
   </section>;

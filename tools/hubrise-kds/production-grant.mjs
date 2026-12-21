@@ -1,6 +1,5 @@
 // Server-only, owner-controlled Luton OAuth. No environment-token fallback in managed mode.
 import {productionConnection} from './subscription.mjs';
-import {approvals} from './market.mjs';
 const oauth='https://manager.hubrise.com/oauth2/v1/';
 export const PRODUCTION_REDIRECT='https://mealdeck.co.uk/api/ops/hubrise?oauth=production';
 const bytes=new TextEncoder();
@@ -27,9 +26,9 @@ export function grantSettings(env) {
  if(env.MEALDECK_HUBRISE_MANAGED_CONNECTION!=='enabled'||env.HUBRISE_LUTON_PRODUCTION_LOCATION!=='175yq-0'||
     !client||!secret||client===env.HUBRISE_DEV_CLIENT_ID?.trim()||secret===env.HUBRISE_DEV_CLIENT_SECRET?.trim()||
     env.HUBRISE_LUTON_PRODUCTION_TOKEN?.trim())return null;
- // Least privilege: a read-only grant until provider writes are separately approved.
- // Enabling writes later requires the owner to reconnect and approve the wider scope.
- return {client,secret,site:'175yq-0',scope:approvals(env).writes?'location[orders.write]':'location[orders.read]'};
+ // This rollout is read-only. The grant never carries order write access, whatever
+ // other settings say; a wider scope needs a code change and a fresh owner approval.
+ return {client,secret,site:'175yq-0',scope:'location[orders.read]'};
 }
 export async function managedToken(settings,store) {
  if(!settings)return null;

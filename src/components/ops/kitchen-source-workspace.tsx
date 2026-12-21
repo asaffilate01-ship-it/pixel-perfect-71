@@ -82,7 +82,8 @@ export function KitchenSourceWorkspace({
             />
           </div>
           <div className="min-w-0" hidden={source === "mealdeck"}>
-            {source === "all" && <h2 className="mb-2 font-bold">Just Eat, Uber Eats &amp; Deliveroo</h2>}
+            {(source === "all" || luton) && <h2 className="mb-2 font-bold">{luton ? "Other marketplace connectors · separate feed" : "Just Eat, Uber Eats & Deliveroo"}</h2>}
+            {luton && <p className="mb-2 text-sm md-ops-muted">This older feed is independent of the HubRise panel. A message here does not mean HubRise orders have stopped.</p>}
             <OpsMarketplaceKitchenPanel
               tenantId={tenantId}
               locationId={locationId}
