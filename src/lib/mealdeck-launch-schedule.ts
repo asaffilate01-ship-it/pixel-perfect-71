@@ -81,20 +81,50 @@ const londonParts = new Intl.DateTimeFormat("en-GB", {
 });
 const ISO_WEEKDAY: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 
-/** Whether the regular Luton hours cover this instant, in UK local time. */
-export function isMealDeckLutonRegularHoursAt(now: Date | number): boolean {
+const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+export type MealDeckLutonToday = {
+  weekday: (typeof WEEKDAY_NAMES)[number];
+  hoursLabel: string;
+  /** For example "Monday · 5pm–11pm". */
+  label: string;
+  /** "5pm" */
+  opensLabel: string;
+  /** Position of this instant against today's regular hours, in UK local time. */
+  phase: "before" | "open" | "after";
+};
+
+/**
+ * Today's regular Luton hours for this instant, in UK local time (GMT or BST).
+ * Display only: it never says whether the kitchen is taking orders.
+ */
+export function mealDeckLutonTodayAt(now: Date | number): MealDeckLutonToday | null {
   const timestamp = now instanceof Date ? now.getTime() : now;
-  if (!Number.isFinite(timestamp)) return false;
+  if (!Number.isFinite(timestamp)) return null;
   const parts = Object.fromEntries(
     londonParts.formatToParts(new Date(timestamp)).map((part) => [part.type, part.value]),
   );
   const weekday = ISO_WEEKDAY[parts["weekday"] ?? ""];
   const minutes = Number(parts["hour"]) * 60 + Number(parts["minute"]);
-  const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
-  return MEALDECK_LUTON_WEEKLY_HOURS.some((row) => {
-    if (!weekday || !(row.isoWeekdays as readonly number[]).includes(weekday)) return false;
-    return minutes >= toMinutes(row.opens) && minutes < toMinutes(row.closes);
-  });
+  const row = MEALDECK_LUTON_WEEKLY_HOURS.find(
+    (item) => !!weekday && (item.isoWeekdays as readonly number[]).includes(weekday),
+  );
+  const name = weekday ? WEEKDAY_NAMES[weekday - 1] : undefined;
+  if (!row || !name || !Number.isFinite(minutes)) return null;
+  return {
+    weekday: name,
+    hoursLabel: row.hoursLabel,
+    label: `${name} · ${row.hoursLabel}`,
+    opensLabel: row.hoursLabel.split("–")[0] ?? row.hoursLabel,
+    phase:
+      minutes < toMinutes(row.opens) ? "before" : minutes < toMinutes(row.closes) ? "open" : "after",
+  };
+}
+
+/** Whether the regular Luton hours cover this instant, in UK local time. */
+export function isMealDeckLutonRegularHoursAt(now: Date | number): boolean {
+  return mealDeckLutonTodayAt(now)?.phase === "open";
 }
 
 /** Marketing-only Sunday pre-opening notice. It never grants checkout or delivery access. */

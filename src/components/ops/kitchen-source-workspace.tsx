@@ -1,5 +1,6 @@
 import { HubriseDeveloper, LutonMarket } from "./hubrise-developer";
 import { useState } from "react";
+import { LutonTodayHours } from "@/components/luton-today-hours";
 import { OpsKdsPanel } from "./kds-panel";
 import { OpsMarketplaceKitchenPanel } from "./marketplace-kitchen-panel";
 import type { OpsPermission } from "@/lib/mealdeck-ops-access";
@@ -22,6 +23,9 @@ export function KitchenSourceWorkspace({
   );
   return (
     <div className="space-y-4">
+      {/* Regular hours and the website's saved state only. Whether an order
+          board can be reached is never used to say the kitchen is trading. */}
+      {luton && <LutonTodayHours variant="staff" />}
       <div
         role="group"
         aria-label="Kitchen order source"

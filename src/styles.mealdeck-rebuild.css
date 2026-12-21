@@ -1028,3 +1028,12 @@ article:hover .md-feature-icon { transform: translateY(-4px) rotate(-3deg); box-
 @media (min-width: 481px) {
   .md-home-order-methods:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Today's Luton hours with the server-confirmed ordering state. */
+.md-today-line { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.md-footer-links p.md-today-line { display: flex; color: #fff; font-weight: 700; }
+.md-today-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #9a9a9a; }
+.md-today-dot.is-open { background: #2fbf6b; box-shadow: 0 0 0 3px rgba(47,191,107,.25); }
+.md-today-dot.is-busy { background: var(--md-yellow); box-shadow: 0 0 0 3px rgba(255,213,31,.25); }
+.md-today-dot.is-stopped { background: var(--md-red); }
+.md-today-dot.is-waiting { background: var(--md-gold); }

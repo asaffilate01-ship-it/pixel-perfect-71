@@ -5,6 +5,7 @@ import { MEALDECK_OPEN_COOKIE_SETTINGS } from "@/components/mealdeck-cookie-choi
 import { MealDeckLogo } from "@/components/mealdeck-logo";
 import { MEALDECK_BUSINESS } from "@/lib/business-identity";
 import { MEALDECK_LUTON_WEEKLY_HOURS } from "@/lib/mealdeck-launch-schedule";
+import { LutonTodayHours } from "@/components/luton-today-hours";
 import deliverooLogo from "@/assets/deliveroo-app.png.asset.json";
 import uberEatsLogo from "@/assets/ubereats-app.png.asset.json";
 import justEatLogo from "@/assets/justeat-app.png.asset.json";
@@ -69,6 +70,7 @@ export function SiteFooter() {
               </p>
             ))}
             <p>All times are UK local time.</p>
+            <LutonTodayHours variant="footer" />
             <p>Order direct for collection, kerbside or eligible local delivery during opening hours.</p>
             <p>Free direct delivery within 4 km of LU4 8NU on orders of £15+ after discounts. Check current availability at checkout.</p>
             <WhatsAppOrderLink className="md-whatsapp-soon" />

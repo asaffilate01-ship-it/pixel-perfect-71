@@ -10,7 +10,8 @@ import {
   Save,
 } from "lucide-react";
 import { opsRpc } from "@/lib/mealdeck-ops-browser";
-import { MEALDECK_LAUNCH_DAYS } from "@/lib/mealdeck-launch-schedule";
+import { MEALDECK_LUTON_WEEKLY_HOURS } from "@/lib/mealdeck-launch-schedule";
+import { LutonTodayHours } from "@/components/luton-today-hours";
 import {
   kitchenAcceptsNewOrders,
   parseKitchenAvailabilityState,
@@ -281,22 +282,19 @@ export function CheckoutLaunchSettings({
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-2 text-sm md-ops-text">
-              <strong>Confirmed opening hours · UK time</strong>
+              <strong>Regular Luton opening hours · UK time</strong>
               <dl className="grid gap-2">
-                {MEALDECK_LAUNCH_DAYS.map((day) => (
-                  <div key={day.date} className="flex flex-wrap justify-between gap-2">
-                    <dt>{day.label}</dt>
-                    <dd>{day.hoursLabel}</dd>
+                {MEALDECK_LUTON_WEEKLY_HOURS.map((row) => (
+                  <div key={row.shortDays} className="flex flex-wrap justify-between gap-2">
+                    <dt>{row.days}</dt>
+                    <dd>{row.hoursLabel}</dd>
                   </div>
                 ))}
               </dl>
-              <span className="text-xs md-ops-muted">
-                The 30% opening offer and guest checkout run during these hours. Guest orders earn
-                no loyalty points. The kitchen remains closed between each day's opening hours.
-              </span>
+              <LutonTodayHours variant="staff" />
               <p className="text-xs md-ops-muted">
-                From 9 November, choose Closed outside service until regular opening hours are
-                configured. Closing remains a manual action after launch weekend.
+                These hours are shown to customers. They do not open or close ordering: choose
+                Online when service starts and Closed when it ends.
               </p>
             </div>
             <form onSubmit={saveEstimate}>

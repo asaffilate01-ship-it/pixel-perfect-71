@@ -13,6 +13,7 @@ import heroLuton from "@/assets/hero-luton.jpg";
 
 import heroTable from "@/assets/hero-table.jpg";
 import { MEALDECK_BUSINESS } from "@/lib/business-identity";
+import { LutonTodayHours } from "@/components/luton-today-hours";
 
 type Props = {
   town: string;
@@ -56,6 +57,7 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
               <span>
                 <Clock3 /> {isLuton ? "Opening hours:" : "Planned hours:"} {hours}
               </span>
+              {isLuton ? <LutonTodayHours variant="hero" /> : null}
               <span>
                 <Bike /> {isLuton ? "Collection · Kerbside · Free local delivery" : fulfilment}
               </span>
