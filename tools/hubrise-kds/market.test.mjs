@@ -41,7 +41,15 @@ test('signed ticket stores limited projection and waits for storage',async()=>{
 });
 test('exclude restaurant delivery and block manual platform completion',async()=>{
  const other={...event,new_state:{...row,service_type_ref:'restaurant'}};
- assert.equal((await ingest(signed(other),cfg,assert.fail,async()=>Response.json(other.new_state))).status,200);
+ // Out-of-mapping orders from a verified source are kept only as a content-free diagnostic.
+ let diagnostic;
+ assert.equal((await ingest(signed(other),cfg,async(op,arg)=>{assert.equal(op,'record');diagnostic=arg.ticket},async()=>Response.json(other.new_state))).status,200);
+ assert.equal(diagnostic.diagnostic,'service_ref_unmatched');
+ assert.deepEqual(diagnostic.items,[]);
+ assert.doesNotMatch(JSON.stringify(diagnostic),/Jane|Wrap|41\.60/);
+ // Another client at the same location is ignored entirely.
+ const foreign={...row,created_by:'Some Other App'};
+ assert.equal((await ingest(signed(event),cfg,assert.fail,async()=>Response.json(foreign))).status,200);
  assert.deepEqual(steps({channel:'Just Eat',status:'accepted'}),['in_preparation']);
  assert.deepEqual(steps({status:'new',pending:true}),[]);
  assert.deepEqual(allowed({courierManaged:true,status:'in_delivery'}),[]);

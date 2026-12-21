@@ -8,7 +8,8 @@ import { effectiveOpsPermissions } from "./mealdeck-ops-access";
 import { PAYMENT_NO_STORE, readPaymentInput, requirePaymentOrigin, verifiedPaymentUser } from "./mealdeck-payment-server-core";
 import { hosted } from "../../tools/hubrise-kds/hosted.mjs";
 
-import { ingest, marketAction, marketSettings } from "../../tools/hubrise-kds/market.mjs";
+import { ingest, marketAction, marketSettings, recover } from "../../tools/hubrise-kds/market.mjs";
+import { configurationHealth, queueHealth } from "../../tools/hubrise-kds/health.mjs";
 
 async function marketplace(request:Request, env:MealDeckRuntimeEnv, actor:string|null, input?:{action:string;state?:string|undefined;code?:string|undefined}) {
   const config=readMealDeckRuntimeConfig(env,"luton");
@@ -19,6 +20,11 @@ async function marketplace(request:Request, env:MealDeckRuntimeEnv, actor:string
   const service=createClient(config.url,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const managed=env["MEALDECK_HUBRISE_MANAGED_CONNECTION"]==="enabled";
   const settings=grantSettings(env);
+  // Kitchen screens poll these two. An unfinished setup is a normal state for
+  // them, not a server fault; storage and provider failures still surface.
+  const kitchenRead=input?.action==="market_list"||input?.action==="market_recover";
+  const notReady=(reason:"not_configured"|"not_connected")=>
+    kitchenRead?reply({configured:false,reason},200):reply({error:true},503);
   const grantStore=async(op:string,arg:object)=>{
     const {data,error}=await service.rpc("mealdeck_luton_hubrise_grant",{
       p_tenant:config.tenantId,p_location:config.locationId,p_op:op,p_actor:actor,p_arg:arg
@@ -42,24 +48,33 @@ async function marketplace(request:Request, env:MealDeckRuntimeEnv, actor:string
     return reply({error:true,reason:"managed_connection_unavailable"},503);
   let effectiveEnv=env;
   if(managed){
-    if(!settings)return reply({error:true},503);
+    if(!settings)return notReady("not_configured");
     // Incoming callbacks authenticate and check their resource scope before
     // touching grant storage. Staff actions already have verified authority.
     const token=input ? await managedToken(settings,grantStore) : "managed-pending";
-    if(!token)return reply({error:true},503);
+    if(!token)return notReady("not_connected");
     effectiveEnv={...env,HUBRISE_LUTON_PRODUCTION_TOKEN:token};
   }
   const cfg=marketSettings(effectiveEnv);
-  if(!cfg)return reply({error:true},503);
+  if(!cfg)return notReady("not_configured");
   if(managed&&!input)cfg.loadToken=()=>managedToken(settings,grantStore);
-  const store=async(op:string,arg:object)=>{
+  const storeAs=(who:string|null)=>async(op:string,arg:object)=>{
     const {data,error}=await service.rpc("mealdeck_luton_market",{
       p_tenant:config.tenantId,p_location:config.locationId,p_site:cfg.site,
-      p_op:op,p_actor:actor,p_arg:arg
+      p_op:op,p_actor:who,p_arg:arg
     });
     if(error)throw new Error("Storage unavailable");
     return data;
   };
+  const store=storeAs(actor);
+  if(input?.action==="market_recover"){
+    // Read-only sweep requested by a verified kitchen screen. The queue is
+    // read as that staff member; missed tickets are recorded as the system,
+    // exactly like a signed callback. No provider status is ever written.
+    if(!actor)return reply({error:true},403);
+    const result=await recover(cfg,{list:store,record:storeAs(null)});
+    return reply(result.body,result.status);
+  }
   if(input?.action==="market_check" || input?.action==="market_register"){
     if(!actor || !Array.isArray(await store("list",{})))return reply({error:true},503);
     const result=await productionConnection(cfg,input.action==="market_register");
@@ -69,9 +84,32 @@ async function marketplace(request:Request, env:MealDeckRuntimeEnv, actor:string
   return reply(result.body,result.status);
 }
 
+/** Owner-only summary: setting presence, grant phase and queue counts. No values, tokens or order content. */
+async function connectionHealth(env:MealDeckRuntimeEnv, actor:string) {
+  const health=configurationHealth(env);
+  const config=readMealDeckRuntimeConfig(env,"luton");
+  const key=config && readMealDeckCheckoutServerKey(env,config);
+  const body={...health,database:"unavailable",grant:"unknown",designatedOwner:actor===env["MEALDECK_HUBRISE_PRODUCTION_ADMIN_ID"]?.trim(),
+    queue:null as ReturnType<typeof queueHealth>|null};
+  if(!config||!key)return body;
+  const service=createClient(config.url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+  try{
+    const {data,error}=await service.rpc("mealdeck_luton_market",{p_tenant:config.tenantId,p_location:config.locationId,
+      p_site:"175yq-0",p_op:"list",p_actor:actor,p_arg:{}}).abortSignal(AbortSignal.timeout(5000));
+    if(!error&&Array.isArray(data)){body.database="ready";body.queue=queueHealth(data);}
+  }catch{/* reported as unavailable */}
+  try{
+    const {data,error}=await service.rpc("mealdeck_luton_hubrise_grant",{p_tenant:config.tenantId,p_location:config.locationId,
+      p_op:"get",p_actor:actor,p_arg:{}}).abortSignal(AbortSignal.timeout(5000));
+    const phase=!error&&data&&typeof data==="object"&&!Array.isArray(data)?data["phase"]:null;
+    if(typeof phase==="string")body.grant=phase;
+  }catch{/* reported as unknown */}
+  return body;
+}
+
 const inputSchema = z.object({
   tenantId: z.uuid(), locationId: z.uuid(),
-  action: z.enum(["market_authorize","market_connect","market_disconnect","market_check","market_register","callback_check","callback_register","market_list", "market_update", "tickets", "authorize", "check", "connect", "disconnect", "update"]),
+  action: z.enum(["market_health","market_recover","market_authorize","market_connect","market_disconnect","market_check","market_register","callback_check","callback_register","market_list", "market_update", "tickets", "authorize", "check", "connect", "disconnect", "update"]),
   state: z.uuid().optional(),
   code: z.string().trim().min(1).max(512).optional(),
   id: z.string().regex(/^[a-z0-9-]{1,60}$/i).optional(),
@@ -104,13 +142,18 @@ export async function handleHubriseDeveloperRequest(request: Request, env: MealD
     if (error || !Array.isArray(data)) return deny();
     const permissions = effectiveOpsPermissions(data, input.tenantId, input.locationId);
     if (!permissions.has("orders.read") || !permissions.has("orders.status")) return deny();
+    if(input.action==="market_health"){
+      if(!permissions.has("staff.manage") ||
+          !data.some(a=>a.tenant_id===input.tenantId && a.location_id===null && a.role==="owner")) return deny();
+      return Response.json(await connectionHealth(env,user),{headers:PAYMENT_NO_STORE});
+    }
     if(["market_authorize","market_connect","market_disconnect","market_check","market_register"].includes(input.action)){
       if(url.origin!=="https://mealdeck.co.uk" || !permissions.has("staff.manage") ||
           !data.some(a=>a.tenant_id===input.tenantId && a.location_id===null && a.role==="owner") ||
           user!==env["MEALDECK_HUBRISE_PRODUCTION_ADMIN_ID"]) return deny();
       return await marketplace(request,env,user,input);
     }
-    if(input.action==="market_list"||input.action==="market_update")
+    if(input.action==="market_list"||input.action==="market_update"||input.action==="market_recover")
       return await marketplace(request,env,user,input);
     const registration = input.action === "callback_check" || input.action === "callback_register";
     const control = registration || input.action === "tickets" || input.action === "connect"

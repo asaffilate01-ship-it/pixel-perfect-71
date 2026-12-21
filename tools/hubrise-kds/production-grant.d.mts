@@ -1,4 +1,4 @@
-type Settings={client:string;secret:string;site:string};
+type Settings={client:string;secret:string;site:string;scope:string};
 type Store=(op:string,arg:object)=>Promise<unknown>;
 export function grantSettings(env:Readonly<Record<string,string|undefined>>):Settings|null;
 export function managedToken(settings:Settings|null,store:Store):Promise<string|null>;

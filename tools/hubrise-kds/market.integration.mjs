@@ -147,3 +147,91 @@ test('Deliveroo records read-only first, acknowledges once and leaves completion
     assert.equal((await lookup('rider')).status,status);
   }
 });
+
+// ---- Read-only ingestion, diagnostics and missed-order recovery --------
+const readOnly={site:'175yq-0',secret:'fixture-only',token:'fake',write:false,autoAccept:false,
+  sources:new Map([['UberFixture',{name:'Uber Eats',service:'UE-COURIER',collection:'UE-COLLECT'}]])};
+const uber=(id,extra={})=>({id,location_id:'175yq-0',created_by:'UberFixture',status:'new',service_type:'delivery',
+  service_type_ref:'UE-COURIER',created_at:new Date(Date.now()-300000).toISOString(),
+  expected_time:new Date(Date.now()+1500000).toISOString(),ref:'UE-'+id,items:[{product_name:'Burger',quantity:1}],...extra});
+function uberProvider(orders){
+  return async(url,init)=>{
+    assert.equal(init.method,'GET','read-only path must never write to the provider');
+    const u=new URL(url), single=u.pathname.split('/orders/')[1];
+    if(single)return Response.json(orders.find(o=>o.id===single));
+    return Response.json(orders.filter(o=>o.created_by===u.searchParams.get('created_by')));
+  };
+}
+const sweep=(orders)=>import('./market.mjs').then(m=>m.recover(readOnly,{list:store(staff),record:store()},uberProvider(orders)));
+async function signedEvent(id,eventId,orders,offset=0){
+  const raw=JSON.stringify({resource_type:'order',event_type:'update',id:eventId,location_id:'175yq-0',order_id:id,
+    created_at:new Date(Date.now()+offset).toISOString()});
+  return (await ingest(new Request('https://example.org',{method:'POST',body:raw,headers:{
+    'X-HubRise-Hmac-SHA256':createHmac('sha256',readOnly.secret).update(raw).digest('hex')}}),readOnly,store(),uberProvider(orders))).status;
+}
+test('recovery stores a missed order once and repeated sweeps add no events',async()=>{
+  const orders=[uber('rec-1'),uber('rec-coll',{service_type:'collection',service_type_ref:'UE-COLLECT'})];
+  const first=await sweep(orders);
+  assert.equal(first.body.recorded,2);
+  const ticket=await lookup('rec-1');
+  assert.equal(ticket.recovered,true);
+  assert.equal(ticket.pending,false);
+  assert.equal((await lookup('rec-coll')).fulfilment,'collection');
+  // The service role cannot read the private tables directly, so count as the test database owner.
+  const count=async()=>{
+    await db.exec('reset role');
+    try{return Number((await db.query("select count(*) n from mealdeck_private.luton_market_events where ticket_id like 'rec-%'")).rows[0].n)}
+    finally{await db.exec('set role service_role')}
+  };
+  assert.equal(await count(),2);
+  assert.equal((await sweep(orders)).body.recorded,0);
+  assert.equal((await Promise.all([sweep(orders),sweep(orders)])).reduce((n,r)=>n+r.body.recorded,0),0);
+  assert.equal(await count(),2);
+  // The delayed original notification for the same state changes nothing visible.
+  assert.equal(await signedEvent('rec-1','late-create',orders,-120000),200);
+  assert.equal((await lookup('rec-1')).status,'new');
+});
+test('missed cancellation stops the ticket and no later source can reopen it',async()=>{
+  const orders=[uber('stop-1',{status:'accepted'})];
+  await sweep(orders);
+  orders[0].status='cancelled';
+  assert.equal((await sweep(orders)).body.recorded,1);
+  assert.equal((await lookup('stop-1')).status,'cancelled');
+  // A provider read that later claims the order is open again is ignored by recovery…
+  orders[0].status='in_preparation';
+  const again=await sweep(orders);
+  assert.deepEqual([again.body.recorded,again.body.reopenedIgnored],[0,1]);
+  // …and a signed event with the same claim only raises the conflict warning.
+  assert.equal(await signedEvent('stop-1','reopen-1',orders,1000),200);
+  const after=await lookup('stop-1');
+  assert.equal(after.status,'cancelled');
+  assert.equal(after.conflict,true);
+});
+test('closed history is never imported and unmatched orders are stored without content',async()=>{
+  const orders=[uber('old-done',{status:'completed'}),uber('old-cancelled',{status:'cancelled'}),
+    uber('odd-1',{service_type_ref:'RESTAURANT',customer:{first_name:'Private'}})];
+  const result=await sweep(orders);
+  assert.deepEqual([result.body.recorded,result.body.closedSkipped,result.body.diagnostics],[1,2,1]);
+  assert.equal(await lookup('old-done'),undefined);
+  assert.equal(await lookup('old-cancelled'),undefined);
+  const odd=await lookup('odd-1');
+  assert.equal(odd.diagnostic,'service_ref_unmatched');
+  assert.deepEqual(odd.items,[]);
+  assert.doesNotMatch(JSON.stringify(odd),/Private|Burger/);
+  // Fixing the mapping lets the same order become a normal ticket on the next sweep.
+  orders[2].service_type_ref='UE-COURIER';
+  assert.equal((await sweep(orders)).body.recorded,1);
+  assert.equal((await lookup('odd-1')).diagnostic,undefined);
+  assert.match((await lookup('odd-1')).items[0],/Burger/);
+});
+test('recovery cannot read or write another tenant, location or site',async()=>{
+  const {recover}=await import('./market.mjs');
+  const otherTenant='30000000-0000-4000-8000-000000000003';
+  for(const stores of [{list:store(staff,readOnly.site,otherTenant),record:store()},{list:store(staff,'1jrrr-0'),record:store()},
+    {list:store(staff),record:store(null,readOnly.site,otherTenant)}])
+    await assert.rejects(recover(readOnly,stores,uberProvider([uber('iso-1')])),/scope/);
+  assert.equal(await lookup('iso-1'),undefined);
+  // The system may record; a staff identity cannot record and the system cannot list.
+  await assert.rejects(store(staff)('record',{event:'x',at:new Date().toISOString(),ticket:{id:'iso-2',status:'new',channel:'Uber Eats'}}),/operation/);
+  await assert.rejects(store()('list',{}),/operation/);
+});

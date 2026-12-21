@@ -68,8 +68,8 @@ export function KitchenSourceWorkspace({
         <HubriseDeveloper key={locationId} tenantId={tenantId} locationId={locationId} />
       )}
       {developer && (source==="all" || source==="marketplace") &&
-        import.meta.env["VITE_MEALDECK_LUTON_MARKET_QUEUE"]==="true" &&
-        <LutonMarket key={tenantId+locationId} tenantId={tenantId} locationId={locationId} />}
+        import.meta.env["VITE_MEALDECK_LUTON_MARKET_QUEUE"]!=="false" &&
+        <LutonMarket key={tenantId+locationId} tenantId={tenantId} locationId={locationId} owner={can("staff.manage")} />}
       <div hidden={source === "developer"}>
         <div className={source === "all" ? "grid items-start gap-4 2xl:grid-cols-2" : ""}>
           <div className="min-w-0" hidden={source === "marketplace"}>

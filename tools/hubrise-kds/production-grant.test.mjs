@@ -31,7 +31,9 @@ test('production browser approval persists scoped encrypted grant, registers aut
  const initial=await productionGrant({action:'market_authorize'},settings,store,assert.fail);
  const url=new URL(initial.body.url),state=url.searchParams.get('state');
  assert.equal(url.searchParams.get('redirect_uri'),PRODUCTION_REDIRECT);
- assert.equal(url.searchParams.get('scope'),'location[orders.write]');
+ // Read-only until provider writes are separately approved.
+ assert.equal(url.searchParams.get('scope'),'location[orders.read]');
+ assert.equal(grantSettings({...env,MEALDECK_LUTON_MARKETPLACE_WRITES:'yes'}).scope,'location[orders.read]');
  assert.equal((await productionGrant({action:'market_connect',state:'stale',code:'test'},settings,store,assert.fail)).status,409);
  let callback={url:null,events:{}};
  const calls=[];

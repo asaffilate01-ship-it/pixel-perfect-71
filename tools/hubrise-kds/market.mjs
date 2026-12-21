@@ -6,36 +6,68 @@ const valid = value => typeof value==='string' && /^[a-z0-9-]{1,60}$/i.test(valu
 const offline = {status:503,body:{error:true}};
 const conflict = {status:409,body:{error:true}};
 const ok = {status:200,body:{ok:true}};
+const APPROVED='signed-off';
+const closed=new Set(['cancelled','rejected','completed','delivery_failed']);
+// Presence only. Never returns a setting value.
+export function approvals(env) {
+  return {approval:env.MEALDECK_LUTON_MARKETPLACE_APPROVAL===APPROVED,
+    writes:env.MEALDECK_LUTON_MARKETPLACE_WRITES===APPROVED,
+    autoAccept:env.MEALDECK_JUST_EAT_AUTO_ACCEPT===APPROVED,
+    deliverooWrites:env.MEALDECK_DELIVEROO_WRITES===APPROVED};
+}
 export function marketSettings(env) {
   const site=env.HUBRISE_LUTON_PRODUCTION_LOCATION;
   const secret=env.HUBRISE_PRODUCTION_CLIENT_SECRET;
   const token=env.HUBRISE_LUTON_PRODUCTION_TOKEN;
-  if(env.MEALDECK_LUTON_MARKETPLACE_APPROVAL!=='signed-off' ||
+  if(env.MEALDECK_LUTON_MARKETPLACE_APPROVAL!==APPROVED ||
     site!=='175yq-0'||!secret?.trim()||!token?.trim()||secret.trim()===env.HUBRISE_DEV_CLIENT_SECRET?.trim())return null;
   const sources=new Map();
   for(const [key,name] of [['UBER_EATS','Uber Eats'],['JUST_EAT','Just Eat'],['DELIVEROO','Deliveroo']]){
     const client=env['MEALDECK_'+key+'_BRIDGE_CLIENT'];
     const service=env['MEALDECK_'+key+'_COURIER_REF'];
-    if(!client&&!service)continue;
-    if(!client||!service||client==='Developer Tools'||sources.has(client))return null;
-    sources.set(client,{name,service});
+    // Customer collection is commissioned for Uber Eats only, from its own exact ref.
+    const collection=key==='UBER_EATS'?env.MEALDECK_UBER_EATS_COLLECTION_REF:undefined;
+    if(!client&&!service&&!collection)continue;
+    if(!client||!service||client==='Developer Tools'||sources.has(client)||collection===service)return null;
+    sources.set(client,{name,service,...(collection?{collection}:{})});
   }
   if(!sources.size)return null;
   return {site,secret,token,sources,
-    deliverooWrite:env.MEALDECK_DELIVEROO_WRITES==='signed-off',
-    autoAccept:env.MEALDECK_JUST_EAT_AUTO_ACCEPT==='signed-off',
-    write:env.MEALDECK_LUTON_MARKETPLACE_WRITES==='signed-off'};
+    deliverooWrite:env.MEALDECK_DELIVEROO_WRITES===APPROVED,
+    autoAccept:env.MEALDECK_JUST_EAT_AUTO_ACCEPT===APPROVED,
+    write:env.MEALDECK_LUTON_MARKETPLACE_WRITES===APPROVED};
 }
 
 export function marketplaceTicket(row,cfg) {
   const source=cfg.sources.get(row?.created_by);
-  if(!source||row.location_id!==cfg.site||row.created_by==='Developer Tools'||
-     row.service_type!=='delivery'||row.service_type_ref!==source.service)return null;
+  if(!source||row.location_id!==cfg.site||row.created_by==='Developer Tools')return null;
+  // Exact configured refs only. Restaurant delivery, eat-in and unknown mappings stay outside this feed.
+  const courier=row.service_type==='delivery'&&row.service_type_ref===source.service;
+  const collection=!courier&&row.service_type==='collection'&&!!source.collection&&
+    row.service_type_ref===source.collection;
+  if(!courier&&!collection)return null;
   const ticket=kitchenTicket(row,source.name,true);
   if(!ticket)return null;
-  // Restaurant fulfilment, collection and unknown courier mappings stay outside this feed.
-  ticket.carrier=source.name+' courier';
+  if(courier)ticket.carrier=source.name+' courier';
+  else {ticket.carrier='';ticket.courierManaged=false;ticket.fulfilment='collection';}
   return ticket;
+}
+
+// An order from a verified source that matches no configured service is never
+// prepared, printed or guessed. It is kept as a content-free diagnostic so the
+// kitchen can find it on the platform tablet and the owner can fix the mapping.
+export function sourceOrder(row,cfg) {
+  const source=cfg.sources.get(row?.created_by);
+  if(!source||row.location_id!==cfg.site||row.created_by==='Developer Tools')return null;
+  const ticket=marketplaceTicket(row,cfg);
+  if(ticket)return ticket;
+  const base=kitchenTicket(row,source.name,true);
+  if(!base)return null;
+  const diagnostic=!['delivery','collection'].includes(row.service_type)?'service_type_unsupported':
+    row.service_type==='collection'&&!source.collection?'collection_not_configured':'service_ref_unmatched';
+  return {id:base.id,status:base.status,created:base.created,channel:base.channel,ref:base.ref,
+    collection:base.collection,service:base.service,serviceRef:base.details.serviceRef.slice(0,60),
+    due:base.due,items:[],totals:[],readOnly:true,diagnostic};
 }
 
 async function authentic(bytes,hex,secret) {
@@ -77,12 +109,11 @@ export async function ingest(request,cfg,store,transport=fetch) {
   const row=await remote(cfg,e.order_id,transport);
   if(!row)return offline;
   if(!cfg.sources.has(row.created_by))return ok;
-  if(row.service_type!=='delivery'||row.service_type_ref!==cfg.sources.get(row.created_by).service)return ok;
-  const ticket=marketplaceTicket(row,cfg);
-  if(!ticket||(!ticket.items.length && !['cancelled','rejected','delivery_failed','completed'].includes(ticket.status)))return offline;
+  const ticket=sourceOrder(row,cfg);
+  if(!ticket||(!ticket.diagnostic && !ticket.items.length && !closed.has(ticket.status)))return offline;
   if(e.new_state?.status==='cancelled' && ticket.status!=='cancelled')return offline;
-  await store('record',{event:e.id,at:e.created_at,ticket});
-  if(!canWrite(cfg,ticket))return ok;
+  await store('record',{event:e.id,at:e.created_at,ticket:{...ticket,via:'callback',seen:new Date().toISOString()}});
+  if(ticket.diagnostic||!canWrite(cfg,ticket))return ok;
 
   // Each transition has its own database reservation. Never reuse a stale
   // callback to accept an order whose current status has already advanced.
@@ -103,6 +134,8 @@ export async function ingest(request,cfg,store,transport=fetch) {
 }
 
 async function remote(cfg,id,transport,body){
+  // Reads are always allowed. A provider write needs the separate write approval.
+  if(body&&!cfg.write)return null;
   const url='https://api.hubrise.com/v1/locations/'+cfg.site+'/orders/'+id;
   const res=await transport(url,{method:body?'PATCH':'GET',redirect:'manual',
     signal:AbortSignal.timeout(3200),
@@ -128,7 +161,8 @@ async function transition(cfg,store,transport,current,body,automatic){
 // Deliveroo can treat received as an irreversible acceptance. Enable writes
 // only after checking that the bridge uses accepted as its success trigger.
 function canWrite(cfg,ticket) {
-  return cfg.write && (ticket.channel!=='Deliveroo' || cfg.deliverooWrite===true);
+  // Collection status writes are not commissioned. Diagnostics are never written.
+  return cfg.write && !ticket.diagnostic && ticket.fulfilment!=='collection' && (ticket.channel!=='Deliveroo' || cfg.deliverooWrite===true);
 }
 
 export function steps(ticket) {
@@ -150,4 +184,87 @@ export async function marketAction(input,cfg,store,request=fetch) {
   const body=statusBody(current,to,input.minutes);
   if(!body || (to==='accepted' && !body.confirmed_time))return conflict;
   return await transition(cfg,store,request,current,body,false) ? ok : conflict;
+}
+
+// ---- Missed-order recovery (read only) ----------------------------------
+// Compares the provider's last 24 hours for each verified source with the
+// local queue. It only reads from HubRise, never changes a provider status,
+// never creates a ticket for an order that is already closed, and never
+// reopens a ticket the kitchen has seen closed.
+export const RECOVERY_WINDOW_MS=86400000, RECOVERY_PAGES=5, RECOVERY_BATCH=10;
+// An open order found late is historical when its due time passed more than
+// 45 minutes ago or, without a due time, when it is older than 90 minutes.
+export function historical(ticket,now=Date.now()) {
+  const due=Date.parse(ticket.due);
+  return Number.isFinite(due) ? due<now-2700000 : !(Date.parse(ticket.created)>=now-5400000);
+}
+export async function recover(cfg,stores,transport=fetch,now=Date.now()) {
+  if(!cfg)return offline;
+  if(cfg.loadToken){
+    const token=await cfg.loadToken();
+    if(!token)return offline;
+    cfg={...cfg,token};
+  }
+  const local=await stores.list('list',{});
+  if(!Array.isArray(local))return offline;
+  const known=new Map(local.map(t=>[t.id,t]));
+  const unavailable={status:502,body:{error:true,reason:'provider_unavailable'}};
+  const summary={checked:0,recorded:0,historical:0,diagnostics:0,closedSkipped:0,reopenedIgnored:0,incomplete:false};
+  const rows=new Map();
+  for(const client of cfg.sources.keys()){
+    const url=new URL('https://api.hubrise.com/v1/locations/'+cfg.site+'/orders');
+    url.searchParams.set('after',new Date(now-RECOVERY_WINDOW_MS).toISOString());
+    url.searchParams.set('created_by',client);
+    let more=true;
+    for(let page=0;more&&page<RECOVERY_PAGES;page++){
+      let res;
+      try{
+        res=await transport(url.href,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(6000),
+          headers:{'X-Access-Token':cfg.token}});
+      }catch{return unavailable}
+      if(!res.ok)return unavailable;
+      const list=await res.json().catch(()=>null);
+      if(!Array.isArray(list))return unavailable;
+      // The filter is re-checked locally: another client or location is never admitted.
+      for(const row of list)if(row?.created_by===client&&row.location_id===cfg.site&&valid(row.id))rows.set(row.id,row);
+      const cursor=res.headers.get('x-cursor-next');
+      if(cursor)url.searchParams.set('cursor',cursor);else more=false;
+    }
+    if(more)summary.incomplete=true;
+  }
+  const skip=(ticket,prev)=>{
+    if(prev&&prev.status===ticket.status&&(prev.diagnostic??'')===(ticket.diagnostic??''))return 'same';
+    if(closed.has(ticket.status)&&(!prev||closed.has(prev.status)))return 'closed';
+    if(prev&&closed.has(prev.status))return 'reopened';
+    return '';
+  };
+  let budget=RECOVERY_BATCH;
+  for(const row of [...rows.values()].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)))){
+    summary.checked++;
+    const listed=sourceOrder(row,cfg), prev=listed&&known.get(listed.id);
+    if(!listed){summary.incomplete=true;continue}
+    const reason=skip(listed,prev);
+    if(reason==='closed')summary.closedSkipped++;
+    if(reason==='reopened')summary.reopenedIgnored++;
+    if(reason)continue;
+    if(budget--<=0){summary.incomplete=true;continue}
+    // The stored ticket always comes from a fresh single-order read.
+    let fresh=null;
+    try{fresh=await remote(cfg,listed.id,transport)}catch{/* counted below */}
+    const ticket=fresh&&fresh.created_by===row.created_by?sourceOrder(fresh,cfg):null;
+    if(!ticket||(!ticket.diagnostic&&!ticket.items.length&&!closed.has(ticket.status))){summary.incomplete=true;continue}
+    const again=skip(ticket,prev);
+    if(again==='closed')summary.closedSkipped++;
+    if(again==='reopened')summary.reopenedIgnored++;
+    if(again)continue;
+    const old=!closed.has(ticket.status)&&!ticket.diagnostic&&historical(ticket,now);
+    // One event per order state: repeated sweeps and other screens cannot duplicate it.
+    const event='recovery-'+ticket.id+'-'+ticket.status+(ticket.diagnostic?'-d':old?'-h':'');
+    const stored={...ticket,via:'recovery',recovered:true,seen:new Date(now).toISOString(),...(old?{historical:true}:{})};
+    if(await stores.record('record',{event,at:new Date(now).toISOString(),ticket:stored})!==true)continue;
+    summary.recorded++;
+    if(ticket.diagnostic)summary.diagnostics++;
+    if(old)summary.historical++;
+  }
+  return {status:200,body:{ok:true,...summary}};
 }

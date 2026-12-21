@@ -3,11 +3,15 @@ import { initializeMealDeckOpsClient } from "@/lib/mealdeck-ops-browser";
 import { allowed, observe, label } from "../../../tools/hubrise-kds/actions.mjs";
 
 import { cleanCode } from "../../../tools/hubrise-kds/code-input.mjs";
+import type { ConfigurationHealth, QueueHealth } from "../../../tools/hubrise-kds/health.mjs";
+import { alertIds, printDecision } from "../../../tools/hubrise-kds/kitchen-view.mjs";
+import { StaffSoundUnlock, useStaffAlerts } from "./staff-alerts";
 
 const when = (date: string) => new Date(date).toLocaleString("en-GB", {
   timeZone: "Europe/London", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
 });
 type Ticket = { readOnly?:boolean; signed?:boolean;
+  diagnostic?: string; historical?: boolean; recovered?: boolean; serviceRef?: string; fulfilment?: string;
   steps?: string[]; pending?: boolean;
   financialLines?: string[];
   collection?: string; ref?: string; guest?: string; service?: string; notes?: string;
@@ -276,14 +280,27 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
   </section>;
 }
 
-function TicketGrid({tickets,busy,test,move,report,log}: {
+export function TicketGrid({tickets,busy,test,move,report,log}: {
   tickets:Ticket[]; busy:boolean; test:boolean; move:(ticket:Ticket,to:string,minutes?:string)=>void;
   report:(text:string)=>void; log:(event:string,fields:{id:string})=>void;
 }) {
   const button="md-ops-button md-ops-secondary";
   const [times,setTimes] = useState<Record<string,string>>({});
+  // In memory only: which tickets this screen has already sent to the print dialog.
+  const printed = useRef(new Set<string>());
   return <div className="grid gap-3 md:grid-cols-2">
-      {tickets.map(ticket => <article key={ticket.id} className="min-w-0 space-y-3 rounded-xl border p-4 [overflow-wrap:anywhere]">
+      {tickets.map(ticket => ticket.diagnostic ? <article key={ticket.id} role="alert"
+        className="min-w-0 space-y-2 rounded-xl border-2 border-red-600 p-4 [overflow-wrap:anywhere]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="rounded-md bg-red-100 px-3 py-1 text-sm font-bold text-red-950">{ticket.channel} · NOT MATCHED</span>
+          <time dateTime={ticket.created}>{when(ticket.created)}</time>
+        </div>
+        <h3 className="text-xl font-black">{ticket.collection ? "Collection #"+ticket.collection : ticket.ref ? "Order #"+ticket.ref : "Ticket #"+ticket.id}</h3>
+        {ticket.ref && ticket.collection && <p>Order #{ticket.ref}</p>}
+        <p className="font-bold">Do not prepare or print from this screen. Handle this order on the {ticket.channel} tablet.</p>
+        <p>{unmatchedReasons[ticket.diagnostic] ?? "This order could not be matched to an approved service."}</p>
+        <p className="text-sm">Status {label[ticket.status] ?? ticket.status} · Service type {ticket.service || "not supplied"} · Service ref {ticket.serviceRef || "not supplied"} · Ticket #{ticket.id}</p>
+      </article> : <article key={ticket.id} className="min-w-0 space-y-3 rounded-xl border p-4 [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className={"rounded-md px-3 py-1 text-sm font-bold " +
             (ticket.channel==="Uber Eats" ? "bg-emerald-100 text-emerald-950" :
@@ -298,6 +315,13 @@ function TicketGrid({tickets,busy,test,move,report,log}: {
         {ticket.guest && <p className="font-bold">{ticket.guest}</p>}
         <p>{label[ticket.status] ?? ticket.status}{ticket.service && " · "+ticket.service.replaceAll("_"," ")}</p>
         {ticket.due && <p className="font-bold">{ticket.confirmed ? "Confirmed" : "Requested"} {ticket.pickup || ticket.service!=="delivery" ? "pickup" : "delivery"} {when(ticket.due)}</p>}
+        {ticket.historical && <p role="alert" className="rounded-lg border-2 border-amber-600 p-2 font-bold">
+          Older order found during recovery. Check the {ticket.channel} tablet before doing anything. No alert was sounded and printing is blocked.</p>}
+        {ticket.recovered && !ticket.historical && <p className="text-sm font-bold">Recovered after a missed notification.</p>}
+        {ticket.fulfilment==="collection" && <div className="rounded-lg border p-2">
+          Customer collection{ticket.collection ? " · code "+ticket.collection : ""}
+          <p className="text-sm">The customer collects in person. Do not book a driver.</p>
+        </div>}
         {ticket.courierManaged && <div className="rounded-lg border p-2">
           {ticket.carrier || "Platform courier"} · {ticket.deliveryStatus?.replaceAll("_"," ") || "Waiting for update"}
           {ticket.eta && <p>Estimated pickup {when(ticket.eta)}</p>}
@@ -336,9 +360,10 @@ function TicketGrid({tickets,busy,test,move,report,log}: {
               move(ticket,to,minutes);
             }}>{label[to]}</button>)}
           {!ticket.readOnly && <button type="button" disabled={busy} className={button} onClick={() => {
-            if (ticket.pending || ticket.conflict || ["cancelled","rejected","delivery_failed"].includes(ticket.status)) {
-              report("Printing blocked. Check the original order."); return;
-            }
+            const decision = printDecision(ticket, printed.current);
+            if (!decision.allowed) { report(decision.reason); return; }
+            const copy = decision.copy;
+            if (copy && !window.confirm("#" + ticket.id + " was already sent to print from this screen. Print a marked copy?")) return;
             const preview = window.open("", "_blank");
             if (!preview) { report("Allow the print preview window and retry."); return; }
             preview.opener = null;
@@ -347,11 +372,13 @@ function TicketGrid({tickets,busy,test,move,report,log}: {
             if (test) receipt.style.width = "48mm";
             receipt.style.whiteSpace = "pre-wrap";
             receipt.style.overflowWrap = "anywhere";
-            receipt.textContent = [test ? "TEST ONLY · DO NOT PREPARE" : "MEALDECK LUTON", "LUTON #" + ticket.id,
+            printed.current.add(ticket.id);
+            receipt.textContent = [test ? "TEST ONLY · DO NOT PREPARE" : "MEALDECK LUTON", copy && "COPY · ALREADY PRINTED", "LUTON #" + ticket.id,
               ticket.channel, when(ticket.created), label[ticket.status],
               ticket.collection && "Collection #"+ticket.collection, ticket.ref && "Order #"+ticket.ref,
               ticket.guest, ticket.service, ticket.due && "Due "+when(ticket.due), ticket.notes,
               ticket.courierManaged && "Platform courier · no extra booking",
+              ticket.fulfilment==="collection" && "Customer collection · no driver",
               ...ticket.items, ...(ticket.financialLines??[]), ...ticket.totals, test && "TEST ONLY · NO DISPATCH"].filter(Boolean).join("\n");
             preview.document.body.append(receipt);
             log("print dialog opened", {id:ticket.id});
@@ -364,10 +391,36 @@ function TicketGrid({tickets,busy,test,move,report,log}: {
     </div>;
 }
 
-export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:string}) {
+const unmatchedReasons: Record<string,string> = {
+  service_ref_unmatched: "Its service ref does not match the approved courier or collection ref.",
+  collection_not_configured: "It is a collection order, and the collection ref has not been set up yet.",
+  service_type_unsupported: "Its service type is not delivery or collection.",
+};
+const clock = (date: string|number) => new Date(date).toLocaleTimeString("en-GB", { timeZone: "Europe/London" });
+type Recovery = { ok?:boolean; configured?:boolean; checked?:number; recorded?:number; historical?:number; diagnostics?:number; incomplete?:boolean };
+type Health = ConfigurationHealth & { database:string; grant:string; designatedOwner:boolean; queue:QueueHealth|null };
+const grantLabels: Record<string,string> = {
+  connected:"Connected", disconnected:"Not connected", authorising:"Waiting for approval",
+  exchanging:"Approval outcome needs checking", revoking:"Disconnecting", unknown:"Could not be read",
+};
+
+export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locationId:string;owner:boolean}) {
   const [tickets,setTickets]=useState<Ticket[]>([]);
   const [message,setMessage]=useState("Checking marketplace access…");
   const [busy,setBusy]=useState(false);
+  // "ready" shows the queue. "not_connected" warns the kitchen. "not_configured" stays hidden from kitchen staff.
+  const [state,setState]=useState<"checking"|"ready"|"not_configured"|"not_connected"|"failed">("checking");
+  const [checkedAt,setCheckedAt]=useState("");
+  const [recovery,setRecovery]=useState("");
+  const [health,setHealth]=useState<Health|null>(null);
+  const [healthNote,setHealthNote]=useState("");
+  const stateRef=useRef(state);
+  stateRef.current=state;
+  const lastProbe=useRef(0);
+  const lastSweep=useRef(0);
+  const sweeping=useRef(false);
+  const alerts=useStaffAlerts("kds",`${tenantId}:${locationId}:market`);
+  const observe=alerts.observe;
   const pending=useRef(false);
   const [connection,setConnection]=useState("");
   const [productionResources,setProductionResources]=useState<Resources>({});
@@ -375,16 +428,19 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
   const approvalTimer=useRef<number|undefined>(undefined);
   const approvalWindow=useRef<Window|null>(null);
   useEffect(()=>()=>{window.clearInterval(approvalTimer.current);approvalWindow.current?.close()},[]);
+  const send=useCallback(async(payload:object,timeout=18000)=>{
+    const db=await initializeMealDeckOpsClient();
+    const session=(await db.auth.getSession()).data.session;
+    if(!session)throw Error();
+    return fetch("/api/ops/hubrise",{method:"POST",credentials:"same-origin",cache:"no-store",
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
+      body:JSON.stringify({tenantId,locationId,...payload}),signal:AbortSignal.timeout(timeout)});
+  },[tenantId,locationId]);
   const control=useCallback(async(action:string,fields:Record<string,string>={},popup?:Window|null):Promise<void>=>{
     if(pending.current){popup?.close();return;}
     pending.current=true;setBusy(true);
     try{
-      const db=await initializeMealDeckOpsClient();
-      const session=(await db.auth.getSession()).data.session;
-      if(!session)throw Error();
-      const res=await fetch("/api/ops/hubrise",{method:"POST",credentials:"same-origin",cache:"no-store",
-        headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
-        body:JSON.stringify({tenantId,locationId,action,...fields}),signal:AbortSignal.timeout(40000)});
+      const res=await send({action,...fields},40000);
       const result=await res.json();
       if(!res.ok)throw new ConnectionIssue(typeof result?.reason==="string"?result.reason:"staff");
       setGrantPhase(result.phase??"");setConnection(result.subscription??"");setProductionResources(result.resources??{});
@@ -419,48 +475,140 @@ export function LutonMarket({tenantId,locationId}:{tenantId:string;locationId:st
       setConnection(error instanceof ConnectionIssue?error.message:"unknown");
       if(action==="market_disconnect"||action==="market_connect")setGrantPhase("uncertain");
     }finally{pending.current=false;setBusy(false)}
-  },[tenantId,locationId]);
+  },[send]);
   const load=useCallback(async(ticket?:Ticket,to?:string,minutes?:string)=>{
     if(pending.current||approvalTimer.current!==undefined)return;
     pending.current=true;
     setBusy(true);
+    lastProbe.current=Date.now();
     try{
-      const db=await initializeMealDeckOpsClient();
-      const session=(await db.auth.getSession()).data.session;
-      if(!session)throw Error();
       const post=async(payload:object)=>{
-        const response=await fetch("/api/ops/hubrise",{
-          method:"POST",credentials:"same-origin",cache:"no-store",
-          headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
-          body:JSON.stringify({tenantId,locationId,...payload}),signal:AbortSignal.timeout(18000),
-        });
+        const response=await send(payload);
         if(!response.ok)throw Error();
         return response.json();
       };
       if(ticket && to)await post({action:"market_update",id:ticket.id,from:ticket.status,to,minutes});
       const result=await post({action:"market_list"});
+      if(result.configured===false){
+        setTickets([]);
+        setState(result.reason==="not_connected"?"not_connected":"not_configured");
+        setMessage(result.reason==="not_connected"
+          ? "The platform connection is not connected. Orders are NOT arriving on this screen. Use the platform tablet."
+          : "Platform orders are not set up for this kitchen yet.");
+        return;
+      }
       if(!Array.isArray(result.orders))throw Error();
-      setTickets(result.orders);
-      setMessage(result.write?"Check the platform for courier and refund changes.":"Read only. Use the platform to manage orders.");
+      const orders:Ticket[]=result.orders;
+      setTickets(orders);
+      setState("ready");
+      setCheckedAt(clock(Date.now()));
+      // Sound once for each new open or unmatched order. Older recovered and closed orders stay silent.
+      observe(alertIds(orders),true);
+      setMessage(result.write?"Check the platform for courier and refund changes.":"Read only. Accept, reject and complete orders on the platform tablet.");
     }catch{
       setTickets([]);
+      setState(current=>current==="ready"||current==="failed"?"failed":current);
       setMessage("Marketplace status unconfirmed. Check the original app before preparing or repeating an action.");
     }finally{pending.current=false;setBusy(false)}
-  },[tenantId,locationId]);
+  },[send,observe]);
+  // Read-only sweep for orders whose notification never arrived. Safe to repeat.
+  const sweep=useCallback(async()=>{
+    if(sweeping.current)return;
+    sweeping.current=true;lastSweep.current=Date.now();
+    try{
+      const res=await send({action:"market_recover"},60000);
+      const result:Recovery=await res.json();
+      if(!res.ok||result.configured===false||!result.ok){
+        if(result.configured!==false)setRecovery("Missed-order check failed at "+clock(Date.now())+". It will retry.");
+        return;
+      }
+      setRecovery("Missed-order check "+clock(Date.now())+" · "+(result.checked??0)+" checked"+
+        (result.recorded?" · "+result.recorded+" recovered":"")+
+        (result.historical?" · "+result.historical+" older, shown without alert":"")+
+        (result.diagnostics?" · "+result.diagnostics+" not matched":"")+
+        (result.incomplete?" · more to check, continuing shortly":""));
+      // Continue a partial sweep soon; otherwise wait for the normal interval.
+      if(result.incomplete)lastSweep.current=Date.now()-100000;
+      if(result.recorded)void load();
+    }catch{setRecovery("Missed-order check failed at "+clock(Date.now())+". It will retry.");}
+    finally{sweeping.current=false}
+  },[send,load]);
   useEffect(()=>{
     void load();
+    // A kitchen without the integration set up is probed every five minutes only.
     const refresh=()=>{if(!document.hidden)void load()};
-    const timer=window.setInterval(refresh,15000);
+    const timer=window.setInterval(()=>{
+      if(document.hidden)return;
+      if(stateRef.current!=="not_configured"||Date.now()-lastProbe.current>=300000)void load();
+    },15000);
     document.addEventListener("visibilitychange",refresh);
-    return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh)};
+    window.addEventListener("online",refresh);
+    return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);window.removeEventListener("online",refresh)};
   },[load]);
+  useEffect(()=>{
+    if(state!=="ready")return;
+    // On connect, on return to the screen, when the network returns, and every two minutes.
+    const due=(force:boolean)=>{if(!document.hidden&&(force||Date.now()-lastSweep.current>=120000))void sweep()};
+    due(lastSweep.current===0);
+    const timer=window.setInterval(()=>due(false),20000);
+    const resume=()=>due(Date.now()-lastSweep.current>=30000);
+    document.addEventListener("visibilitychange",resume);
+    window.addEventListener("online",resume);
+    return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",resume);window.removeEventListener("online",resume)};
+  },[state,sweep]);
+  const checkHealth=useCallback(async()=>{
+    setHealthNote("Checking…");
+    try{
+      const res=await send({action:"market_health"});
+      if(!res.ok)throw Error();
+      setHealth(await res.json());setHealthNote("Checked "+clock(Date.now()));
+    }catch{setHealth(null);setHealthNote("Health could not be read. Sign in again as the owner and retry.");}
+  },[send]);
+  // Kitchen staff see nothing until the integration is set up. The owner always sees its health.
+  if(!owner&&(state==="checking"||state==="not_configured"))return null;
+  const unmatched=tickets.filter(t=>t.diagnostic).length;
   return <section className="md-ops-card space-y-3 p-4" aria-busy={busy}>
-    <h2 className="font-bold">Luton · Platform deliveries</h2>
-    <p role="status">{message}</p>
-    <button type="button" className="md-ops-button md-ops-secondary" disabled={busy} onClick={()=>void load()}>Refresh deliveries</button>
+    <h2 className="font-bold">Luton · Platform orders</h2>
+    <p role={state==="not_connected"||state==="failed"?"alert":"status"} className={state==="not_connected"||state==="failed"?"font-bold":""}>{message}</p>
+    {state==="ready" && <p className="text-sm">Last checked {checkedAt} · refreshes every 15 seconds{recovery && " · "+recovery}</p>}
+    <StaffSoundUnlock alerts={alerts} />
+    {alerts.notice>0 && <div className="md-kds-new-orders" role="status">
+      <strong>{alerts.notice} new platform {alerts.notice===1?"order":"orders"}</strong>
+      <button type="button" onClick={alerts.clearNotice} className="md-kds-clear">Dismiss alert</button>
+    </div>}
+    {alerts.audioError && <p role="status" className="text-sm">{alerts.audioError}</p>}
+    {unmatched>0 && <p role="alert" className="font-bold">{unmatched} {unmatched===1?"order":"orders"} could not be matched. Handle on the platform tablet and tell the owner.</p>}
+    {state!=="not_configured" && state!=="checking" && <div className="flex flex-wrap gap-2">
+      <button type="button" className="md-ops-button md-ops-secondary" disabled={busy} onClick={()=>void load()}>Refresh orders</button>
+      {state==="ready" && <button type="button" className="md-ops-button md-ops-secondary" onClick={()=>void sweep()}>Check for missed orders</button>}
+    </div>}
+    {owner && <details>
+      <summary>Connection health · owner</summary>
+      <div className="space-y-2 pt-2">
+        <button type="button" className="md-ops-button md-ops-secondary" onClick={()=>void checkHealth()}>Check connection health</button>
+        {healthNote && <p role="status" className="text-sm">{healthNote}</p>}
+        {health && <div className="space-y-2 text-sm">
+          <p className="font-bold">{health.gaps.length ? health.gaps.length+" setting"+(health.gaps.length===1?"":"s")+" still needed before orders can arrive" :
+            health.grant==="connected" ? "Settings complete and HubRise is connected" : "Settings complete. HubRise still needs connecting below."}</p>
+          {health.gaps.length>0 && <ul className="list-disc pl-5">{health.gaps.map((gap,i)=><li key={i}><code>{gap.name}</code> — {gap.why}</li>)}</ul>}
+          {health.warnings.map((warning,i)=><p key={i} role="alert" className="font-bold">{warning}</p>)}
+          <dl className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+            <div><dt className="font-bold">HubRise connection</dt><dd>{grantLabels[health.grant] ?? health.grant}</dd></div>
+            <div><dt className="font-bold">Access requested</dt><dd>{health.scope}</dd></div>
+            <div><dt className="font-bold">Order storage</dt><dd>{health.database==="ready"?"Ready":"Unavailable"}</dd></div>
+            <div><dt className="font-bold">Status updates to platforms</dt><dd>{health.writes?"ON":"Off"} · auto-accept {health.autoAccept?"ON":"off"}</dd></div>
+            <div><dt className="font-bold">Your account</dt><dd>{health.designatedOwner?"Designated owner — can connect":"Not the designated owner — view only"}</dd></div>
+            {health.queue && <div><dt className="font-bold">Queue</dt><dd>{health.queue.active} open · {health.queue.unmatched} not matched · {health.queue.historical} older · {health.queue.conflicts} conflicting</dd></div>}
+            {health.queue && <div><dt className="font-bold">Last order update received</dt><dd>{health.queue.lastSeen ? when(health.queue.lastSeen)+" by "+(health.queue.lastVia==="recovery"?"missed-order check":"signed notification") : "None in the last 24 hours"}</dd></div>}
+          </dl>
+          <ul>{health.sources.map(source=><li key={source.name}>{source.name}: {source.client&&source.courier ?
+            "courier delivery set"+(source.name==="Uber Eats"?(source.collection?", collection set":", collection NOT set"):"") : "not set up"}</li>)}</ul>
+        </div>}
+      </div>
+    </details>}
     <details>
       <summary>Production connection · designated owner only</summary>
-      <p>Expected Meal Deck Luton (account 175yq, location 175yq-0). Location-scoped order access.</p>
+      <p>Expected Meal Deck Luton (account 175yq, location 175yq-0). Location-scoped order access, read only while status updates are off.</p>
       {productionResources.location_id && <dl className="text-sm">
         <dt>Verified resources</dt><dd>{productionResources.account_name} ({productionResources.account_id}), {productionResources.location_name} ({productionResources.location_id})</dd>
         {productionResources.catalog_id && <dd>Catalogue: {productionResources.catalog_name} ({productionResources.catalog_id})</dd>}

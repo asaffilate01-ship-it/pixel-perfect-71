@@ -128,3 +128,58 @@ The handler integration test uses fixture HMAC keys and a mocked database
 transport. Run with Node and tsx available in the review environment.
 
     node --import tsx --test tools/hubrise-kds/signed-handler.test.mts tools/hubrise-kds/*.test.mjs
+
+## 21 December 2026 — Luton read-only Uber Eats commissioning (175yq-0)
+
+Scope: Uber Eats through HubRise for Luton only. No provider status write, no
+automatic acceptance, no Just Eat or Deliveroo activation. Migrations 0009–0011
+are sufficient; this change adds no database object.
+
+- **Least privilege.** The managed owner connection now requests
+  `location[orders.read]`. `location[orders.write]` is requested only when
+  `MEALDECK_LUTON_MARKETPLACE_WRITES` is separately approved, and the owner must
+  then reconnect. Every provider PATCH is additionally refused in code while
+  writes are off.
+- **Delivery and collection.** `service_type` and `service_type_ref` are matched
+  exactly against `MEALDECK_UBER_EATS_COURIER_REF` (platform courier delivery)
+  and `MEALDECK_UBER_EATS_COLLECTION_REF` (customer collection). Copy both refs
+  and the `created_by` client name (`MEALDECK_UBER_EATS_BRIDGE_CLIENT`) from a
+  real order of this connection; none is assumed. Collection tickets show the
+  collection code and no courier, and are never written to the provider.
+- **Fail closed, visibly.** An order from the verified source whose service
+  type or ref matches nothing (restaurant delivery, eat-in, unset collection
+  ref) is stored as a content-free diagnostic: order ref, collection code,
+  service type and ref only. The kitchen sees a red "not matched" card with no
+  food, total, print or action. Orders from other HubRise clients are ignored.
+- **Missed-order recovery.** A verified kitchen screen runs `market_recover`
+  when it connects, on returning to the screen or network, and every two
+  minutes. It lists the last 24 hours for each verified source (GET only),
+  re-reads each differing order, and records it with the deterministic event
+  `recovery-<order>-<status>`, so repeated sweeps and several screens cannot
+  duplicate work. A closed order with no ticket is never imported. A ticket
+  already closed locally is never reopened. An open order found late (due more
+  than 45 minutes ago, or older than 90 minutes with no due time) is marked
+  historical: no alert, printing blocked. At most 10 orders per sweep; the
+  remainder is reported as incomplete and continued by the next sweep.
+- **Kitchen screen.** New open and unmatched orders sound the existing kitchen
+  alert once. Printing stays a deliberate browser print; blocked for unmatched,
+  historical, pending, conflicting, cancelled, rejected and failed tickets, and
+  a repeat print from the same screen is confirmed and marked COPY. The queue
+  refreshes every 15 seconds and shows the last check and recovery result.
+  The panel appears by itself once the server is configured;
+  `VITE_MEALDECK_LUTON_MARKET_QUEUE=false` hides it.
+- **Owner health.** `market_health` (tenant owner with staff management)
+  returns which settings are missing by name, safety warnings, grant phase,
+  storage reachability and queue counts. It never returns a value or calls
+  HubRise.
+
+Verification: `node --import tsx --test tools/hubrise-kds/*.test.mjs tools/hubrise-kds/*.test.mts`,
+`bun test tests/mealdeck-hubrise-market-ui.test.tsx`, and in a disposable checkout with
+`@electric-sql/pglite` 0.5.10, `node --test tools/hubrise-kds/market.integration.mjs`.
+All fixtures are synthetic. A real signed callback, a real Uber Eats order on
+the screen, tablet comparison and paper output remain unverified until observed.
+
+Just Eat and Deliveroo: code paths exist for exact-ref platform-courier delivery
+only (no collection), read-only, each needing its own verified client name and
+courier ref; Deliveroo writes and Just Eat auto-accept have independent gates.
+Neither is configured and neither is activated by this change.
