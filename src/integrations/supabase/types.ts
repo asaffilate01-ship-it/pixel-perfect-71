@@ -2691,6 +2691,7 @@ export type Database = {
         }
         Returns: Json
       }
+      mealdeck_amar_public: { Args: Record<PropertyKey, never>; Returns: Json }
       mealdeck_begin_guest_session: {
         Args: {
           p_email: string
@@ -3168,6 +3169,7 @@ export type Database = {
         }
         Returns: Json
       }
+      mealdeck_my_amar_entry: { Args: { p_order: string }; Returns: string }
       mealdeck_my_cinema_entry: { Args: { p_order: string }; Returns: string }
       mealdeck_online_checkout_status: {
         Args: { p_location: string; p_tenant: string }
@@ -3192,6 +3194,10 @@ export type Database = {
           p_tenant: string
         }
         Returns: boolean
+      }
+      mealdeck_ops_amar_entries: {
+        Args: { p_location: string; p_tenant: string }
+        Returns: Json
       }
       mealdeck_ops_analytics: {
         Args: {
@@ -3374,6 +3380,15 @@ export type Database = {
           status: string
           vat_pence: number
         }[]
+      }
+      mealdeck_ops_draw_amar: {
+        Args: {
+          p_action: string
+          p_location: string
+          p_previous: string
+          p_tenant: string
+        }
+        Returns: string
       }
       mealdeck_ops_draw_cinema: {
         Args: { p_location: string; p_tenant: string }
