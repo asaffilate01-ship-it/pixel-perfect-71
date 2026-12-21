@@ -7,6 +7,12 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: [
+      // The menu header now loads the festive context. The publication
+      // fixture never mounts the live campaign or its Start server handler.
+      {
+        find: "@/lib/amar.functions",
+        replacement: fileURLToPath(new URL("./campaign-guard.ts", import.meta.url)),
+      },
       {
         find: "@/lib/mealdeck-staff-voucher.functions",
         replacement: fileURLToPath(new URL("../staff-voucher-readiness.ts", import.meta.url)),
