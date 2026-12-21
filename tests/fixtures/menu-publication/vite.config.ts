@@ -10,7 +10,7 @@ export default defineConfig({
       // The menu header now loads the festive context. The publication
       // fixture never mounts the live campaign or its Start server handler.
       {
-        find: "@/lib/amar.functions",
+        find: /^@\/lib\/(amar\.functions|mealdeck-cinema-promotion\.functions)$/,
         replacement: fileURLToPath(new URL("./campaign-guard.ts", import.meta.url)),
       },
       {
