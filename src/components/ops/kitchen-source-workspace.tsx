@@ -60,7 +60,7 @@ export function KitchenSourceWorkspace({
         {developer && (
           <button type="button" className="md-ops-button md-ops-secondary"
             aria-pressed={source === "developer"} onClick={() => setSource("developer")}>
-            Developer tests · Luton
+            Test orders
           </button>
         )}
       </div>
@@ -71,7 +71,7 @@ export function KitchenSourceWorkspace({
         import.meta.env["VITE_MEALDECK_LUTON_MARKET_QUEUE"]!=="false" &&
         <LutonMarket key={tenantId+locationId} tenantId={tenantId} locationId={locationId} owner={can("staff.manage")} />}
       <div hidden={source === "developer"}>
-        <div className={source === "all" ? "grid items-start gap-4 2xl:grid-cols-2" : ""}>
+        <div className={source === "all" && !luton ? "grid items-start gap-4 2xl:grid-cols-2" : ""}>
           <div className="min-w-0" hidden={source === "marketplace"}>
             {source === "all" && <h2 className="mb-2 font-bold">MealDeck website &amp; direct orders</h2>}
             <OpsKdsPanel
@@ -81,15 +81,17 @@ export function KitchenSourceWorkspace({
               mobileNavigation={mobileNavigation}
             />
           </div>
-          <div className="min-w-0" hidden={source === "mealdeck"}>
-            {(source === "all" || luton) && <h2 className="mb-2 font-bold">{luton ? "Other marketplace connectors · separate feed" : "Just Eat, Uber Eats & Deliveroo"}</h2>}
-            {luton && <p className="mb-2 text-sm md-ops-muted">This older feed is independent of the HubRise panel. A message here does not mean HubRise orders have stopped.</p>}
-            <OpsMarketplaceKitchenPanel
+          <div className="min-w-0" hidden={source === "mealdeck" || luton}>
+            {/* Luton's marketplace orders come from the panel above. The older
+                connector board has no backing data there, so it is neither
+                shown nor asked for. Other kitchens keep it unchanged. */}
+            {!luton && source === "all" && <h2 className="mb-2 font-bold">Just Eat, Uber Eats &amp; Deliveroo</h2>}
+            {!luton && <OpsMarketplaceKitchenPanel
               tenantId={tenantId}
               locationId={locationId}
               active={source === "all" || source === "marketplace"}
               canManage={can("orders.status")}
-            />
+            />}
           </div>
         </div>
       </div>

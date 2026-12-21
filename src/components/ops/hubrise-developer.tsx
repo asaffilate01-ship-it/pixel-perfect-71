@@ -4,7 +4,8 @@ import { allowed, observe, label } from "../../../tools/hubrise-kds/actions.mjs"
 
 import { cleanCode } from "../../../tools/hubrise-kds/code-input.mjs";
 import type { ConfigurationHealth, QueueHealth } from "../../../tools/hubrise-kds/health.mjs";
-import { alertIds, printDecision } from "../../../tools/hubrise-kds/kitchen-view.mjs";
+import { alertIds, printDecision, readOutcome, retryDelay, sourceStatus, sourceSummary, SCREEN_VERSION } from "../../../tools/hubrise-kds/kitchen-view.mjs";
+import type { FeedState, LinkStatus } from "../../../tools/hubrise-kds/kitchen-view.mjs";
 import { StaffSoundUnlock, useStaffAlerts } from "./staff-alerts";
 
 const when = (date: string) => new Date(date).toLocaleString("en-GB", {
@@ -19,9 +20,9 @@ type Ticket = { readOnly?:boolean; signed?:boolean;
   eta?: string; carrier?: string; conflict?: boolean; id: string; channel: string; status: string; items: string[]; totals: string[]; created: string };
 type Notification = { event_id:string; order_id:string; cancelled:boolean; received_at:string };
 const callbackMessages = {
-  absent:"No subscription found. Registration is available.",
-  conflict:"An existing subscription differs. It has been left unchanged.",
-  registered:"Subscription confirmed. Verify a fresh signed event from Developer Tools.",
+  absent:"Notifications are not switched on. Registration is available.",
+  conflict:"Notifications are set up differently. Nothing was changed.",
+  registered:"Notifications confirmed. Verify with a fresh test order.",
   unknown:"Registration uncertain. Check again before making any changes.",
 };
 type Resources = {account_id?:string; account_name?:string; location_id?:string; location_name?:string;
@@ -36,7 +37,7 @@ const issues: Record<string,string> = {
   code_rejected: "The approval service rejected the code (400). It may have expired or already been used.",
   credentials_rejected: "The approval service rejected the credentials (401). Ask an administrator to check the developer settings.",
   state_mismatch: "The approval service returned a different authorisation session. This connection was refused.",
-  wrong_location: "The approval service returned a different account or location. Choose Meal Deck LUTON (1jrrr-0).",
+  wrong_location: "The approval service returned a different account or location. Choose the Meal Deck Luton test kitchen.",
   credential_format: "The developer credentials could not be encoded. Ask an administrator to check the server settings.",
   exchange_timeout: "The approval request timed out. Refresh the connection status before trying again.",
   exchange_redirect: "The approval service redirected the request. MealDeck stopped it to protect your credentials.",
@@ -45,8 +46,8 @@ const issues: Record<string,string> = {
   exchange_failed: "The approval service returned an unexpected status.",
   invalid_reply: "The approval service did not return a usable token.",
   orders_unavailable: "The saved session could not read orders. Refresh before reconnecting.",
-  revoke_unconfirmed: "HubRise has not confirmed revocation. Your session is retained. Check HubRise Manager before retrying.",
-  already_connected: "Disconnect the existing developer grant before starting another connection.",
+  revoke_unconfirmed: "Disconnection has not been confirmed. Your session is retained. Check before retrying.",
+  already_connected: "Disconnect the existing test connection before starting another one.",
   token_missing: "The connection was approved but the browser did not retain it.",
   staff: "MealDeck could not verify staff access. Sign in again and select Luton.",
 };
@@ -180,8 +181,8 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
     "https://mealdeck.co.uk/api/ops/hubrise?oauth=developer";
   function openWebApproval(){
     if(popupTimer.current!==undefined)return;
-    const popup=window.open(url,"mealdeck-hubrise-approval","popup,width=850,height=720");
-    if(!popup){setMessage("Allow the HubRise approval window and try again.");return;}
+    const popup=window.open(url,"mealdeck-test-approval","popup,width=850,height=720");
+    if(!popup){setMessage("Allow the approval window and try again.");return;}
     popupWindow.current=popup;
     const deadline=Date.now()+600000;
     const expected=new URL(url).searchParams.get("state");
@@ -207,23 +208,23 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
   }
 
   function download() {
-    const data = JSON.stringify({ location: "1jrrr-0", mode: "developer", events: events.current }, null, 2);
+    const data = JSON.stringify({ kitchen: "Luton", mode: "test orders", events: events.current }, null, 2);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([data], {type: "application/json"}));
-    link.download = "mealdeck-luton-developer.json";
+    link.download = "mealdeck-luton-test-orders.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   const button = "md-ops-button md-ops-secondary";
   return <section className="md-ops-card space-y-4 p-4" aria-busy={busy}>
-    <h2 className="font-bold">Luton · Developer orders only</h2>
-    <p>Test queue for 1jrrr-0 · No payment, refund, dispatch or customer messages.</p>
+    <h2 className="font-bold">Luton · Test orders only</h2>
+    <p>Test queue · No payment, refund, dispatch or customer messages.</p>
     <p role="status">{message || ({
       checking: "Checking access…", missing: "Test order credentials are missing on this server.",
       offline: "Disconnected. Select Connect test orders to verify access for Luton.",
       connected: "Connected · Test orders from the past 24 hours · Refreshes every 20 seconds",
-      code: webApproval ? "Choose Meal Deck → LUTON (1jrrr-0) and approve access. The kitchen will connect automatically." : "Choose Meal Deck → LUTON (1jrrr-0), then enter the one-time code within 10 minutes.",
+      code: webApproval ? "Choose Meal Deck → Luton and approve access. The kitchen will connect automatically." : "Choose Meal Deck → Luton, then enter the one-time code within 10 minutes.",
     } as Record<string,string>)[mode]}</p>
     <div className="flex flex-wrap gap-2">
       {(mode === "offline" || mode === "error") && <button type="button" className={button} disabled={busy}
@@ -234,25 +235,24 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
         onClick={() => void run("disconnect")}>{mode==="connected"?"Disconnect and revoke access":"End approval session"}</button>}
       <button type="button" className={button} onClick={download}>Download sanitised session log</button>
     </div>
-    <a href="https://manager.hubrise.com" target="_blank" rel="noopener noreferrer" className="underline">HubRise Manager</a>
     {mode === "connected" && <dl className="grid grid-cols-1 gap-1 sm:grid-cols-2 text-sm">
-      <div><dt>Account</dt><dd>{resources.account_name||"Meal Deck"} ({resources.account_id||"1jrrr"})</dd></div>
-      <div><dt>Location</dt><dd>{resources.location_name||"LUTON"} ({resources.location_id||"1jrrr-0"})</dd></div>
-      {resources.catalog_id && <div><dt>Catalogue</dt><dd>{resources.catalog_name} ({resources.catalog_id})</dd></div>}
-      {resources.customer_list_id && <div><dt>Customer list</dt><dd>{resources.customer_list_name} ({resources.customer_list_id})</dd></div>}
-      <div><dt>Scope</dt><dd>Location orders (read/write)</dd></div>
+      <div><dt>Account</dt><dd>{resources.account_name||"Meal Deck"}</dd></div>
+      <div><dt>Kitchen</dt><dd>{resources.location_name||"Luton"}</dd></div>
+      {resources.catalog_id && <div><dt>Catalogue</dt><dd>{resources.catalog_name || "Linked"}</dd></div>}
+      {resources.customer_list_id && <div><dt>Customer list</dt><dd>{resources.customer_list_name || "Linked"}</dd></div>}
+      <div><dt>Access</dt><dd>Test orders, read and update</dd></div>
     </dl>}
     {mode === "connected" && canManage && <div className="space-y-2">
       <button type="button" className={button} disabled={busy}
-        onClick={()=>void run("callback_check")}>Check developer callback</button>
+        onClick={()=>void run("callback_check")}>Check test notifications</button>
       {subscription && <p role="status">{callbackMessages[subscription]}</p>}
       {subscription === "absent" && <button type="button" className={button} disabled={busy}
         onClick={()=>{
-          if (window.confirm("Send Luton developer order creation and update events to mealdeck.co.uk?"))
+          if (window.confirm("Send Luton test order notifications to MealDeck?"))
             void run("callback_register");
-        }}>Register developer callback</button>}
+        }}>Switch on test notifications</button>}
     </div>}
-    {url && webApproval && <button type="button" className={button} disabled={busy} onClick={openWebApproval}>Approve in HubRise</button>}
+    {url && webApproval && <button type="button" className={button} disabled={busy} onClick={openWebApproval}>Approve access</button>}
     {url && !webApproval && <form className="flex flex-wrap items-center gap-3" onSubmit={e => {
       e.preventDefault();
       if (pending.current) return;
@@ -273,7 +273,7 @@ export function HubriseDeveloper({ tenantId, locationId }: { tenantId: string; l
         required disabled={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="One-time code" />
       <button className={button} disabled={busy}>Verify connection</button>
     </form>}
-    {mode === "connected" && !tickets.length && <p>No developer tickets in the past 24 hours.</p>}
+    {mode === "connected" && !tickets.length && <p>No test orders in the past 24 hours.</p>}
     <TicketGrid tickets={tickets} busy={busy} test
       move={(ticket,to,minutes) => void run("update",{id:ticket.id,from:ticket.status,to,...(minutes ? {minutes} : {})})}
       report={setMessage} log={record} />
@@ -299,7 +299,7 @@ export function TicketGrid({tickets,busy,test,move,report,log}: {
         {ticket.ref && ticket.collection && <p>Order #{ticket.ref}</p>}
         <p className="font-bold">Do not prepare or print from this screen. Handle this order on the {ticket.channel} tablet.</p>
         <p>{unmatchedReasons[ticket.diagnostic] ?? "This order could not be matched to an approved service."}</p>
-        <p className="text-sm">Status {label[ticket.status] ?? ticket.status} · Service type {ticket.service || "not supplied"} · Service ref {ticket.serviceRef || "not supplied"} · Ticket #{ticket.id}</p>
+        <p className="text-sm">Status {label[ticket.status] ?? ticket.status} · Service type {ticket.service || "not supplied"} · Service reference {ticket.serviceRef || "not supplied"} · Ticket #{ticket.id}</p>
       </article> : <article key={ticket.id} className="min-w-0 space-y-3 rounded-xl border p-4 [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className={"rounded-md px-3 py-1 text-sm font-bold " +
@@ -335,7 +335,7 @@ export function TicketGrid({tickets,busy,test,move,report,log}: {
         {!test && ticket.channel==="Just Eat" && <p>Confirm acceptance on the OrderPad. Preparation and ready are kitchen stages.</p>}
         {ticket.conflict && <p role="alert">Conflicting order updates. Check the original order before any further action.</p>}
         {ticket.notes && <p className="rounded bg-amber-100 p-2 text-amber-950">{ticket.notes}</p>}
-        {test && ticket.signed && <p>Signed callback received · Status checked by polling</p>}
+        {test && ticket.signed && <p>Signed notification received · Status checked by refresh</p>}
         {ticket.status==="cancelled" && <p role="alert">Stop preparation. Verify refund separately.</p>}
         <ul>{ticket.items.map((line,i) => <li key={i}>{line}</li>)}</ul>
         {ticket.financialLines?.map((line,i)=><div key={i} className="text-sm">{line}</div>)}
@@ -397,33 +397,51 @@ export function TicketGrid({tickets,busy,test,move,report,log}: {
 }
 
 const unmatchedReasons: Record<string,string> = {
-  service_ref_unmatched: "Its service ref does not match the approved courier or collection ref.",
-  collection_not_configured: "It is a collection order, and the collection ref has not been set up yet.",
+  service_ref_unmatched: "Its service reference does not match the approved delivery or collection setup.",
+  collection_not_configured: "It is a collection order, and collection has not been set up yet.",
   service_type_unsupported: "Its service type is not delivery or collection.",
 };
 const clock = (date: string|number) => new Date(date).toLocaleTimeString("en-GB", { timeZone: "Europe/London" });
 type Recovery = { ok?:boolean; configured?:boolean; checked?:number; recorded?:number; historical?:number; diagnostics?:number; incomplete?:boolean };
-type Health = ConfigurationHealth & { database:string; grant:string; designatedOwner:boolean; queue:QueueHealth|null };
+type Health = Omit<ConfigurationHealth,"gaps"> & { gaps:{label:string;why:string}[]; database:string; grant:string; designatedOwner:boolean; queue:QueueHealth|null };
 const grantLabels: Record<string,string> = {
   connected:"Connected", disconnected:"Not connected", authorising:"Waiting for approval",
   exchanging:"Approval outcome needs checking", revoking:"Disconnecting", unknown:"Could not be read",
 };
+class AccessIssue extends Error {}
+const feedMessages: Record<FeedState,string> = {
+  checking: "Checking marketplace orders…",
+  ready: "Read only. Accept, reject and complete orders on the platform tablet.",
+  setup_pending: "Marketplace orders are still being set up for this kitchen. Nothing arrives on this screen yet. Use the platform tablet.",
+  not_connected: "Marketplace orders are not connected. Orders are NOT arriving on this screen. Use the platform tablet and tell the owner.",
+  access: "MealDeck could not confirm your staff access. Orders on this screen are not updating. Sign in again, and use the platform tablet meanwhile.",
+  temporary: "Marketplace orders could not be refreshed. This is usually temporary and is retried automatically. Check the platform tablet before preparing.",
+};
+const toneClass = { ok: "", wait: "md-ops-muted", alert: "font-bold text-red-700" } as const;
 
 export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locationId:string;owner:boolean}) {
   const [tickets,setTickets]=useState<Ticket[]>([]);
-  const [message,setMessage]=useState("Checking marketplace access…");
+  const [notice,setNotice]=useState("");
   const [busy,setBusy]=useState(false);
-  // "ready" shows the queue. "not_connected" warns the kitchen. "not_configured" stays hidden from kitchen staff.
-  const [state,setState]=useState<"checking"|"ready"|"not_configured"|"not_connected"|"failed">("checking");
+  const [state,setState]=useState<FeedState>("checking");
+  const [sources,setSources]=useState<string[]>(["Uber Eats"]);
+  const [writable,setWritable]=useState(false);
+  // Time of the last read the server answered with orders. Empty until one succeeds.
   const [checkedAt,setCheckedAt]=useState("");
+  const [link,setLink]=useState<LinkStatus>();
+  const [outdated,setOutdated]=useState(false);
   const [recovery,setRecovery]=useState("");
   const [health,setHealth]=useState<Health|null>(null);
   const [healthNote,setHealthNote]=useState("");
   const stateRef=useRef(state);
   stateRef.current=state;
+  const failures=useRef(0);
   const lastProbe=useRef(0);
   const lastSweep=useRef(0);
+  const lastLink=useRef(0);
   const sweeping=useRef(false);
+  const linking=useRef(false);
+  const alive=useRef(true);
   const alerts=useStaffAlerts("kds",`${tenantId}:${locationId}:market`);
   const observe=alerts.observe;
   const pending=useRef(false);
@@ -432,11 +450,14 @@ export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locatio
   const [grantPhase,setGrantPhase]=useState("");
   const approvalTimer=useRef<number|undefined>(undefined);
   const approvalWindow=useRef<Window|null>(null);
-  useEffect(()=>()=>{window.clearInterval(approvalTimer.current);approvalWindow.current?.close()},[]);
+  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;window.clearInterval(approvalTimer.current);approvalWindow.current?.close()}},[]);
   const send=useCallback(async(payload:object,timeout=18000)=>{
-    const db=await initializeMealDeckOpsClient();
-    const session=(await db.auth.getSession()).data.session;
-    if(!session)throw Error();
+    // A stalled sign-in refresh must not freeze the screen: give up after eight seconds and retry later.
+    const session=await Promise.race([
+      (async()=>(await (await initializeMealDeckOpsClient()).auth.getSession()).data.session)(),
+      new Promise<never>((_,reject)=>window.setTimeout(()=>reject(new Error("session_timeout")),8000)),
+    ]);
+    if(!session)throw new AccessIssue();
     return fetch("/api/ops/hubrise",{method:"POST",credentials:"same-origin",cache:"no-store",
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
       body:JSON.stringify({tenantId,locationId,...payload}),signal:AbortSignal.timeout(timeout)});
@@ -449,7 +470,7 @@ export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locatio
       const result=await res.json();
       if(!res.ok)throw new ConnectionIssue(typeof result?.reason==="string"?result.reason:"staff");
       setGrantPhase(result.phase??"");setConnection(result.subscription??"");setProductionResources(result.resources??{});
-      if(action==="market_disconnect"){setTickets([]);setMessage("Disconnected from the MealDeck production grant. Manage outstanding orders in their original apps.");}
+      if(action==="market_disconnect"){setTickets([]);setState("not_connected");setLink(undefined);setNotice("Disconnected. Manage outstanding orders in their original apps.");}
       if(action==="market_authorize"){
         if(!popup||!result.url)throw Error();
         const approval=new URL(result.url);
@@ -481,40 +502,62 @@ export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locatio
       if(action==="market_disconnect"||action==="market_connect")setGrantPhase("uncertain");
     }finally{pending.current=false;setBusy(false)}
   },[send]);
+  // Read-only check that the saved connection is still accepted and notifications are on.
+  const checkLink=useCallback(async()=>{
+    if(linking.current)return;
+    linking.current=true;lastLink.current=Date.now();
+    try{
+      const res=await send({action:"market_status"});
+      const result=res.ok?await res.json().catch(()=>null):null;
+      if(!alive.current)return;
+      // Keep an earlier verified result when this check simply could not be made.
+      if(typeof result?.connection==="string")
+        setLink({connection:result.connection,notifications:String(result.notifications??"unknown"),at:new Date().toISOString()});
+      else setLink(current=>current?.connection==="verified"?current:{connection:"unknown",notifications:"unknown"});
+    }catch{if(alive.current)setLink(current=>current?.connection==="verified"?current:{connection:"unknown",notifications:"unknown"});}
+    finally{linking.current=false}
+  },[send]);
   const load=useCallback(async(ticket?:Ticket,to?:string,minutes?:string)=>{
+    // One read at a time. A second trigger while one is in flight is dropped, never queued.
     if(pending.current||approvalTimer.current!==undefined)return;
     pending.current=true;
     setBusy(true);
     lastProbe.current=Date.now();
+    let outcome:Exclude<FeedState,"checking">="temporary";
+    let result:{orders?:Ticket[];write?:boolean;sources?:unknown;v?:unknown}|null=null;
+    let updateFailed=false;
     try{
-      const post=async(payload:object)=>{
-        const response=await send(payload);
-        if(!response.ok)throw Error();
-        return response.json();
-      };
-      if(ticket && to)await post({action:"market_update",id:ticket.id,from:ticket.status,to,minutes});
-      const result=await post({action:"market_list"});
-      if(result.configured===false){
-        setTickets([]);
-        setState(result.reason==="not_connected"?"not_connected":"not_configured");
-        setMessage(result.reason==="not_connected"
-          ? "The platform connection is not connected. Orders are NOT arriving on this screen. Use the platform tablet."
-          : "Platform orders are not set up for this kitchen yet.");
-        return;
+      if(ticket && to){
+        const changed=await send({action:"market_update",id:ticket.id,from:ticket.status,to,minutes});
+        updateFailed=!changed.ok;
       }
-      if(!Array.isArray(result.orders))throw Error();
-      const orders:Ticket[]=result.orders;
+      const response=await send({action:"market_list"});
+      result=await response.json().catch(()=>null);
+      outcome=readOutcome(response.status,result);
+    }catch(error){
+      outcome=error instanceof AccessIssue?"access":"temporary";
+      if(ticket && to)updateFailed=true;
+    }finally{pending.current=false}
+    if(!alive.current)return;
+    setBusy(false);
+    if(typeof result?.v==="number"&&result.v>SCREEN_VERSION)setOutdated(true);
+    setState(outcome);
+    setNotice(updateFailed?"That update was not confirmed. Check the original app before repeating it.":"");
+    if(outcome==="ready"&&result?.orders){
+      failures.current=0;
+      const orders=result.orders;
       setTickets(orders);
-      setState("ready");
-      setCheckedAt(clock(Date.now()));
-      // Sound once for each new open or unmatched order. Older recovered and closed orders stay silent.
+      setWritable(result.write===true);
+      if(Array.isArray(result.sources)&&result.sources.length)setSources(result.sources.filter((name):name is string=>typeof name==="string"));
+      setCheckedAt(new Date().toISOString());
+      // Sound once for each new open or unmatched order. The alert ledger remembers
+      // what was already announced, so recovery after an outage never repeats one.
       observe(alertIds(orders),true);
-      setMessage(result.write?"Check the platform for courier and refund changes.":"Read only. Accept, reject and complete orders on the platform tablet.");
-    }catch{
-      setTickets([]);
-      setState(current=>current==="ready"||current==="failed"?"failed":current);
-      setMessage("Marketplace status unconfirmed. Check the original app before preparing or repeating an action.");
-    }finally{pending.current=false;setBusy(false)}
+    }else if(outcome==="setup_pending"||outcome==="not_connected"){
+      // A definite answer from the server: there is no feed, so show no orders.
+      failures.current=0;
+      setTickets([]);setLink(undefined);
+    }else failures.current+=1; // temporary or access: keep the last known orders, marked as not updated
   },[send,observe]);
   // Read-only sweep for orders whose notification never arrived. Safe to repeat.
   const sweep=useCallback(async()=>{
@@ -523,6 +566,7 @@ export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locatio
     try{
       const res=await send({action:"market_recover"},60000);
       const result:Recovery=await res.json();
+      if(!alive.current)return;
       if(!res.ok||result.configured===false||!result.ok){
         if(result.configured!==false)setRecovery("Missed-order check failed at "+clock(Date.now())+". It will retry.");
         return;
@@ -535,119 +579,143 @@ export function LutonMarket({tenantId,locationId,owner}:{tenantId:string;locatio
       // Continue a partial sweep soon; otherwise wait for the normal interval.
       if(result.incomplete)lastSweep.current=Date.now()-100000;
       if(result.recorded)void load();
-    }catch{setRecovery("Missed-order check failed at "+clock(Date.now())+". It will retry.");}
+    }catch{if(alive.current)setRecovery("Missed-order check failed at "+clock(Date.now())+". It will retry.");}
     finally{sweeping.current=false}
   },[send,load]);
   useEffect(()=>{
     void load();
-    // A kitchen without the integration set up is probed every five minutes only.
-    const refresh=()=>{if(!document.hidden)void load()};
+    // Every state is retried, including an unfinished setup and a failed read.
+    // Nothing reloads the page; an open ticket or dialog is never interrupted.
     const timer=window.setInterval(()=>{
-      if(document.hidden)return;
-      if(stateRef.current!=="not_configured"||Date.now()-lastProbe.current>=300000)void load();
-    },15000);
-    document.addEventListener("visibilitychange",refresh);
-    window.addEventListener("online",refresh);
-    return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);window.removeEventListener("online",refresh)};
+      if(!document.hidden&&Date.now()-lastProbe.current>=retryDelay(stateRef.current,failures.current))void load();
+    },2500);
+    // Returning from the background, a restored page or a recovered network reads at once.
+    const resume=()=>{if(!document.hidden&&Date.now()-lastProbe.current>=3000)void load()};
+    document.addEventListener("visibilitychange",resume);
+    window.addEventListener("online",resume);
+    window.addEventListener("pageshow",resume);
+    window.addEventListener("focus",resume);
+    return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",resume);
+      window.removeEventListener("online",resume);window.removeEventListener("pageshow",resume);window.removeEventListener("focus",resume)};
   },[load]);
   useEffect(()=>{
     if(state!=="ready")return;
     // On connect, on return to the screen, when the network returns, and every two minutes.
-    const due=(force:boolean)=>{if(!document.hidden&&(force||Date.now()-lastSweep.current>=120000))void sweep()};
+    const due=(force:boolean)=>{
+      if(document.hidden)return;
+      if(force||Date.now()-lastSweep.current>=120000)void sweep();
+      if(Date.now()-lastLink.current>=300000)void checkLink();
+    };
     due(lastSweep.current===0);
     const timer=window.setInterval(()=>due(false),20000);
     const resume=()=>due(Date.now()-lastSweep.current>=30000);
     document.addEventListener("visibilitychange",resume);
     window.addEventListener("online",resume);
     return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",resume);window.removeEventListener("online",resume)};
-  },[state,sweep]);
+  },[state,sweep,checkLink]);
   const checkHealth=useCallback(async()=>{
     setHealthNote("Checking…");
     try{
       const res=await send({action:"market_health"});
       if(!res.ok)throw Error();
       setHealth(await res.json());setHealthNote("Checked "+clock(Date.now()));
-    }catch{setHealth(null);setHealthNote("Health could not be read. Sign in again as the owner and retry.");}
+    }catch{setHealth(null);setHealthNote("Settings could not be read. Sign in again as the owner and retry.");}
   },[send]);
   const unmatched=tickets.filter(t=>t.diagnostic).length;
-  return <section className="md-ops-card space-y-3 p-4" aria-busy={busy}>
-    <h2 className="font-bold">Luton · Uber Eats orders via HubRise</h2>
-    <p role={state==="not_connected"||state==="failed"?"alert":"status"} className={state==="not_connected"||state==="failed"?"font-bold":""}>{message}</p>
-    {state==="ready" && <p className="text-sm">Last checked {checkedAt} · refreshes every 15 seconds{recovery && " · "+recovery}</p>}
+  const stale=state==="temporary"||state==="access";
+  const problem=stale||state==="not_connected";
+  return <section className="md-ops-card min-w-0 space-y-3 p-4" aria-busy={busy} data-market-state={state}>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+      <h2 className="min-w-0 font-bold">Marketplace orders</h2>
+      <button type="button" className="md-ops-button md-ops-secondary shrink-0" disabled={busy}
+        onClick={()=>{void load();if(stateRef.current==="ready")void checkLink()}}>Refresh now</button>
+    </div>
+    <p role={problem?"alert":"status"} className={problem?"font-bold":""}>
+      {state==="ready"&&writable?"Check the platform for courier and refund changes.":feedMessages[state]}</p>
+    {stale && <p role="status" className="text-sm">{checkedAt
+      ? "Not updated since "+clock(checkedAt)+". Orders below may be out of date."
+      : "No orders have been read on this screen yet."} Next automatic retry within {Math.round(retryDelay(state,failures.current)/1000)} seconds.</p>}
+    {notice && <p role="alert" className="font-bold">{notice}</p>}
+    {outdated && <div role="status" className="rounded-lg border-2 border-amber-600 p-2 text-sm">
+      <p className="font-bold">A newer version of this screen is available.</p>
+      <p>Finish what you are doing, then reload. Nothing reloads by itself.</p>
+      <button type="button" className="md-ops-button md-ops-secondary mt-2" onClick={()=>window.location.reload()}>Reload this screen</button>
+    </div>}
+    <ul className="grid gap-2 sm:grid-cols-2" aria-label="Marketplace order sources">
+      {sources.map(name=><li key={name} className="min-w-0 rounded-lg border p-3 text-sm">
+        <p className="font-bold">{name}</p>
+        <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
+          {sourceStatus({state,link,summary:sourceSummary(tickets,name),known:!!checkedAt,at:when})
+            .map(row=><div key={row.label} className="contents"><dt className="md-ops-muted">{row.label}</dt>
+              <dd className={"min-w-0 [overflow-wrap:anywhere] "+toneClass[row.tone]}>{row.value}</dd></div>)}
+        </dl>
+      </li>)}
+    </ul>
+    {state==="ready" && <p className="text-sm md-ops-muted">Last checked {clock(checkedAt)} · refreshes every 15 seconds{recovery && " · "+recovery}</p>}
     <StaffSoundUnlock alerts={alerts} />
     {alerts.notice>0 && <div className="md-kds-new-orders" role="status">
-      <strong>{alerts.notice} new platform {alerts.notice===1?"order":"orders"}</strong>
+      <strong>{alerts.notice} new marketplace {alerts.notice===1?"order":"orders"}</strong>
       <button type="button" onClick={alerts.clearNotice} className="md-kds-clear">Dismiss alert</button>
     </div>}
     {alerts.audioError && <p role="status" className="text-sm">{alerts.audioError}</p>}
     {unmatched>0 && <p role="alert" className="font-bold">{unmatched} {unmatched===1?"order":"orders"} could not be matched. Handle on the platform tablet and tell the owner.</p>}
-    {state!=="not_configured" && state!=="checking" && <div className="flex flex-wrap gap-2">
-      <button type="button" className="md-ops-button md-ops-secondary" disabled={busy} onClick={()=>void load()}>Refresh orders</button>
-      {state==="ready" && <button type="button" className="md-ops-button md-ops-secondary" onClick={()=>void sweep()}>Check for missed orders</button>}
-    </div>}
-    {owner && <details>
-      <summary>Connection health · owner</summary>
-      <div className="space-y-2 pt-2">
-        <button type="button" className="md-ops-button md-ops-secondary" onClick={()=>void checkHealth()}>Check connection health</button>
+    {state==="ready" && <button type="button" className="md-ops-button md-ops-secondary" onClick={()=>void sweep()}>Check for missed orders</button>}
+    {state==="ready" && !tickets.length && <p>No marketplace orders in the last 24 hours.</p>}
+    <TicketGrid tickets={tickets} busy={busy} test={false} report={setNotice} log={()=>{}}
+      move={(ticket,to,minutes)=>void load(ticket,to,minutes)} />
+    {owner && <details className="rounded-lg border p-3">
+      <summary className="cursor-pointer font-bold">Connection settings · owner only</summary>
+      <div className="space-y-3 pt-3">
+        <button type="button" className="md-ops-button md-ops-secondary" onClick={()=>void checkHealth()}>Check settings</button>
         {healthNote && <p role="status" className="text-sm">{healthNote}</p>}
         {health && <div className="space-y-2 text-sm">
           <p className="font-bold">{health.gaps.length ? health.gaps.length+" setting"+(health.gaps.length===1?"":"s")+" still needed before orders can arrive" :
-            health.grant==="connected" ? "Settings complete and HubRise is connected" : "Settings complete. HubRise still needs connecting below."}</p>
-          {health.gaps.length>0 && <ul className="list-disc pl-5">{health.gaps.map((gap,i)=><li key={i}><code>{gap.name}</code> — {gap.why}</li>)}</ul>}
+            health.grant==="connected" ? "Settings complete and marketplace orders are connected" : "Settings complete. Marketplace orders still need connecting below."}</p>
+          {health.gaps.length>0 && <ul className="list-disc pl-5">{health.gaps.map((gap,i)=><li key={i}><strong>{gap.label}</strong> — {gap.why}</li>)}</ul>}
           {health.warnings.map((warning,i)=><p key={i} role="alert" className="font-bold">{warning}</p>)}
           {health.notes.map((note,i)=><p key={i}>{note}</p>)}
           <dl className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-            <div><dt className="font-bold">HubRise connection</dt><dd>{grantLabels[health.grant] ?? health.grant}</dd></div>
+            <div><dt className="font-bold">Connection</dt><dd>{grantLabels[health.grant] ?? health.grant}</dd></div>
             <div><dt className="font-bold">Access requested</dt><dd>{health.scope}</dd></div>
             <div><dt className="font-bold">Order storage</dt><dd>{health.database==="ready"?"Ready":"Unavailable"}</dd></div>
             <div><dt className="font-bold">Status updates to platforms</dt><dd>{health.writes?"ON":"Off"} · auto-accept {health.autoAccept?"ON":"off"}</dd></div>
             <div><dt className="font-bold">Your account</dt><dd>{health.designatedOwner?"Designated owner — can connect":"Not the designated owner — view only"}</dd></div>
-            {health.queue && <div><dt className="font-bold">Queue</dt><dd>{health.queue.active} open · {health.queue.unmatched} not matched · {health.queue.historical} older · {health.queue.conflicts} conflicting</dd></div>}
+            {health.queue && <div><dt className="font-bold">Orders</dt><dd>{health.queue.active} open · {health.queue.unmatched} not matched · {health.queue.historical} older · {health.queue.conflicts} conflicting</dd></div>}
             {health.queue && <div><dt className="font-bold">Last order update received</dt><dd>{health.queue.lastSeen ? when(health.queue.lastSeen)+" by "+(health.queue.lastVia==="recovery"?"missed-order check":"signed notification") : "None in the last 24 hours"}</dd></div>}
           </dl>
           <ul>{health.sources.map(source=><li key={source.name}>{source.name}: {source.name==="Uber Eats" ?
-            (source.client ? "source set · "+(source.courier?"courier ref set":"delivery with empty ref")+" · "+(source.collection?"collection ref set":"collection with empty ref") : "not set up") :
+            (source.client ? "source set · "+(source.courier?"delivery reference set":"delivery without a reference")+" · "+(source.collection?"collection reference set":"collection without a reference") : "not set up") :
             (source.client&&source.courier ? "configured" : "not set up")}</li>)}</ul>
         </div>}
+        <p className="text-sm">Designated owner only: connect MealDeck Luton. Access is limited to this kitchen's orders, read only.</p>
+        {productionResources.location_id && <p className="text-sm">Verified: {productionResources.account_name || "Meal Deck"} · {productionResources.location_name || "Luton"}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="md-ops-button md-ops-secondary" disabled={busy}
+            onClick={()=>void control("market_check")}>Check connection and notifications</button>
+          {grantPhase==="disconnected" && <button type="button" className="md-ops-button md-ops-primary" disabled={busy}
+            onClick={()=>{const popup=window.open("about:blank","mealdeck-marketplace-approval","popup,width=850,height=720");
+              if(!popup){setConnection("popup_blocked");return;}void control("market_authorize",{},popup)}}>Connect marketplace orders</button>}
+          {["connected","authorising","revoking"].includes(grantPhase) && <button type="button"
+            className="md-ops-button md-ops-secondary" disabled={busy}
+            onClick={()=>{if(window.confirm("Disconnect marketplace orders for MealDeck Luton? Active platform orders must be managed in their original apps.")){
+              window.clearInterval(approvalTimer.current);approvalTimer.current=undefined;approvalWindow.current?.close();
+              void control("market_disconnect");
+            }}}>Disconnect and revoke access</button>}
+          {connection==="absent" && (grantPhase==="connected"||!grantPhase) && <button type="button" className="md-ops-button md-ops-primary" disabled={busy}
+            onClick={()=>{if(window.confirm("Switch on order notifications for MealDeck Luton?"))
+              void control("market_register")}}>Switch on order notifications</button>}
+        </div>
+        <p role="status">{connection==="registered" ? "Order notifications confirmed. Verify receipt with a controlled order." :
+          connection==="absent" ? "Order notifications are not switched on." : connection==="conflict" ? "Kitchen or notification mismatch. Nothing changed." :
+          connection==="popup_blocked" ? "Allow the approval window and try again." :
+          connection==="approval_closed" ? "Approval cancelled or expired. End the approval session before trying again." :
+          connection==="revoke_unconfirmed" ? "Disconnection uncertain. No new work will start. Check the connection before retrying." :
+          connection==="managed_connection_unavailable" ? "The owner-managed connection has not been set up." :
+          grantPhase==="disconnected" ? "Disconnected. Connect marketplace orders to approve access for Luton." :
+          grantPhase==="exchanging"||grantPhase==="uncertain" ? "The approval outcome needs checking before retrying." :
+          grantPhase==="authorising" ? "Approve access in the window that opened." :
+          connection ? "Check the connection before retrying." : ""}</p>
       </div>
     </details>}
-    {owner && <details>
-      <summary>Production connection · designated owner only</summary>
-      <p>Expected Meal Deck Luton (account 175yq, location 175yq-0). Location-scoped order access, read only while status updates are off.</p>
-      {productionResources.location_id && <dl className="text-sm">
-        <dt>Verified resources</dt><dd>{productionResources.account_name} ({productionResources.account_id}), {productionResources.location_name} ({productionResources.location_id})</dd>
-        {productionResources.catalog_id && <dd>Catalogue: {productionResources.catalog_name} ({productionResources.catalog_id})</dd>}
-        {productionResources.customer_list_id && <dd>Customer list: {productionResources.customer_list_name} ({productionResources.customer_list_id})</dd>}
-      </dl>}
-      <a href="https://manager.hubrise.com" target="_blank" rel="noopener noreferrer" className="underline">HubRise Manager</a>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="md-ops-button md-ops-secondary" disabled={busy}
-          onClick={()=>void control("market_check")}>Check connection and callback</button>
-        {grantPhase==="disconnected" && <button type="button" className="md-ops-button md-ops-primary" disabled={busy}
-          onClick={()=>{const popup=window.open("about:blank","mealdeck-hubrise-production","popup,width=850,height=720");
-            if(!popup){setConnection("popup_blocked");return;}void control("market_authorize",{},popup)}}>Connect to HubRise</button>}
-        {["connected","authorising","revoking"].includes(grantPhase) && <button type="button"
-          className="md-ops-button md-ops-secondary" disabled={busy}
-          onClick={()=>{if(window.confirm("Disconnect the MealDeck production grant? Active platform orders must be managed in their original apps.")){
-            window.clearInterval(approvalTimer.current);approvalTimer.current=undefined;approvalWindow.current?.close();
-            void control("market_disconnect");
-          }}}>Disconnect and revoke access</button>}
-        {connection==="absent" && (grantPhase==="connected"||!grantPhase) && <button type="button" className="md-ops-button md-ops-primary" disabled={busy}
-          onClick={()=>{if(window.confirm("Register production order notifications for MealDeck Luton 175yq-0?"))
-            void control("market_register")}}>Register production callback</button>}
-      </div>
-      <p role="status">{connection==="registered" ? "Subscription confirmed. Verify receipt with a controlled order." :
-        connection==="absent" ? "No subscription found." : connection==="conflict" ? "Location or subscription mismatch. Nothing changed." :
-        connection==="popup_blocked" ? "Allow the HubRise approval window and try again." :
-        connection==="approval_closed" ? "Approval cancelled or expired. End the approval session before trying again." :
-        connection==="revoke_unconfirmed" ? "Revocation uncertain. No new work will start. Check connection before retrying." :
-        connection==="managed_connection_unavailable" ? "Managed production connection has not been configured." :
-        grantPhase==="disconnected" ? "Disconnected. Connect to HubRise to approve the Luton grant." :
-        grantPhase==="exchanging"||grantPhase==="uncertain" ? "Exchange outcome needs reconciliation. Check HubRise before retrying." :
-        grantPhase==="authorising" ? "Approve access in HubRise." :
-        connection ? "Check HubRise before retrying." : ""}</p>
-    </details>}
-    <TicketGrid tickets={tickets} busy={busy} test={false} report={setMessage} log={()=>{}}
-      move={(ticket,to,minutes)=>void load(ticket,to,minutes)} />
   </section>;
 }

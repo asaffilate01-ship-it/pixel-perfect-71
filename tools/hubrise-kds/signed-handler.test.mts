@@ -154,13 +154,14 @@ test('signed-in kitchen actions: health is owner-only, setup gaps are a calm sta
   // Nothing configured: kitchen screens get a calm "not set up" answer and no provider call.
   for(const action of ['market_list','market_recover']){
     const res=await post(action,env);
-    assert.deepEqual([res.status,await res.json()],[200,{configured:false,reason:'not_configured'}]);
+    assert.deepEqual([res.status,await res.json()],[200,{configured:false,reason:'not_configured',v:2}]);
   }
   // Managed mode with complete settings but no approved grant: the kitchen is told it is not connected.
   const managed={...env,MEALDECK_HUBRISE_MANAGED_CONNECTION:'enabled',HUBRISE_PRODUCTION_CLIENT_ID:'prod-client',
     HUBRISE_PRODUCTION_CLIENT_SECRET:'prod-fixture',HUBRISE_LUTON_PRODUCTION_LOCATION:'175yq-0',MEALDECK_LUTON_MARKETPLACE_APPROVAL:approved,
     MEALDECK_UBER_EATS_BRIDGE_CLIENT:'UberFixture',MEALDECK_UBER_EATS_COURIER_REF:'UE-COURIER',MEALDECK_UBER_EATS_COLLECTION_REF:'UE-COLLECT'};
-  assert.deepEqual(await (await post('market_list',managed)).json(),{configured:false,reason:'not_connected'});
+  assert.deepEqual(await (await post('market_list',managed)).json(),{configured:false,reason:'not_connected',v:2});
+  assert.deepEqual(await (await post('market_status',managed)).json(),{configured:false,reason:'not_connected',v:2});
   assert.equal(calls.some(c=>c.path.startsWith('hubrise')),false);
   // Kitchen staff cannot read connection health or start a connection.
   assert.equal((await post('market_health',managed)).status,403);
@@ -171,7 +172,9 @@ test('signed-in kitchen actions: health is owner-only, setup gaps are a calm sta
   const health=await post('market_health',managed);
   assert.equal(health.status,200);
   const text=await health.text(), body=JSON.parse(text);
-  assert.deepEqual(body.gaps.map((g:{name:string})=>g.name),['MEALDECK_HUBRISE_PRODUCTION_ADMIN_ID']);
+  // Plain labels only: no setting name and no vendor name reaches a screen.
+  assert.deepEqual(body.gaps.map((g:{label:string})=>g.label),['Designated owner account']);
+  assert.doesNotMatch(text,/hubrise|HUBRISE_|MEALDECK_[A-Z_]{4,}|175yq/i);
   assert.deepEqual([body.grant,body.database,body.designatedOwner,body.writes,body.scope],['disconnected','ready',false,false,'orders read only']);
   assert.doesNotMatch(text,/prod-fixture|prod-client|UberFixture|UE-COURIER|only-a-fixture/);
   // An owner who is not the designated account still cannot start OAuth.
@@ -187,4 +190,46 @@ test('signed-in kitchen actions: health is owner-only, setup gaps are a calm sta
   assert.deepEqual(provider.map(c=>c.method),['GET','GET']);
   const queue=calls.filter(c=>c.path.endsWith('mealdeck_luton_market')).map(c=>[c.args.p_op,c.args.p_actor]);
   assert.deepEqual(queue,[['list',cook],['record',null]]);
+
+  // A working feed names its sources and the screen version alongside the orders.
+  const listed=await post('market_list',legacy);
+  const listBody=await listed.json();
+  assert.deepEqual([listed.status,listBody.orders,listBody.sources,listBody.v,listBody.write],[200,[],['Uber Eats'],2,false]);
+
+  // The kitchen status check only reads, returns two fixed words and no account detail.
+  calls.length=0;
+  const realFetch=globalThis.fetch;
+  globalThis.fetch=async (destination,init)=>{
+    const url=new URL(String(destination));
+    if(url.host!=='api.hubrise.com')return realFetch(destination,init);
+    calls.push({path:'hubrise'+url.pathname,method:init?.method??'GET'});
+    if(url.pathname==='/v1/location')return Response.json({id:'175yq-0',name:'Private Kitchen Name',account:{id:'175yq',name:'Private Account',currency:'GBP'}});
+    return Response.json({url:'https://mealdeck.co.uk/api/ops/hubrise?callback=production',events:{order:['create','update']}});
+  };
+  const status=await post('market_status',legacy);
+  const statusText=await status.text();
+  assert.deepEqual([status.status,JSON.parse(statusText)],[200,{connection:'verified',notifications:'registered',v:2}]);
+  assert.doesNotMatch(statusText,/Private|175yq|test-only/);
+  assert.deepEqual(calls.filter(c=>c.path.startsWith('hubrise')).map(c=>c.method),['GET','GET']);
+  // A provider that cannot be reached is "unknown", never "verified" and never an error for the kitchen.
+  globalThis.fetch=async (destination,init)=>new URL(String(destination)).host==='api.hubrise.com'
+    ?new Response(null,{status:503}):realFetch(destination,init);
+  assert.deepEqual(await (await post('market_status',legacy)).json(),{connection:'unknown',notifications:'unknown',v:2});
+
+  // A storage fault is a temporary 503 for signed-in staff, not "not set up" and not a sign-in refusal.
+  globalThis.fetch=async (destination,init)=>new URL(String(destination)).pathname==='/rest/v1/rpc/mealdeck_luton_market'
+    ?Response.json({message:'unavailable'},{status:500}):realFetch(destination,init);
+  for(const action of ['market_list','market_recover']){
+    const failed=await post(action,legacy);
+    assert.deepEqual([failed.status,await failed.json()],[503,{error:true,reason:'temporary'}]);
+  }
+  // Once storage returns, the very next read works again with no reconnection.
+  globalThis.fetch=realFetch;
+  assert.equal((await post('market_list',legacy)).status,200);
+  // Staff without kitchen access are still refused, including for the new status check.
+  user='20000000-0000-4000-8000-0000000000ff';
+  const guard=globalThis.fetch;
+  globalThis.fetch=async (destination,init)=>new URL(String(destination)).pathname==='/rest/v1/rpc/mealdeck_ops_my_access'
+    ?Response.json([]):guard(destination,init);
+  for(const action of ['market_status','market_list'])assert.equal((await post(action,legacy)).status,403);
 });

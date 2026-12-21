@@ -206,3 +206,10 @@ Neither is configured and neither is activated by this change.
   `created_by` "Uber Eats Bridge" + `channel` "Uber Eats" + `service_type` "collection" + null `service_type_ref`
   is a customer-collection ticket with no courier state. Setting a collection ref switches to that exact ref only.
   No blank-ref fallback exists for Just Eat, Deliveroo or any other location.
+
+### 21 December — kitchen panel status, retries and wording
+
+- Kitchen reads return `v` (screen version) and the configured source names. A new signed-in read-only action `market_status` reports whether the saved connection is still accepted and whether notifications are on, as two fixed words. A storage or network fault on a kitchen read is now `503 {reason:"temporary"}` instead of a `403`.
+- The panel is titled "Marketplace orders", keeps a Refresh button in every state, retries every state (5 s, 15 s, 30 s, 60 s after failures; 30 s while setup is pending), reads again on return to the screen, and bounds the sign-in lookup to eight seconds so a stalled refresh cannot freeze it.
+- Owner settings are one collapsed section. Health replies carry plain labels, not setting names.
+- Browser audit: `scripts/audit-mealdeck-luton-market.py` against `tests/fixtures/luton-market`.

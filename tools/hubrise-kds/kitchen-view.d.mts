@@ -1,3 +1,12 @@
 type View={id:string;status:string;diagnostic?:string;historical?:boolean;pending?:boolean;conflict?:boolean};
 export function alertIds(tickets:readonly View[]):string[];
 export function printDecision(ticket:View,printed:ReadonlySet<string>):{allowed:false;reason:string}|{allowed:true;copy:boolean};
+export const SCREEN_VERSION:number;
+export type FeedState='checking'|'ready'|'setup_pending'|'not_connected'|'access'|'temporary';
+export function readOutcome(status:number,body:unknown):Exclude<FeedState,'checking'>;
+export function retryDelay(state:FeedState,failures?:number):number;
+export type SourceSummary={active:number;unmatched:number;lastOrder:string;lastNotification:string};
+export function sourceSummary(tickets:readonly unknown[],name:string):SourceSummary;
+export type LinkStatus={connection?:string;notifications?:string;at?:string};
+export type StatusRow={label:string;value:string;tone:'ok'|'wait'|'alert'};
+export function sourceStatus(input:{state:FeedState;link?:LinkStatus|undefined;summary:SourceSummary;known?:boolean;at?:(time:string)=>string}):StatusRow[];
