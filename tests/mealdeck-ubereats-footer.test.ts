@@ -15,7 +15,9 @@ describe("MealDeck Luton marketplace links", () => {
     expect(listings.find((item) => item.id === "just_eat")?.orderUrl).toBe(
       "https://www.just-eat.co.uk/restaurants-mealdeck-luton/menu",
     );
-    expect(listings.find((item) => item.id === "deliveroo")?.orderUrl).toBe(null);
+    expect(listings.find((item) => item.id === "deliveroo")?.orderUrl).toBe(
+      "https://deliveroo.co.uk/menu/London/luton/meal-deck?geohash=gcpxnkuyvjbm",
+    );
   });
 
   test("both surfaces use accessible direct links from the shared list", () => {
