@@ -1,3 +1,4 @@
+import { scheduledDateLabel } from "@/lib/mealdeck-scheduled-orders";
 import { deliveryClosureLabel, nextKitchenOpening } from "@/lib/trading-clock";
 import { scheduledTimeLabel } from "@/lib/mealdeck-scheduled-orders";
 import {FamilyDeck} from "./family-deck";
@@ -116,7 +117,8 @@ export function LaunchMenuBrowser({
   const navigate = useNavigate();
   const hold = useDeliveryHold();
   const available = useOwnDriverAvailability();
-  const deliveryLive = available && !hold;
+  const [advanceDay,setAdvanceDay]=useState("");
+  const deliveryLive = available && !hold && !advanceDay;
   const publicMenu = usePublicMenu(initialMenu);
   const favourites = useMenuFavourites();
   const { catalogue } = publicMenu;
@@ -186,11 +188,13 @@ export function LaunchMenuBrowser({
     const controller = new AbortController();
     async function check() {
       try {
-        const res = await fetch("/api/checkout", {signal:controller.signal,credentials:"omit",cache:"no-store"});
+        const res = await fetch("/api/checkout", {signal:controller.signal,credentials:"omit",cache:"no-store",headers:{"X-Mealdeck-Advance":"1"}});
         if (!res.ok) { setTimingChecked(false); setDeliveryReason(""); setOptions({}); return; }
         const s = await res.json();
         if(controller.signal.aborted)return;
-        setTimingChecked(true);
+        const first=s.scheduleTimes?.pickup?.[0];
+        setAdvanceDay(s.advanceOnly===true && first ? scheduledDateLabel(first) : "");
+        setTimingChecked(s.advanceOnly!==true || !!first);
         setDeliveryReason(deliveryClosureLabel(s.openingOffer?.serverNow));
         setOptions(s.available && s.scheduleEnabled ? s.scheduleTimes ?? {} : {});
         const closed = s.available === false ? nextKitchenOpening(s.openingOffer?.serverNow) : "";
@@ -210,7 +214,8 @@ export function LaunchMenuBrowser({
       setTimingConfirmed(true);
     }
   }, [methodReady, orderMethod, later, options]);
-  const menuReady = methodReady && timingConfirmed && !editingMethod && !editingTiming && !editingPostcode;
+  const confirmedTime = timingConfirmed && (!advanceDay || (!!later && slots.includes(later)));
+  const menuReady = methodReady && confirmedTime && !editingMethod && !editingTiming && !editingPostcode;
   useEffect(() => {
     if (menuReady && focusMenusAfterTiming.current) {
       focusMenusAfterTiming.current = false;
@@ -230,6 +235,7 @@ export function LaunchMenuBrowser({
     catch { /* Navigation remains usable without browser storage. */ }
   }
   function confirmTiming(time = "") {
+    if (advanceDay && !slots.includes(time)) return;
     restoreTime.current=false;
     setLater(time);
     try { sessionStorage.setItem("mealdeck-slot-v1",time); } catch { /* checked before navigation */ }
@@ -551,7 +557,7 @@ export function LaunchMenuBrowser({
 
   function proceedToCheckout(event: MouseEvent<HTMLAnchorElement>) {
     if (!menuReady) { event.preventDefault(); return; }
-    if (later && !slots.includes(later)) {
+    if ((advanceDay || later) && !slots.includes(later)) {
       event.preventDefault(); setEditingTiming(true); return;
     }
     try {
@@ -749,6 +755,7 @@ export function LaunchMenuBrowser({
           <p className="mt-1 text-sm">{hold ? deliveryHoldNotice : "Five brands, one basket. Choose how to receive your food to get started."}</p>
           <p className="mt-1 text-sm font-semibold">No minimum for Click &amp; Collect or kerbside.</p>
           <p className="mt-1 text-sm">Last orders on opening days · Delivery 10:15 pm · Click &amp; Collect and kerbside 11 pm (UK time)</p>
+          {timingChecked && advanceDay && <p role="status" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-950">Closed for immediate orders. Pre-order for {advanceDay} · Click &amp; Collect or kerbside. Choose your time before paying.</p>}
           {!timingChecked && <p role="status" className="mt-2 text-sm">Checking kitchen availability…</p>}
           {timingChecked && collectionPaused && <p role="status" className="mt-2 text-sm font-semibold">{nextOpening ? "Closed now. " + nextOpening + " Check back then for available times." : "Collection and kerbside are paused or closed."}</p>}
           <div className="lm-order-method-grid" role="group" aria-label="Order type">
@@ -786,21 +793,21 @@ export function LaunchMenuBrowser({
         {!editingMethod && !editingPostcode && methodReady && <section className="lm-order-gate lm-order-step" aria-label="Choose order timing">
           <h2 className="text-xl font-bold">When would you like your order?</h2>
           <p className="mt-1 text-sm">Luton kitchen · subject to current availability.</p>
-          {timingConfirmed && !editingTiming ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{later ? "Today at " + scheduledTimeLabel(later) + " UK time" : "As soon as possible"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingTiming(true)}>Edit timing</button></div> : <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <button type="button" aria-pressed={timingConfirmed && !later} className="lm-order-method lm-order-timing" onClick={()=>confirmTiming()}><strong className="block">As soon as possible</strong><small>Continue to the menus</small></button>
+          {confirmedTime && !editingTiming ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{later ? scheduledDateLabel(later)+" at " + scheduledTimeLabel(later) + " UK time" : "As soon as possible"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingTiming(true)}>Edit timing</button></div> : <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {!advanceDay && <button type="button" aria-pressed={timingConfirmed && !later} className="lm-order-method lm-order-timing" onClick={()=>confirmTiming()}><strong className="block">As soon as possible</strong><small>Continue to the menus</small></button>}
             {slots.length>0 && <label className="lm-order-method lm-order-timing">
               <strong className="block">Schedule for later</strong>
-              <select className="lm-order-input mt-2 w-full" aria-label="Schedule for later today, UK time" value="" onChange={e=>{if(e.target.value)confirmTiming(e.target.value)}}>
-                <option value="">Choose a time today (UK)</option>
+              <select className="lm-order-input mt-2 w-full" aria-label={advanceDay ? "Pre-order for "+advanceDay+", UK time" : "Schedule for later today, UK time"} value="" onChange={e=>{if(e.target.value)confirmTiming(e.target.value)}}>
+                <option value="">{advanceDay ? "Choose a time · "+advanceDay+" (UK)" : "Choose a time today (UK)"}</option>
                 {slots.map(time=><option key={time} value={time}>{scheduledTimeLabel(time)}</option>)}
               </select>
               <small>Individual orders only. We check the time again at checkout.</small>
             </label>}
-            {later && !slots.includes(later) && <p role="alert">That time is no longer available. Choose another time or order now.</p>}
+            {later && !slots.includes(later) && <p role="alert">That time is no longer available. Choose another available time.</p>}
           </div>}
         </section>}
         <div data-order-menu="progressive-v1" hidden={!menuReady} inert={!menuReady}>
-        <div className="lm-group-entry">
+        <div className="lm-group-entry" hidden={!!advanceDay}>
           <p>
             <strong>Ordering together?</strong>{" "}
             Choose a private room and check whether group ordering is accepting new orders.

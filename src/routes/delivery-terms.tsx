@@ -54,9 +54,11 @@ function DeliveryTermsPage() {
             Check the estimated ready time before travelling.
           </p>
 
-          <h2>Schedule for later today</h2>
+          <h2>Schedule for later</h2>
           <p>
-            Choose an available UK time during opening hours for an individual website order.
+            For individual website orders, choose an available handover time in UK time.
+            Outside opening hours, you can pay now for an available Click &amp; Collect or kerbside
+            slot on the next service date shown. Delivery remains same-day only.
             Allow at least 45 minutes from payment for pickup or kerbside and 75 minutes for
             own-driver delivery. The last scheduled handover times are 10:45pm for pickup or kerbside
             and 10:15pm for delivery. You can still choose immediate collection until 11pm.

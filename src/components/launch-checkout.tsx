@@ -3,7 +3,7 @@ import { SmartBasket } from "./menus/smart-basket";
 import { ORDER_CONTEXT_KEY, encodeOrderContext } from "@/lib/mealdeck-order-session";
 import { addSuggestions, suggestedIds } from "@/lib/smart-basket";
 import { decodeTimedLaunchBasket, encodeTimedLaunchBasket, updateTimedLaunchBasket } from "@/lib/launch-basket-expiration";
-import {scheduledTimeLabel} from "@/lib/mealdeck-scheduled-orders";
+import {scheduledTimeLabel,scheduledDateLabel} from "@/lib/mealdeck-scheduled-orders";
 import { MEALDECK_LUTON_HOURS_PROSE } from "@/lib/mealdeck-launch-schedule";
 import { FestiveCheckout } from "@/components/marketing/festive-checkout";
 import { Partner, useFestive } from "@/components/marketing/festive";
@@ -220,6 +220,7 @@ type Receipt = {
   notes?: string | null;
 };
 type CheckoutStatus = {
+  advanceOnly?:boolean;
   scheduleEnabled?:boolean;
   scheduleTimes?:Partial<Record<Fulfilment,string[]>>;
   available: boolean;
@@ -278,6 +279,9 @@ function KitchenAvailabilityNotice({
   current: boolean;
   available: boolean;
 }) {
+  if(current && available && status?.advanceOnly) return <section role="status" className="md-checkout-kitchen-notice">
+    <Clock3 size={23} aria-hidden="true"/><div><h2>Pre-order for {scheduledDateLabel(status.scheduleTimes?.pickup?.[0]??"")}</h2>
+    <p>Closed for immediate orders. Choose a collection or kerbside time. You’ll pay now for your selected time.</p></div></section>;
   if (!status || (current && available && status.kitchen?.state !== "busy")) return null;
   const kitchen = status.kitchen;
   let tone = "unavailable";
@@ -921,7 +925,7 @@ function LaunchCheckoutView({
   const orderingAvailable =
     status?.available === true &&
     status.kitchen !== null &&
-    kitchenAcceptsNewOrders(status.kitchen.state) &&
+    (status.advanceOnly ? !groupExpected && !groupCheckout && !whatsAppCheckout && paymentChoice==="host" : kitchenAcceptsNewOrders(status.kitchen.state)) &&
     status.kitchen.collectionEstimateMinutes !== null;
   const guestEligible = orderingAvailable && status?.guestCheckout.eligible === true;
   const canViewReceipt = checkoutMode === "guest" ? Boolean(guestSession) : registered;
@@ -943,7 +947,7 @@ function LaunchCheckoutView({
   const times=scheduling && fulfilment && status ? (status.scheduleTimes?.[fulfilment] ?? []).map(fulfilmentAt=>({fulfilmentAt})) : [];
   const timingAvailable = statusCurrent && orderingAvailable && !!fulfilment &&
     status?.fulfilments?.includes(fulfilment) === true;
-  const timingValid=!requestedSlot || times.some(s=>s.fulfilmentAt===requestedSlot);
+  const timingValid=(!requestedSlot && !status?.advanceOnly) || times.some(s=>s.fulfilmentAt===requestedSlot);
 
   const canCheckout =
     timingValid &&
@@ -1160,6 +1164,7 @@ function LaunchCheckoutView({
         "/api/checkout",
         getMealDeckCustomerAccessToken,
         controller.signal,
+        (url,init)=>fetch(url,{...init,headers:{...init?.headers,"X-Mealdeck-Advance":"1"}}),
       )
         .then(async (response) => {
           if (!response.ok) throw new Error("Checkout status unavailable.");
@@ -1628,6 +1633,7 @@ function LaunchCheckoutView({
           ? whatsAppQuoteInput(whatsAppDraft)
           : {
               action: voucherCode ? "staff_voucher_quote" : "quote",
+              ...(status?.advanceOnly ? { scheduledFor:requestedSlot } : {}),
               ...(voucherCode ? { staffVoucherCode: voucherCode } : {}),
               ...(!groupExpected && !groupCheckout ? suggestedIds(picks) : {}),
               fulfilment,
@@ -2194,7 +2200,7 @@ function LaunchCheckoutView({
                         ? "Kerbside pickup"
                         : "Collection"}
                   </p>
-                  {receipt.scheduled && <p className="font-bold">{receipt.scheduled.review?"Time needs kitchen confirmation":"Scheduled"} · {scheduledTimeLabel(receipt.scheduled.due)} UK time</p>}
+                  {receipt.scheduled && <p className="font-bold">{receipt.scheduled.review?"Time needs kitchen confirmation":"Scheduled"} · {scheduledDateLabel(receipt.scheduled.due)} · {scheduledTimeLabel(receipt.scheduled.due)} UK time</p>}
                   <DetailedOrderLines lines={receipt.lines} packingPlan={receipt.packingPlan} />
                   {receipt.verifiedPaid && !receipt.held && !groupExpected && !groupCheckout && <button type="button" className="my-3 rounded-xl border p-3 font-semibold" onClick={()=>{
                     try {
@@ -2344,12 +2350,12 @@ function LaunchCheckoutView({
                   )}
                   {timingAvailable && <div className="md-checkout-timing" aria-label="When would you like your order?">
                     <h3>When would you like your order?</h3>
-                    {(scheduling && times.length>0) || requestedSlot ? <label>Schedule for later · Today · UK time
+                    {(scheduling && times.length>0) || requestedSlot ? <label>Schedule for later · {status?.advanceOnly ? scheduledDateLabel(times[0]?.fulfilmentAt??"") : "Today"} · UK time
                       <select className="block min-h-11 w-full rounded-lg border p-2" value={requestedSlot} disabled={busy}
                         onChange={e=>{setRequestedSlot(e.target.value);setReviewConfirmed(false);setQuote(null);
                         try {sessionStorage.setItem("mealdeck-slot-v1",e.target.value)} catch { /* optional */ }}}>
-                        <option value="">As soon as possible</option>
-                        {!timingValid&&<option value={requestedSlot} disabled>Time unavailable · choose again</option>}
+                        <option value="" disabled={!!status?.advanceOnly}>{status?.advanceOnly?"Choose a pre-order time":"As soon as possible"}</option>
+                        {requestedSlot&&!timingValid&&<option value={requestedSlot} disabled>Time unavailable · choose again</option>}
                         {times.map(t=><option key={t.fulfilmentAt} value={t.fulfilmentAt}>{scheduledTimeLabel(t.fulfilmentAt)}</option>)}
                       </select>
                       <small>We check capacity before payment. Complete payment at least {fulfilment==="delivery"?75:45} minutes before your time. Late payments require kitchen confirmation.</small>
@@ -3180,7 +3186,7 @@ function LaunchCheckoutView({
                       <>
                         <p className="md-checkout-muted">
                           <Clock3 size={16} />
-                          {requestedSlot ? "Scheduled for " + scheduledTimeLabel(requestedSlot) + " today (UK time)" : <>
+                          {requestedSlot ? "Scheduled for " + scheduledDateLabel(requestedSlot) + " at " + scheduledTimeLabel(requestedSlot) + " (UK time)" : <>
                           {fulfilment === "delivery"
                             ? "Delivery within 60 minutes"
                             : `Approx. ${quote.collectionEstimateMinutes} minutes`}{" "}

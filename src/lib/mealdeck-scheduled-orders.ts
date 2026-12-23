@@ -143,6 +143,11 @@ export function verifiedScheduledSlot(
   ) ?? null;
 }
 
+export function scheduledDateLabel(instant:string) {
+  const at=Date.parse(instant);
+  return Number.isFinite(at)? new Intl.DateTimeFormat("en-GB",{timeZone:MEALDECK_SCHEDULE_TIME_ZONE,weekday:"long",day:"numeric",month:"short"}).format(at):"";
+}
+
 export function scheduledTimeLabel(instant: string): string {
   const at = Date.parse(instant);
   if (!Number.isFinite(at)) throw new Error("Invalid scheduled time");

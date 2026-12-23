@@ -30,7 +30,7 @@ import { OpsRequestError, opsRpc } from "@/lib/mealdeck-ops-browser";
 import { requestOpsAction } from "@/lib/mealdeck-ops-action";
 import { automaticCourierBookingResponseSchema } from "@/lib/mealdeck-courier-booking";
 import { parseKdsMutation, type KdsOrder } from "@/lib/mealdeck-kds";
-import { scheduledKdsHeadline, scheduledPrepCue } from "@/lib/mealdeck-scheduled-orders";
+import { scheduledDateLabel, scheduledKdsHeadline, scheduledPrepCue } from "@/lib/mealdeck-scheduled-orders";
 import {
   parseKdsWorkflowBoard,
   type KdsWorkflowBoard as KdsBoard,
@@ -1510,7 +1510,7 @@ export function KitchenOrderCard({
           >
             <Clock3 className="size-5 shrink-0" aria-hidden="true" />
             <span>
-              <strong className="block">{scheduledHeadline}</strong>
+              <strong className="block">{order.scheduledFor && scheduledDateLabel(order.scheduledFor)} · {scheduledHeadline}</strong>
               {prepCue && (
                 <span className="mt-1 block text-xs normal-case tracking-normal">
                   {prepCue} · advisory

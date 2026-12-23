@@ -72,6 +72,7 @@ function fixture() {
     notesAvailable: true,
     notesEcho: "echo" as "echo" | "missing" | "different",
     kitchen: { state: "online", collectionEstimateMinutes: 25 } as unknown,
+    overnight:false,
     serverNow: "2026-11-06T16:00:00Z",
   };
   let receiptHash: string | null = null;
@@ -84,6 +85,16 @@ function fixture() {
     const args =
       init?.body && String(init.body).startsWith("{") ? JSON.parse(String(init.body)) : {};
     calls.push({ name, args });
+    if(name==="md_overnight"&&state.overnight){
+      if(args.p_action==="status")return Response.json({available:true,planningAt:"2026-12-24T13:00:00Z",guest:true,busy:[]});
+      if(args.p_action==="guest"){
+        const session={guestId,...normalContact,expiresAt:"2026-12-26T00:00:00Z",loyaltyEligible:false};
+        sessions.set(args.p_input.p_token_hash,session);
+        return Response.json(session);
+      }
+      if(args.p_action==="quote")return Response.json({quoteId,totalPence:279});
+      if(args.p_action==="pay")return Response.json(prepared);
+    }
     if (name === "md_basket_feed")
       return Response.json({ pairs: [], popular: [] });
     if (name === "md_basket_history")
@@ -650,4 +661,30 @@ test("member history requires bearer and derives owner server side", async () =>
   expect(
     f.calls.find((c) => c.name === "md_basket_history")?.args["p_customer"],
   ).toBe(memberId);
+});
+
+test("closed Luton only takes a future individual collection booking through the atomic reservation path",async()=>{
+ const f=fixture();
+ Object.assign(f.state,{channel:false,eligible:false,overnight:true,serverNow:"2026-12-23T23:10:00Z",kitchen:{state:"closed",collectionEstimateMinutes:30}});
+ const runtime={...env,MEALDECK_TENANT_ID:"94f97f02-70ec-445a-87a4-b51c0956d193",MEALDECK_LUTON_LOCATION_ID:"a0ba64ac-e268-44d3-8345-fce8d24999b6"};
+ const get=(headers:Record<string,string>)=>handleOnlineCheckoutRequest(new Request("https://mealdeck.co.uk/api/checkout",{headers}),runtime,f.fetcher);
+ expect((await (await get({})).json()).available).toBe(false);
+ const status=await (await get({"X-Mealdeck-Advance":"1"})).json();
+ expect(status.advanceOnly).toBe(true);
+ expect(status.fulfilments).toEqual(["pickup","curbside"]);
+ const scheduledFor="2026-12-24T17:45:00.000Z";
+ expect(status.scheduleTimes.pickup[0]).toBe(scheduledFor);
+ expect(status.scheduleTimes.curbside.at(-1)).toBe("2026-12-24T22:45:00.000Z");
+ const guest=await f.post(contact,"",{},runtime);
+ expect(guest.status).toBe(200);
+ const cookie=guest.headers.get("Set-Cookie")!.split(";")[0]!;
+ for(const invalid of [selection(),pay,{...pay,scheduledFor:"2026-12-24T17:30:00.000Z"},{...selection(),fulfilment:"delivery",scheduledFor}]){
+  expect((await f.post(invalid,cookie,{},runtime)).status).toBeGreaterThan(399);
+ }
+ expect(f.calls.some(c=>c.name==="sessions")).toBe(false);
+ expect((await f.post({...selection(),scheduledFor},cookie,{},runtime)).status).toBe(200);
+ expect((await f.post({...pay,scheduledFor},cookie,{},runtime)).status).toBe(200);
+ expect(f.calls.find(c=>c.name==="md_overnight"&&c.args["p_action"]==="pay")?.args["p_due"]).toBe(scheduledFor);
+ expect(f.calls.some(c=>c.name==="sessions")).toBe(true);
+ expect(f.calls.some(c=>c.name==="md_reserve"||c.name==="mealdeck_prepare_guest_stripe_order")).toBe(false);
 });
