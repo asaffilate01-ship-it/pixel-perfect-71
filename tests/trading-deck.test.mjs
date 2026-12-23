@@ -30,7 +30,19 @@ test("Direct methods remain independent and stop at last order", () => {
     "pickup",
     "curbside",
   ]);
-  assert.deepEqual(permitted(t + 345 * minute, true, true, true), []);
+  for (const closing of [
+    t + 360 * minute, // Special Monday
+    Date.parse("2026-12-23T23:00:00Z"), // GMT
+    Date.parse("2027-06-11T22:00:00Z"), // BST
+  ]) {
+    for (const at of [closing - 15 * minute, closing - 1]) {
+      assert.deepEqual(permitted(at, true, true, true), ["pickup", "curbside"]);
+      assert.deepEqual(permitted(at, false, true, true), []);
+    }
+    assert.deepEqual(permitted(closing, true, true, true), []);
+    assert.deepEqual(permitted(closing + minute, true, true, true), []);
+  }
+  assert.deepEqual(permitted(Date.parse("2027-01-04T22:55Z"),true,true,true), []);
   assert.deepEqual(permitted(t - 1, true, true, true), []);
 });
 test("No overlapping or stale downtime. Unknown interrupts observation.", () => {

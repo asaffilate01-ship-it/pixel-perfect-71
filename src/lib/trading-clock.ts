@@ -26,7 +26,8 @@ const clock = new Intl.DateTimeFormat("en-GB", {
 export function scheduled(channel: Channel, at: number) {
   if (mealDeckLutonTodayAt(at)?.phase !== "open") return false;
   const time = clock.format(at);
-  if (channel === "collection") return time < "22:45";
+  // Immediate pickup and kerbside follow the kitchen closing boundary.
+  // Advance bookings have separate preparation and handover deadlines.
   if (channel === "delivery" || channel === "Uber Direct")
     return time < "22:15";
   return true;
