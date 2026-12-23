@@ -122,3 +122,35 @@
   text-align: left;
   font-size: 14px;
 }
+.md-rec-media {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.md-rec-media img {
+  object-fit: contain;
+  max-width: 100%;
+}
+.md-rec-media figure {
+  margin: 0;
+  text-align: center;
+}
+.md-rec-media figcaption {
+  font-size: 11px;
+  color: #73513e;
+}
+.md-pair .md-gap-choice {
+  padding: 10px;
+  background: #ffeed8;
+  border-radius: 14px;
+  margin: 10px 0;
+}
+.md-pair .md-pair-grid {
+  margin-top: 10px;
+}
+.md-pair article button {
+  max-width: 100%;
+  white-space: normal;
+}

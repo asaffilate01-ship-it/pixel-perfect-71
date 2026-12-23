@@ -1,3 +1,4 @@
+import { deliveryClosureLabel } from "@/lib/trading-clock";
 import { scheduledTimeLabel } from "@/lib/mealdeck-scheduled-orders";
 import {FamilyDeck} from "./family-deck";
 import {dishTitle} from "@/lib/deck-discovery";
@@ -35,7 +36,7 @@ import {
 } from "@/components/menus/launch-item-customiser";
 import type { LaunchCrossSelection } from "@/lib/launch-menu-upsells";
 import { SmartBasket } from "./smart-basket";
-import { addSuggestions } from "@/lib/smart-basket";
+import { addSuggestions, restorableSlot } from "@/lib/smart-basket";
 import { approvedBrandLogos, type ApprovedBrandId } from "@/lib/brand-logos";
 import { marketingBrands } from "@/lib/marketing-brands";
 import { getMealDeckMenuPage } from "@/lib/mealdeck-menu-seo";
@@ -149,6 +150,7 @@ export function LaunchMenuBrowser({
   const brandSelectorRef = useRef<HTMLElement>(null);
   useEffect(() => () => { postcodeGeneration.current += 1; }, []);
   const [orderMethod, setOrderMethod] = useState<OrderMethod | null>(null);
+  const restoreTime = useRef(false);
   const [orderContextReady, setOrderContextReady] = useState(false);
   useEffect(() => {
     try {
@@ -157,7 +159,11 @@ export function LaunchMenuBrowser({
         setOrderMethod(saved.method);
         const storedTime=sessionStorage.getItem("mealdeck-slot-v1");
         setTimingConfirmed(saved.asap && !storedTime);
-        if (storedTime && Number.isFinite(Date.parse(storedTime))) setLater(storedTime);
+        if (storedTime && Number.isFinite(Date.parse(storedTime)) &&
+            sessionStorage.getItem("mealdeck-checkout-fulfilment-v1")===saved.method) {
+          restoreTime.current = true;
+          setLater(storedTime);
+        }
       } else {
         sessionStorage.removeItem(ORDER_CONTEXT_KEY);
       }
@@ -172,17 +178,19 @@ export function LaunchMenuBrowser({
   const [options,setOptions]=useState<Partial<Record<OrderMethod,string[]>>>({});
   const [later,setLater]=useState("");
   const slots=orderMethod ? options[orderMethod] ?? [] : [];
+  const [deliveryReason, setDeliveryReason] = useState("");
   const [collectionPaused, setCollectionPaused] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     async function check() {
       try {
         const res = await fetch("/api/checkout", {signal:controller.signal,credentials:"omit",cache:"no-store"});
-        if (!res.ok) { setOptions({}); return; }
+        if (!res.ok) { setDeliveryReason(""); setOptions({}); return; }
         const s = await res.json();
+        setDeliveryReason(deliveryClosureLabel(s.openingOffer?.serverNow));
         setOptions(s.available && s.scheduleEnabled ? s.scheduleTimes ?? {} : {});
         setCollectionPaused(s.tradingControls === true && Array.isArray(s.fulfilments) && !s.fulfilments.includes("pickup"));
-      } catch { if(!controller.signal.aborted) setOptions({}); }
+      } catch { if(!controller.signal.aborted) { setDeliveryReason(""); setOptions({}); } }
     }
     void check();
     const timer = setInterval(check, 30000);
@@ -190,6 +198,12 @@ export function LaunchMenuBrowser({
   }, []);
   useEffect(()=>{if (collectionPaused && orderMethod && orderMethod!=="delivery") setEditingMethod(true)},[collectionPaused,orderMethod]);
   const methodReady = orderMethod !== null && (!collectionPaused || orderMethod==="delivery") && (orderMethod !== "delivery" || (deliveryLive && verifiedPostcode !== null && verifiedPostcode === normaliseUkPostcode(deliveryPostcode)));
+  useEffect(() => {
+    if (restoreTime.current && methodReady && orderMethod && restorableSlot(later, options[orderMethod] ?? [])) {
+      restoreTime.current=false;
+      setTimingConfirmed(true);
+    }
+  }, [methodReady, orderMethod, later, options]);
   const menuReady = methodReady && timingConfirmed && !editingMethod && !editingTiming && !editingPostcode;
   useEffect(() => {
     if (menuReady && focusMenusAfterTiming.current) {
@@ -210,6 +224,7 @@ export function LaunchMenuBrowser({
     catch { /* Navigation remains usable without browser storage. */ }
   }
   function confirmTiming(time = "") {
+    restoreTime.current=false;
     setLater(time);
     try { sessionStorage.setItem("mealdeck-slot-v1",time); } catch { /* checked before navigation */ }
     if (!methodReady || !orderMethod) return;
@@ -244,6 +259,7 @@ export function LaunchMenuBrowser({
     postcodeGeneration.current += 1;
     setCheckingPostcode(false);
     if (method !== orderMethod) {
+      restoreTime.current=false;
       setLater("");
       setTimingConfirmed(false);
       setVerifiedPostcode(null);
@@ -261,6 +277,8 @@ export function LaunchMenuBrowser({
     postcodeGeneration.current += 1;
     focusMenusAfterTiming.current = false;
     setCheckingPostcode(false);
+    restoreTime.current=false;
+    setLater("");
     setOrderMethod(null);
     setTimingConfirmed(false);
     setVerifiedPostcode(null);
@@ -285,6 +303,7 @@ export function LaunchMenuBrowser({
   const basketRef = useRef<TimedLaunchBasket>(emptyTimedLaunchBasket());
   const picks = basket.picks;
   const [clearedPicks, setClearedPicks] = useState<TimedLaunchBasket | null>(null);
+  const [undoLine, setUndoLine] = useState<{before:TimedLaunchBasket;after:TimedLaunchBasket;label:string}|null>(null);
   const [draft, setDraft] = useState<LaunchItemDraft | null>(null);
   const [picksOpen, setPicksOpen] = useState(false);
   const [notice, setNotice] = useState<LaunchBasketUpdate | null>(null);
@@ -361,8 +380,10 @@ export function LaunchMenuBrowser({
     persistPicks(next);
   }
 
-  function updatePicks(next: LaunchMenuPick[]) {
+  function updatePicks(next: LaunchMenuPick[], label?:string) {
+    const before=expireTimedLaunchBasket(basketRef.current);
     acceptBasket(updateTimedLaunchBasket(basketRef.current, next));
+    setUndoLine(label && before.picks.length && next!==before.picks ? {before,after:basketRef.current,label}:null);
     if (next.length && menuReady && orderMethod) rememberOrderContext(orderMethod, true);
     setClearedPicks(null);
   }
@@ -474,7 +495,7 @@ export function LaunchMenuBrowser({
       );
       return;
     }
-    updatePicks(next);
+    updatePicks(next,draft.existing?"Edit":undefined);
     setNotice({
       message:
         draft.item.name + (draft.existing ? " updated in your basket." : " added to your basket."),
@@ -560,12 +581,12 @@ export function LaunchMenuBrowser({
   const basketPrice = launchMenuOfferBasketDisplayPrice(picks, catalogue);
   const suggestionsPanel = menuReady && publicMenu.ready && (
     <SmartBasket picks={picks} catalogue={catalogue} total={basketPrice.itemsSubtotalPence}
-      delivery={orderMethod === "delivery"} onAdd={(rows) => {
+      delivery={orderMethod === "delivery"} onAdd={(rows, configured) => {
         const live = expireTimedLaunchBasket(basketRef.current).picks;
         if (live !== picks) return false;
-        const next = addSuggestions(catalogue, live, rows);
+        const next = configured ?? addSuggestions(catalogue, live, rows);
         if (next === live) return false;
-        updatePicks(next);
+        updatePicks(next,"Basket update");
         return true;
       }} />
   );
@@ -633,6 +654,26 @@ export function LaunchMenuBrowser({
   const filteredMatches = activeMatchBrand ? otherMatches.filter(match => match.brand.id === activeMatchBrand) : otherMatches;
   const discoveryEntries = query ? filteredMatches.slice(0, matchLimit) : pairings;
   const pickProps = {
+    undoLabel: undoLine?.after === basket ? undoLine.label : "",
+    onUndoLine: () => {
+      if(!undoLine || basketRef.current!==undoLine.after) return;
+      const restored=expireTimedLaunchBasket(undoLine.before);
+      acceptBasket(restored);
+      setUndoLine(null);
+      setNotice({message:restored===undoLine.before?"Basket restored.":LAUNCH_BASKET_EXPIRY_NOTICE});
+    },
+    onSwap: (pick:LaunchMenuPick,id:string)=>{
+      const live=expireTimedLaunchBasket(basketRef.current).picks;
+      if(live!==picks || !publicMenu.ready || !live.includes(pick))return;
+      const original=findLaunchMenuItem(pick.brandId,pick.itemId,catalogue);
+      const other=original?.section.items.find(i=>i.id===id && i.available===true && canQuickAddLaunchItem(i));
+      if(!other || other.id===pick.itemId)return;
+      const remaining=live.filter(row=>row!==pick);
+      const next=addLaunchPick(remaining,pick.brandId,id,{},pick.quantity,[],catalogue);
+      if(next===remaining){setNotice({message:"Unable to swap. Check availability and quantity.",tone:"info"});return;}
+      updatePicks(next,"Swap");
+      setNotice({message:"Swapped for "+other.name+"."});
+    },
     picks,
     onClear: emptyBasket,
     onUndoClear: undoEmptyBasket,
@@ -640,14 +681,14 @@ export function LaunchMenuBrowser({
     storageStatus,
     onRetrySave: retrySave,
     onQuantity: (key: string, value: number) =>
-      updatePicks(setLaunchPickQuantity(expireTimedLaunchBasket(basketRef.current).picks, key, value)),
+      updatePicks(setLaunchPickQuantity(expireTimedLaunchBasket(basketRef.current).picks, key, value),"Quantity change"),
     onEdit: (pick: LaunchMenuPick) => {
       const entry = findLaunchMenuItem(pick.brandId, pick.itemId, catalogue);
       if (entry) openItem(entry, pick);
     },
     onRemove: (pick: LaunchMenuPick) => {
       const entry = findLaunchMenuItem(pick.brandId, pick.itemId, catalogue);
-      updatePicks(setLaunchPickQuantity(expireTimedLaunchBasket(basketRef.current).picks, pick.key, 0));
+      updatePicks(setLaunchPickQuantity(expireTimedLaunchBasket(basketRef.current).picks, pick.key, 0),"Removal");
       setNotice({ message: (entry?.item.name ?? "Item") + " removed from your basket." });
     },
   };
@@ -701,6 +742,7 @@ export function LaunchMenuBrowser({
           {orderMethod && !editingMethod ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{orderMethod === "delivery" ? "Delivery" : orderMethod === "pickup" ? "Pickup · Luton kitchen" : "Kerbside · Luton kitchen"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingMethod(true)}>Edit order type</button></div> : <>
           <p className="mt-1 text-sm">{hold ? deliveryHoldNotice : "Five brands, one basket. Choose how to receive your food to get started."}</p>
           <p className="mt-1 text-sm font-semibold">No minimum for Click &amp; Collect or kerbside.</p>
+          <p className="mt-1 text-sm">Last orders on opening days · Delivery 10:15 pm · Pickup and kerbside 10:45 pm (UK time)</p>
           <div className="lm-order-method-grid" role="group" aria-label="Order type">
             {([{id: "delivery", label: "Delivery", detail: "Within 3 miles · £30 minimum"}, {id: "pickup", label: "Pickup", detail: "Collect at the counter"}, {id: "curbside", label: "Kerbside", detail: "Collect by your car"}] as const).filter(method => method.id !== "delivery" || !hold).map(method => (
               <button
@@ -712,7 +754,7 @@ export function LaunchMenuBrowser({
                 className="lm-order-method"
               >
                 <span className="lm-order-method-icon" aria-hidden="true">{method.id === "delivery" ? <Bike /> : method.id === "pickup" ? <ShoppingBag /> : <CarFront />}</span>
-                <strong>{method.label}</strong><small>{method.id === "delivery" && !deliveryLive ? "Currently unavailable" : method.detail}</small>
+                <strong>{method.label}</strong><small>{method.id === "delivery" && !deliveryLive ? (deliveryReason || "Currently unavailable") : method.detail}</small>
               </button>
             ))}
           </div>
@@ -721,7 +763,7 @@ export function LaunchMenuBrowser({
         {!hold && !editingMethod && orderMethod === "delivery" && <section className="lm-order-gate lm-order-step" aria-label="Check delivery postcode">
           <h2 className="text-xl font-bold">2. Where are we delivering?</h2>
           {collectionPaused && <p role="status">Collection and kerbside are paused or closed.</p>}
-          {!collectionPaused && !deliveryLive && <p role="status" className="mt-2 text-sm">Delivery is not currently confirmed available. Choose pickup or kerbside, or wait for availability to update.</p>}
+          {!collectionPaused && !deliveryLive && <p role="status" className="mt-2 text-sm">{deliveryReason || "Delivery is not currently confirmed available."} Choose pickup or kerbside, or check back later.</p>}
           {methodReady && !editingPostcode ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{verifiedPostcode} · Delivery area confirmed</p><button type="button" className="lm-order-edit" onClick={() => setEditingPostcode(true)}>Edit postcode</button></div> : <>
           <label className="mt-3 block text-sm font-medium" htmlFor="order-delivery-postcode">Postcode</label>
           <div className="mt-2 flex flex-wrap gap-2">
