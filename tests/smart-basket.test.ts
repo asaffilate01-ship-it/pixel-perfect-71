@@ -216,9 +216,120 @@ test("delivery chooses a closer pair than a more expensive single and respects l
 import { deliveryClosureLabel } from "../src/lib/trading-clock";
 test("delivery cutoff explains the actual UK hour without assuming a kitchen hold", () => {
   expect(deliveryClosureLabel("2026-12-23T22:14:59Z")).toBe("");
-  expect(deliveryClosureLabel("2026-12-23T22:15:00Z")).toBe("Delivery closed at 10:15 pm");
-  expect(deliveryClosureLabel("2026-07-01T21:15:00Z")).toBe("Delivery closed at 10:15 pm");
-  expect(deliveryClosureLabel("2026-12-23T12:00:00Z")).toBe("Kitchen opens at 5pm");
+  expect(deliveryClosureLabel("2026-12-23T22:15:00Z")).toBe(
+    "Delivery closed at 10:15 pm",
+  );
+  expect(deliveryClosureLabel("2026-07-01T21:15:00Z")).toBe(
+    "Delivery closed at 10:15 pm",
+  );
+  expect(deliveryClosureLabel("2026-12-23T12:00:00Z")).toBe(
+    "Kitchen opens at 5pm",
+  );
   expect(deliveryClosureLabel("2027-01-04T17:00:00Z")).toBe("Closed today");
   expect(deliveryClosureLabel(null)).toBe("");
+});
+
+import { mealSaving } from "../src/lib/smart-basket";
+const skorch = menu.find((b) => b.id === "skorch-burgers")!;
+const burger = skorch.sections[0]!.items[0]!;
+const coke = skorch.sections
+  .flatMap((s) => s.items)
+  .find((i) => i.name === "Coke")!;
+test("meal deal savings require available equivalent sides and included drinks", () => {
+  expect(mealSaving(skorch, burger.id, 250, [])?.saving).toBe(50);
+  expect(mealSaving(skorch, burger.id, 300, [])).toBeNull();
+  const copy = structuredClone(skorch);
+  copy.sections[0]!.items[0]!.availableOptionIds = [];
+  expect(mealSaving(copy, burger.id, 250, [])).toBeNull();
+  expect(
+    mealSaving(skorch, burger.id, 250, [
+      skorch.sections.flatMap((s) => s.items).find((i) => i.name === "Fries")!
+        .id,
+    ]),
+  ).toBeNull();
+});
+test("group quantities keep drinks relevant until each main is covered", () => {
+  const four = [{ ...picks[0]!, quantity: 4 }];
+  const group = addLaunchPick(four, skorch.id, coke.id, {}, 1, [], menu);
+  expect(suggestions(menu, group, 0).find((r) => r.kind === "drink")?.why).toBe(
+    "4 mains · 1 drink",
+  );
+  const full = addLaunchPick(group, skorch.id, coke.id, {}, 3, [], menu);
+  expect(suggestions(menu, full, 0).some((r) => r.kind === "drink")).toBe(
+    false,
+  );
+});
+test("meal inclusions beat purchase history, cross-brand links and popularity", () => {
+  const meal = {
+    ...picks[0]!,
+    brandId: skorch.id,
+    itemId: burger.id,
+    selections: {
+      "skorch-burgers-make-it-a-meal": [
+        "skorch-burgers-make-it-a-meal-make-it-a-meal",
+      ],
+    },
+  };
+  const rows = suggestions(
+    menu,
+    [meal],
+    0,
+    {
+      ...baseline,
+      popular: [coke.id],
+      rules: { ...defaults, links: [[burger.id, coke.id]] },
+    },
+    [],
+    true,
+    [coke.id],
+    "visual",
+  );
+  expect(rows.some((r) => r.kind === "side" || r.kind === "drink")).toBe(false);
+  expect(rows.some((r) => r.kind === "dessert")).toBe(true);
+});
+test("skips suppress duplicate names across brands, including delivery top-ups", () => {
+  for (const mode of ["visual", "topup"] as const) {
+    const rows = suggestions(
+      menu,
+      picks,
+      100,
+      baseline,
+      [],
+      true,
+      [coke.id],
+      mode,
+      { skipped: [" coke "] },
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.some((r) => r.item.name === "Coke")).toBe(false);
+  }
+});
+test("London meal time supports BST and GMT, including scheduled orders", () => {
+  const rank = (date: string) =>
+    suggestions(menu, picks, 0, baseline, [], true, [], "visual", {
+      at: Date.parse(date),
+    })[0]?.kind;
+  expect(rank("2026-07-01T18:59:00Z")).toBe("side");
+  expect(rank("2026-07-01T19:00:00Z")).toBe("dessert");
+  expect(rank("2026-12-01T19:00:00Z")).toBe("side");
+});
+test("accepted suggestions gently favour matching brands without overriding hidden items", () => {
+  const rows = suggestions(menu, picks, 0, baseline, [], false, [], "visual", {
+    accepted: ["moktl"],
+  });
+  expect(rows.find((r) => r.kind === "drink")?.brand.id).toBe("moktl");
+  const id = rows.find((r) => r.kind === "drink")!.item.id;
+  expect(
+    suggestions(
+      menu,
+      picks,
+      0,
+      { ...baseline, rules: { ...defaults, hidden: [id] } },
+      [],
+      false,
+      [],
+      "visual",
+      { accepted: ["moktl"] },
+    ).some((r) => r.item.id === id),
+  ).toBe(false);
 });

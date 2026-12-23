@@ -49,6 +49,61 @@ const reasons = {
   dessert: "A sweet finish",
   main: "Something savoury",
 };
+export type Taste = {
+  skipped?: string[];
+  accepted?: string[];
+  at?: number;
+};
+const normal = (name: string) => name.trim().toLowerCase();
+const ukHour = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/London",
+  hour: "2-digit",
+  hourCycle: "h23",
+});
+
+// Compare like for like only. Never infer the price of a replacement or premium drink.
+export function mealSaving(
+  brand: LaunchMenuBrand,
+  itemId: string,
+  fee: number,
+  hidden: string[],
+) {
+  const item = brand.sections
+    .flatMap((s) => s.items)
+    .find((i) => i.id === itemId);
+  if (!item || !item.available || fee < 0 || !Number.isSafeInteger(fee))
+    return null;
+  const drinks = brand.optionGroups.find(
+    (g) =>
+      item.optionGroupIds.includes(g.id) &&
+      g.id.endsWith("-included-meal-drink"),
+  );
+  const stock = brand.sections
+    .flatMap((s) => s.items)
+    .filter(
+      (i) =>
+        i.available === true &&
+        !hidden.includes(i.id) &&
+        !i.promotion &&
+        canQuickAddLaunchItem(i),
+    );
+  const fries = stock.find((i) => i.name === "Fries");
+  const drink = stock
+    .filter((i) =>
+      drinks?.options.some(
+        (o) =>
+          o.available !== false &&
+          o.pricePence === 0 &&
+          o.label === i.name &&
+          (!item.availableOptionIds || item.availableOptionIds.includes(o.id)),
+      ),
+    )
+    .sort((a, b) => a.pricePence! - b.pricePence!)[0];
+  if (!fries || !drink) return null;
+  const saving = fries.pricePence! + drink.pricePence! - fee;
+  return saving > 0 ? { saving, drink: drink.name } : null;
+}
+
 export function suggestions(
   catalogue: LaunchMenuBrand[],
   picks: LaunchMenuPick[],
@@ -58,6 +113,7 @@ export function suggestions(
   checkout = false,
   previousIds: string[] = [],
   mode: "quick" | "visual" | "topup" = "quick",
+  taste: Taste = {},
 ) {
   const { rules, pairs, popular } = insights;
   if (
@@ -80,18 +136,44 @@ export function suggestions(
         brand,
         section,
         item,
-        kind: family(section.id + " " + item.name + " " + brand.id),
+        kind: /^(loaded-fries|loaded-mac-cheese|full-house|munch-boxes|burgers|beef-smash-deck|kids-meals?|heatwave|stir-fry-donner|lamb-chops)$/.test(
+          section.id,
+        )
+          ? ("main" as const)
+          : family(section.id + " " + item.name + " " + brand.id),
       })),
     ),
   );
-  const present = new Set(
-    all.filter((e) => chosen.has(e.item.id)).map((e) => e.kind),
-  );
+  const count = { main: 0, drink: 0, side: 0, dessert: 0, dip: 0 };
   for (const pick of picks) {
-    for (const child of pick.crossSelections ?? []) present.add(child.slot);
-    for (const ids of Object.values(pick.selections))
-      for (const id of ids) if (family(id) !== "main") present.add(family(id));
+    const entry = all.find((e) => e.item.id === pick.itemId);
+    if (!entry) continue;
+    const kinds = new Set([entry.kind]);
+    const bundled =
+      /^(kids-meals?|munch-boxes)$/.test(entry.section.id) ||
+      Object.entries(pick.selections).some(
+        ([id, values]) => id.endsWith("make-it-a-meal") && values.length,
+      );
+    if (bundled) {
+      kinds.add("drink");
+      kinds.add("side");
+    }
+    for (const child of pick.crossSelections ?? []) kinds.add(child.slot);
+    for (const [id, values] of Object.entries(pick.selections)) {
+      if (!values.length) continue;
+      if (/-drink$/.test(id)) kinds.add("drink");
+      if (/-(side|fries)$/.test(id)) kinds.add("side");
+      if (/-(dip|sauce)$/.test(id)) kinds.add("dip");
+    }
+    for (const k of kinds) count[k] += pick.quantity;
   }
+  const skipped = new Set(taste.skipped?.map(normal));
+  const hour =
+    taste.at !== undefined && Number.isFinite(taste.at)
+      ? Number(ukHour.format(taste.at))
+      : -1;
+  const complete = (k: keyof typeof count) =>
+    count[k] >= (k === "drink" || k === "side" ? Math.max(1, count.main) : 1);
   const blocked = new Set(rules.hidden);
   const names = new Set(
     all
@@ -114,6 +196,7 @@ export function suggestions(
         !Number.isSafeInteger(price) ||
         price < 1 ||
         blocked.has(id) ||
+        skipped.has(normal(item.name)) ||
         chosen.has(id) ||
         names.has(item.name.trim().toLowerCase()) ||
         (cross && !rules.crossBrand) ||
@@ -149,13 +232,23 @@ export function suggestions(
         (recent.includes(item.name) &&
           all.filter((row) => row.item.name === item.name).length === 1);
       if (
-        !link &&
-        !affinity &&
-        !repeat &&
-        (present.has(kind) ||
-          (mode !== "visual" && kind === "main" && present.has("side")))
+        complete(kind) &&
+        (kind === "drink" || kind === "side" || (!link && !affinity && !repeat))
       )
         return [];
+      if (
+        mode !== "visual" &&
+        kind === "main" &&
+        count.side &&
+        !link &&
+        !affinity &&
+        !repeat
+      )
+        return [];
+      const group = count.main > 1 && (kind === "drink" || kind === "side");
+      const late = hour >= 20 && kind === "dessert";
+      const served = hour >= 16 && hour < 20 && kind === "side";
+      const learned = taste.accepted?.includes(brand.id);
       const helpful = gap > 0 && price >= gap && price - gap <= 300;
       const score =
         (link ? 100 : 0) +
@@ -164,7 +257,15 @@ export function suggestions(
         (helpful ? 25 - (price - gap) / 20 : 0) +
         (popular.includes(id) ? 7 : 0) +
         (cross ? 5 : 0) +
-        (kind === "dip" && !present.has("side") ? -6 : 0);
+        (kind === "dip" && !count.side ? -6 : 0) +
+        (group ? 10 : 0) +
+        (late ? 9 : served ? 6 : 0) +
+        (learned ? 3 : 0) +
+        (count.main && kind === "side"
+          ? 4
+          : count.main && kind === "drink"
+            ? 3
+            : 0);
       const why = link
         ? "Kitchen pick"
         : affinity
@@ -173,7 +274,18 @@ export function suggestions(
             ? "Ordered before"
             : helpful
               ? "Towards free delivery"
-              : reasons[kind];
+              : group
+                ? count.main +
+                  " mains · " +
+                  count[kind] +
+                  " " +
+                  (kind === "drink" ? "drink" : "side") +
+                  (count[kind] === 1 ? "" : "s")
+                : late
+                  ? "A late-night treat"
+                  : served
+                    ? "A side for dinner"
+                    : reasons[kind];
       return [
         {
           ...e,

@@ -2307,7 +2307,7 @@ function LaunchCheckoutView({
                   {fulfilment && publicMenu.ready && !busy && !orderId && !quote && !receipt &&
                     !whatsAppCheckout && !whatsAppPaymentAttempt && !groupExpected && !groupCheckout &&
                     !basketIssue && !separateBags && paymentChoice === "host" && (
-                    <SmartBasket key={customerIdentity} checkout
+                    <SmartBasket key={customerIdentity} checkout scheduledFor={timingValid ? requestedSlot : ""}
                       memberToken={registered && checkoutMode === "member" ? getMealDeckCustomerAccessToken : undefined}
                       picks={picks} catalogue={catalogue} total={displayTotal}
                       delivery={fulfilment === "delivery"} onAdd={(rows, configured) => {

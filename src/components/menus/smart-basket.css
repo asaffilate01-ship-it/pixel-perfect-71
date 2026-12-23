@@ -78,7 +78,7 @@
   padding: 10px;
   border: 1px solid #f1e5d7;
 }
-.md-pair article > div {
+.md-pair article > div:not(.md-rec-actions) {
   flex: 1 1 126px;
   min-width: 0;
 }
@@ -153,4 +153,77 @@
 .md-pair article button {
   max-width: 100%;
   white-space: normal;
+}
+.md-pair .md-pair-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 12px;
+}
+.md-pair .md-pair-grid article {
+  padding: 14px;
+  box-shadow: 0 3px 10px #50290809;
+  border-radius: 16px;
+  align-content: space-between;
+  scroll-snap-align: start;
+}
+.md-pair article .md-rec-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 0 0;
+  background: transparent;
+  border-top: 1px solid #f2e7da;
+  position: static;
+}
+.md-pair article button.md-another {
+  font-weight: 600;
+  font-size: 13px;
+  background: transparent;
+  color: #913307;
+  padding-inline: 4px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.md-pair button.md-pair-both:has(.md-saving) {
+  display: grid;
+  text-align: left;
+  gap: 5px;
+}
+.md-pair .md-saving {
+  font-size: 13px;
+  color: #fff7db;
+  font-weight: 500;
+}
+@container (max-width:485px) {
+  .md-pair .md-pair-grid:has(article + article) {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-inline: contain;
+    padding: 4px;
+    scroll-padding: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: #ba622e #f7eada;
+  }
+  .md-pair .md-pair-grid article {
+    flex: 0 0 92%;
+    min-width: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .md-pair .md-pair-grid article {
+    animation: md-pair-arrive 0.18s ease-out;
+  }
+  @keyframes md-pair-arrive {
+    from {
+      opacity: 0.6;
+      transform: translateY(3px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 }
