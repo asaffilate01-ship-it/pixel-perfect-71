@@ -49,14 +49,17 @@ function DeliveryTermsPage() {
             Check the current Luton weekly opening hours on our <Link to="/luton">location page</Link>.
             Collection, kerbside pickup and eligible delivery are offered during applicable opening
             hours only when the corresponding method is available at checkout. Kitchen and driver
-            availability may change during service.
+            availability may change during service. On opening days, place immediate Click &amp; Collect
+            and kerbside orders before 11pm UK time and delivery orders before 10:15pm.
+            Check the estimated ready time before travelling.
           </p>
 
           <h2>Schedule for later today</h2>
           <p>
             Choose an available UK time during opening hours for an individual website order.
             Allow at least 45 minutes from payment for pickup or kerbside and 75 minutes for
-            own-driver delivery. The last times are 10:45pm for pickup and 10:15pm for delivery.
+            own-driver delivery. The last scheduled handover times are 10:45pm for pickup or kerbside
+            and 10:15pm for delivery. You can still choose immediate collection until 11pm.
             We recheck capacity before payment. Late payments need kitchen confirmation.
           </p>
 
