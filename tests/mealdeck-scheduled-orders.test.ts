@@ -13,7 +13,7 @@ describe("MealDeck scheduled order release policy", () => {
     const first = (at: string) =>
       mealDeckScheduledSlots(at, "pickup").map((slot) => scheduledTimeLabel(slot.fulfilmentAt))[0];
     // Regular Mondays, winter and summer, for every fulfilment and at any time of day.
-    for (const at of ["2027-01-11T13:00:00Z", "2027-01-11T18:00:00Z", "2026-12-14T14:00:00Z", "2027-06-21T12:00:00Z"])
+    for (const at of ["2027-01-04T18:00:00Z", "2027-01-11T13:00:00Z", "2027-01-11T18:00:00Z", "2026-12-14T14:00:00Z", "2027-06-21T12:00:00Z"])
       for (const kind of ["pickup", "curbside", "delivery"] as const) {
         expect(mealDeckScheduledSlots(at, kind)).toEqual([]);
         expect(planScheduledCapacity(at, kind, 10, 1, [])).toEqual([]);
@@ -21,8 +21,8 @@ describe("MealDeck scheduled order release policy", () => {
     // A slot on a closed Monday cannot be claimed from the Sunday before or by a forged time.
     expect(verifiedScheduledSlot("2027-01-10T14:00:00Z", "pickup", "2027-01-11T18:00:00Z")).toBeNull();
     expect(verifiedScheduledSlot("2027-01-11T14:00:00Z", "pickup", "2027-01-11T18:00:00Z")).toBeNull();
-    // The three special Mondays open at 5pm, so the first collection slot is 17:45.
-    for (const date of ["2026-12-21", "2026-12-28", "2027-01-04"])
+    // The two special Mondays open at 5pm, so the first collection slot is 17:45.
+    for (const date of ["2026-12-21", "2026-12-28"])
       expect(first(`${date}T13:00:00Z`)).toBe("17:45");
     // Sunday before (4pm opening) and Tuesday after (5pm opening) are unchanged.
     expect(first("2027-01-10T13:00:00Z")).toBe("16:45");

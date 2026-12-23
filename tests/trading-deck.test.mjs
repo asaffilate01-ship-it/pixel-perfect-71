@@ -15,8 +15,9 @@ import {
 import { samples } from "../tools/mealdeck-trading-monitor.mjs";
 const t = Date.parse("2026-12-28T17:00:00Z");
 test("Dated Mondays, GMT, BST and weekend hours", () => {
-  for (const date of ["2026-12-21", "2026-12-28", "2027-01-04"])
+  for (const date of ["2026-12-21", "2026-12-28"])
     assert.equal(scheduled("Just Eat", Date.parse(date + "T17:00Z")), true);
+  assert.equal(scheduled("Uber Eats", Date.parse("2027-01-04T19:00Z")), false);
   assert.equal(scheduled("Uber Eats", Date.parse("2027-01-11T19:00Z")), false);
   assert.equal(scheduled("Deliveroo", Date.parse("2027-06-11T15:00Z")), true);
   assert.equal(scheduled("Deliveroo", Date.parse("2027-06-11T22:00Z")), false);
@@ -97,7 +98,7 @@ import {
   rollingHours,
 } from "../tools/mealdeck-trading-hours.mjs";
 test("HubRise changes only weekly hours and verifies readback after the last festive opening", async () => {
-  const now = Date.parse("2027-01-05T01:00Z");
+  const now = Date.parse("2026-12-29T01:00Z");
   const cfg = {
     site: "175yq-0",
     token: "test",
@@ -128,5 +129,29 @@ test("HubRise changes only weekly hours and verifies readback after the last fes
   assert.equal(writes, 1);
   await assert.rejects(
     reconcileHours({ ...cfg, site: "wrong" }, now, true, send),
+  );
+});
+test("Mix and match prioritises another brand and complements a main", () => {
+  const menu = structuredClone(b);
+  const mains = discoveries(menu, [], 4);
+  const main = mains[0];
+  const drinks = discoveries(menu, [], 7).filter(
+    (e) => e.brand.id !== main.brand.id,
+  );
+  const suggested = discoveries(
+    menu,
+    [{ brandId: main.brand.id, itemId: main.item.id }],
+    5,
+    [drinks[0].item.id],
+  );
+  assert.equal(suggested[0].item.id, drinks[0].item.id);
+  assert.ok(suggested.every((e) => e.item.id !== main.item.id));
+  const recent = mains.find(
+    (e) =>
+      e.brand.id !== main.brand.id && repeatMatches([e.item.name], menu)[0],
+  );
+  assert.equal(
+    discoveries(menu, [], 5, [], [recent.item.name])[0].brand.id,
+    recent.brand.id,
   );
 });

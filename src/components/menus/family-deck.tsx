@@ -60,14 +60,30 @@ export function FamilyDeck({
         raw.until > Date.now() &&
         Array.isArray(raw.names) &&
         raw.names.every((n: unknown) => typeof n === "string")
-      )
-        setRepeat(raw.names.slice(0, 60));
+      ) {
+        setRepeat([...new Set<string>(raw.names.slice(0, 60))]);
+        const expiry = window.setTimeout(
+          () => {
+            setRepeat([]);
+            try {
+              sessionStorage.removeItem("md-repeat");
+            } catch {}
+          },
+          Math.min(1200000, raw.until - Date.now()),
+        );
+        return () => {
+          ctl.abort();
+          window.clearTimeout(expiry);
+        };
+      }
     } catch {
       /* optional */
     }
     return () => ctl.abort();
   }, []);
-  const entries = ready ? discoveries(catalogue, picks, shelf, popular) : [];
+  const entries = ready
+    ? discoveries(catalogue, picks, shelf, popular, repeat)
+    : [];
   const target = shelf === 3 ? 2 : shelf === 4 ? 4 : 0;
   const mains = discoveries(catalogue, [], 4);
   const count = picks.reduce(
@@ -165,8 +181,9 @@ export function FamilyDeck({
           )}
           {shelf === 5 && (
             <p>
-              Suggestions from other brands appear first as you build your
-              basket.
+              {picks.length || repeat.length
+                ? "Picked for you using your basket, recent picks in this tab and popular dishes. Other brands appear first."
+                : "Choose a dish to see suggestions from other brands."}
             </p>
           )}
           {shelf === 0 && (

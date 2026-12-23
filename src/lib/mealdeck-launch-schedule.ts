@@ -70,7 +70,6 @@ export const MEALDECK_LUTON_WEEKLY_HOURS = Object.freeze([
 export const MEALDECK_LUTON_SPECIAL_OPENINGS = Object.freeze([
   Object.freeze({ date: "2026-12-21", label: "Monday 21 December", shortLabel: "21 Dec", opens: "17:00", closes: "23:00", hoursLabel: "5pm–11pm" }),
   Object.freeze({ date: "2026-12-28", label: "Monday 28 December", shortLabel: "28 Dec", opens: "17:00", closes: "23:00", hoursLabel: "5pm–11pm" }),
-  Object.freeze({ date: "2027-01-04", label: "Monday 4 January", shortLabel: "4 Jan", opens: "17:00", closes: "23:00", hoursLabel: "5pm–11pm" }),
 ] as const);
 
 /** Every weekday in order, closed days included, for hours lists. */
@@ -218,7 +217,7 @@ export function mealDeckLutonUpcomingSpecialOpenings(now: Date | number) {
   );
 }
 
-/** "Special Monday openings: 28 Dec and 4 Jan, 5pm–11pm." or null once none remain. */
+/** "Special Monday opening: 28 Dec, 5pm–11pm." or null once none remain. */
 export function mealDeckLutonSpecialOpeningsNote(now: Date | number): string | null {
   const dates = mealDeckLutonUpcomingSpecialOpenings(now).map((item) => item.shortLabel);
   const first = MEALDECK_LUTON_SPECIAL_OPENINGS[0];

@@ -124,6 +124,7 @@ describe("regular Luton hours (Mondays closed, owner correction 21 Dec 2026)", (
     for (const iso of [
       "2026-11-09T18:00:00Z",
       "2026-12-14T18:00:00Z",
+      "2027-01-04T18:00:00Z",
       "2027-01-11T00:00:00Z",
       "2027-01-11T17:00:00Z",
       "2027-01-11T22:59:59Z",
@@ -136,13 +137,12 @@ describe("regular Luton hours (Mondays closed, owner correction 21 Dec 2026)", (
       expect(isMealDeckLutonClosedDayAt(Date.parse(iso))).toBe(true);
     }
   });
-  test("only 21 Dec, 28 Dec and 4 Jan open on a Monday, 5pm–11pm", () => {
+  test("only 21 Dec and 28 Dec open on a Monday, 5pm–11pm", () => {
     expect(MEALDECK_LUTON_SPECIAL_OPENINGS.map((day) => day.date)).toEqual([
       "2026-12-21",
       "2026-12-28",
-      "2027-01-04",
     ]);
-    for (const date of ["2026-12-21", "2026-12-28", "2027-01-04"]) {
+    for (const date of ["2026-12-21", "2026-12-28"]) {
       expect(open(`${date}T16:59:59Z`)).toBe(false);
       expect(open(`${date}T17:00:00Z`)).toBe(true);
       expect(open(`${date}T22:59:59Z`)).toBe(true);
@@ -171,12 +171,12 @@ describe("regular Luton hours (Mondays closed, owner correction 21 Dec 2026)", (
     // A bad clock is never reported as a closed day (callers reject it themselves).
     expect(isMealDeckLutonClosedDayAt(Number.NaN)).toBe(false);
   });
-  test("special dates leave the public note by themselves and nothing is promoted after 4 Jan", () => {
+  test("special dates leave the public note by themselves and nothing is promoted after 28 Dec", () => {
     const note = (iso: string) => mealDeckLutonSpecialOpeningsNote(Date.parse(iso));
-    expect(note("2026-12-21T18:00:00Z")).toBe("Special Monday openings: 21 Dec, 28 Dec and 4 Jan, 5pm–11pm.");
-    expect(note("2026-12-21T23:00:00Z")).toBe("Special Monday openings: 28 Dec and 4 Jan, 5pm–11pm.");
-    expect(note("2027-01-04T22:59:00Z")).toBe("Special Monday opening: 4 Jan, 5pm–11pm.");
-    expect(note("2027-01-04T23:00:00Z")).toBeNull();
+    expect(note("2026-12-21T18:00:00Z")).toBe("Special Monday openings: 21 Dec and 28 Dec, 5pm–11pm.");
+    expect(note("2026-12-21T23:00:00Z")).toBe("Special Monday opening: 28 Dec, 5pm–11pm.");
+    expect(note("2026-12-28T22:59:00Z")).toBe("Special Monday opening: 28 Dec, 5pm–11pm.");
+    expect(note("2026-12-28T23:00:00Z")).toBeNull();
     expect(note("2027-01-11T18:00:00Z")).toBeNull();
     expect(note("2027-12-21T18:00:00Z")).toBeNull();
     expect(mealDeckLutonUpcomingSpecialOpenings(Number.NaN)).toEqual([]);

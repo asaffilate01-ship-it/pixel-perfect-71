@@ -29,6 +29,7 @@ export function discoveries(
   picks: LaunchMenuPick[],
   shelf: number,
   popular: string[] = [],
+  recent: string[] = [],
 ) {
   const chosen = new Set(picks.map((p) => p.itemId));
   const brands = new Set(picks.map((p) => p.brandId));
@@ -77,10 +78,32 @@ export function discoveries(
     return filtered.sort(
       (a, b) => popular.indexOf(a.item.id) - popular.indexOf(b.item.id),
     );
-  if (shelf === 5)
-    return filtered.sort(
-      (a, b) => Number(brands.has(a.brand.id)) - Number(brands.has(b.brand.id)),
+  if (shelf === 5 && (chosen.size || recent.length)) {
+    const previous = new Set(recent);
+    const familiar = new Set(
+      all
+        .filter(
+          (e) =>
+            previous.has(e.item.name) &&
+            all.filter((other) => other.item.name === e.item.name).length === 1,
+        )
+        .map((e) => e.brand.id),
     );
+    const extra = (e: (typeof all)[number]) =>
+      e.brand.id === "moktl" ||
+      /sides|drinks|sauces|dessert|milkcake/i.test(e.section.id);
+    const basket = all.filter((e) => chosen.has(e.item.id));
+    const hasMain = basket.some((e) => !extra(e));
+    const hasExtra = basket.some(extra);
+    const score = (e: (typeof all)[number]) =>
+      (brands.has(e.brand.id) ? 0 : 16) +
+      ((hasMain && !hasExtra && extra(e)) || (hasExtra && !hasMain && !extra(e))
+        ? 8
+        : 0) +
+      (familiar.has(e.brand.id) ? 4 : 0) +
+      (popular.includes(e.item.id) ? 2 : 0);
+    return filtered.sort((a, b) => score(b) - score(a));
+  }
   return filtered;
 }
 export function repeatMatches(names: string[], catalogue: LaunchMenuBrand[]) {
