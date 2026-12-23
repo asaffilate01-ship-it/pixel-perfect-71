@@ -1,3 +1,4 @@
+import { deliveryClosureLabel } from "@/lib/trading-clock";
 import { scheduledTimeLabel } from "@/lib/mealdeck-scheduled-orders";
 import {FamilyDeck} from "./family-deck";
 import {dishTitle} from "@/lib/deck-discovery";
@@ -177,17 +178,19 @@ export function LaunchMenuBrowser({
   const [options,setOptions]=useState<Partial<Record<OrderMethod,string[]>>>({});
   const [later,setLater]=useState("");
   const slots=orderMethod ? options[orderMethod] ?? [] : [];
+  const [deliveryReason, setDeliveryReason] = useState("");
   const [collectionPaused, setCollectionPaused] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     async function check() {
       try {
         const res = await fetch("/api/checkout", {signal:controller.signal,credentials:"omit",cache:"no-store"});
-        if (!res.ok) { setOptions({}); return; }
+        if (!res.ok) { setDeliveryReason(""); setOptions({}); return; }
         const s = await res.json();
+        setDeliveryReason(deliveryClosureLabel(s.openingOffer?.serverNow));
         setOptions(s.available && s.scheduleEnabled ? s.scheduleTimes ?? {} : {});
         setCollectionPaused(s.tradingControls === true && Array.isArray(s.fulfilments) && !s.fulfilments.includes("pickup"));
-      } catch { if(!controller.signal.aborted) setOptions({}); }
+      } catch { if(!controller.signal.aborted) { setDeliveryReason(""); setOptions({}); } }
     }
     void check();
     const timer = setInterval(check, 30000);
@@ -739,6 +742,7 @@ export function LaunchMenuBrowser({
           {orderMethod && !editingMethod ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{orderMethod === "delivery" ? "Delivery" : orderMethod === "pickup" ? "Pickup · Luton kitchen" : "Kerbside · Luton kitchen"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingMethod(true)}>Edit order type</button></div> : <>
           <p className="mt-1 text-sm">{hold ? deliveryHoldNotice : "Five brands, one basket. Choose how to receive your food to get started."}</p>
           <p className="mt-1 text-sm font-semibold">No minimum for Click &amp; Collect or kerbside.</p>
+          <p className="mt-1 text-sm">Last orders on opening days · Delivery 10:15 pm · Pickup and kerbside 10:45 pm (UK time)</p>
           <div className="lm-order-method-grid" role="group" aria-label="Order type">
             {([{id: "delivery", label: "Delivery", detail: "Within 3 miles · £30 minimum"}, {id: "pickup", label: "Pickup", detail: "Collect at the counter"}, {id: "curbside", label: "Kerbside", detail: "Collect by your car"}] as const).filter(method => method.id !== "delivery" || !hold).map(method => (
               <button
@@ -750,7 +754,7 @@ export function LaunchMenuBrowser({
                 className="lm-order-method"
               >
                 <span className="lm-order-method-icon" aria-hidden="true">{method.id === "delivery" ? <Bike /> : method.id === "pickup" ? <ShoppingBag /> : <CarFront />}</span>
-                <strong>{method.label}</strong><small>{method.id === "delivery" && !deliveryLive ? "Currently unavailable" : method.detail}</small>
+                <strong>{method.label}</strong><small>{method.id === "delivery" && !deliveryLive ? (deliveryReason || "Currently unavailable") : method.detail}</small>
               </button>
             ))}
           </div>
@@ -759,7 +763,7 @@ export function LaunchMenuBrowser({
         {!hold && !editingMethod && orderMethod === "delivery" && <section className="lm-order-gate lm-order-step" aria-label="Check delivery postcode">
           <h2 className="text-xl font-bold">2. Where are we delivering?</h2>
           {collectionPaused && <p role="status">Collection and kerbside are paused or closed.</p>}
-          {!collectionPaused && !deliveryLive && <p role="status" className="mt-2 text-sm">Delivery is not currently confirmed available. Choose pickup or kerbside, or wait for availability to update.</p>}
+          {!collectionPaused && !deliveryLive && <p role="status" className="mt-2 text-sm">{deliveryReason || "Delivery is not currently confirmed available."} Choose pickup or kerbside, or check back later.</p>}
           {methodReady && !editingPostcode ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{verifiedPostcode} · Delivery area confirmed</p><button type="button" className="lm-order-edit" onClick={() => setEditingPostcode(true)}>Edit postcode</button></div> : <>
           <label className="mt-3 block text-sm font-medium" htmlFor="order-delivery-postcode">Postcode</label>
           <div className="mt-2 flex flex-wrap gap-2">

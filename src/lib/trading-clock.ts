@@ -83,3 +83,14 @@ export function report(channel: Channel, history: Reading[], now: number) {
     covered: covered / minute,
   };
 }
+
+/** Explain scheduled closures only. A clock reading never enables delivery. */
+export function deliveryClosureLabel(serverNow: unknown) {
+  const at = typeof serverNow === "string" ? Date.parse(serverNow) : NaN;
+  if (!Number.isFinite(at)) return "";
+  const today = mealDeckLutonTodayAt(at);
+  if (!today) return "";
+  if (today.phase === "closed") return "Closed today";
+  if (today.phase === "before") return "Kitchen opens at " + today.opensLabel;
+  return scheduled("delivery", at) ? "" : "Delivery closed at 10:15 pm";
+}

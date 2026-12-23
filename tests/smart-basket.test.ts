@@ -212,3 +212,13 @@ test("delivery chooses a closer pair than a more expensive single and respects l
     suggestions(copy, picks, 999, baseline, [], false, [], "topup"),
   ).toEqual([]);
 });
+
+import { deliveryClosureLabel } from "../src/lib/trading-clock";
+test("delivery cutoff explains the actual UK hour without assuming a kitchen hold", () => {
+  expect(deliveryClosureLabel("2026-12-23T22:14:59Z")).toBe("");
+  expect(deliveryClosureLabel("2026-12-23T22:15:00Z")).toBe("Delivery closed at 10:15 pm");
+  expect(deliveryClosureLabel("2026-07-01T21:15:00Z")).toBe("Delivery closed at 10:15 pm");
+  expect(deliveryClosureLabel("2026-12-23T12:00:00Z")).toBe("Kitchen opens at 5pm");
+  expect(deliveryClosureLabel("2027-01-04T17:00:00Z")).toBe("Closed today");
+  expect(deliveryClosureLabel(null)).toBe("");
+});
