@@ -3143,7 +3143,7 @@ function LaunchCheckoutView({
                           after{" "}
                           {paymentChoice === "host"
                             ? "payment"
-                            : "all required payments are confirmed"}. </>
+                            : "all required payments are confirmed"}. </>}
                         </p>
                         {festiveReminder}
                         <label className="md-checkout-check md-checkout-review-ack">
