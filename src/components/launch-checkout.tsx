@@ -301,7 +301,7 @@ function KitchenAvailabilityNotice({
     message =
       kitchen.collectionEstimateMinutes === null
         ? "Your pickup estimate will be confirmed before payment."
-        : `Current pickup estimate for new orders: about ${kitchen.collectionEstimateMinutes} minutes after payment.`;
+        : `Current ASAP pickup estimate: about ${kitchen.collectionEstimateMinutes} minutes after payment.`;
   }
   return (
     <section
@@ -1325,7 +1325,7 @@ function LaunchCheckoutView({
         if (sessionStorage.getItem(CHECKOUT_BASKET_HANDOFF_KEY) === saved.basket)
           sessionStorage.removeItem(CHECKOUT_BASKET_HANDOFF_KEY);
         sessionStorage.removeItem(ATTEMPT_KEY);
-        sessionStorage.removeItem(FULFILMENT_KEY);
+        sessionStorage.removeItem(FULFILMENT_KEY); sessionStorage.removeItem("mealdeck-slot-v1");
         if (clearTransfer) {
           if (!saved.preserveSavedBasket) {
             sessionStorage.removeItem(ORDER_CONTEXT_KEY);
@@ -1463,7 +1463,7 @@ function LaunchCheckoutView({
     setRequestedSlot("");
     setQuote(null);
     setReviewConfirmed(false);
-    try { sessionStorage.removeItem(FULFILMENT_KEY); } catch { /* Optional storage. */ }
+    try { sessionStorage.removeItem(FULFILMENT_KEY); sessionStorage.removeItem("mealdeck-slot-v1"); } catch { /* Optional storage. */ }
   }, [hold, orderId, whatsAppDraft, fulfilment]);
 
   function chooseFulfilment(next: Fulfilment) {
@@ -2042,7 +2042,7 @@ function LaunchCheckoutView({
                         <small>Use this separate order number when speaking to our team.</small>
                       </div>
                     )}
-                    {receipt.verifiedPaid && !receipt.completedAt && (
+                    {receipt.verifiedPaid && !receipt.completedAt && !receipt.scheduled && (
                       <p className="md-checkout-estimate">
                         <Clock3 size={18} />
                         {receipt.fulfilment === "delivery"
@@ -2305,7 +2305,7 @@ function LaunchCheckoutView({
                         onChange={e=>{setRequestedSlot(e.target.value);setReviewConfirmed(false);setQuote(null);
                         try {sessionStorage.setItem("mealdeck-slot-v1",e.target.value)} catch { /* optional */ }}}>
                         <option value="">As soon as possible</option>
-                        {!timingValid&&<option value={requestedSlot} disabled>Time expired · choose again</option>}
+                        {!timingValid&&<option value={requestedSlot} disabled>Time unavailable · choose again</option>}
                         {times.map(t=><option key={t.fulfilmentAt} value={t.fulfilmentAt}>{scheduledTimeLabel(t.fulfilmentAt)}</option>)}
                       </select>
                       <small>We check capacity before payment. Complete payment at least {fulfilment==="delivery"?75:45} minutes before your time. Late payments require kitchen confirmation.</small>
@@ -2966,7 +2966,7 @@ function LaunchCheckoutView({
                               .filter(Boolean)
                               .join(", ")}
                           </p>
-                          <p>Estimated within 60 minutes after payment</p>
+                          <p>{requestedSlot ? "Scheduled delivery · " + scheduledTimeLabel(requestedSlot) + " UK time" : "Estimated within 60 minutes after payment"}</p>
                         </section>
                       )}
                       {fulfilment === "curbside" && pickupContact && (
@@ -3136,14 +3136,14 @@ function LaunchCheckoutView({
                       <>
                         <p className="md-checkout-muted">
                           <Clock3 size={16} />
+                          {requestedSlot ? "Scheduled for " + scheduledTimeLabel(requestedSlot) + " today (UK time)" : <>
                           {fulfilment === "delivery"
                             ? "Delivery within 60 minutes"
                             : `Approx. ${quote.collectionEstimateMinutes} minutes`}{" "}
                           after{" "}
                           {paymentChoice === "host"
                             ? "payment"
-                            : "all required payments are confirmed"}
-                          .
+                            : "all required payments are confirmed"}. </>
                         </p>
                         {festiveReminder}
                         <label className="md-checkout-check md-checkout-review-ack">

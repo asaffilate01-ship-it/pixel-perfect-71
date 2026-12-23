@@ -201,7 +201,9 @@ export function LaunchMenuBrowser({
       const saved = readOrderContext(sessionStorage.getItem(ORDER_CONTEXT_KEY));
       if (saved) {
         setOrderMethod(saved.method);
-        setTimingConfirmed(saved.asap);
+        const storedTime=sessionStorage.getItem("mealdeck-slot-v1");
+        setTimingConfirmed(saved.asap && !storedTime);
+        if (storedTime && Number.isFinite(Date.parse(storedTime))) setLater(storedTime);
       } else {
         sessionStorage.removeItem(ORDER_CONTEXT_KEY);
       }
@@ -255,6 +257,7 @@ export function LaunchMenuBrowser({
   }
   function confirmTiming(time = "") {
     setLater(time);
+    try { sessionStorage.setItem("mealdeck-slot-v1",time); } catch { /* checked before navigation */ }
     if (!methodReady || !orderMethod) return;
     focusMenusAfterTiming.current = true;
     setTimingConfirmed(true);
@@ -293,7 +296,7 @@ export function LaunchMenuBrowser({
       setEditingPostcode(false);
       setEditingTiming(false);
       setPostcodeIssue("");
-      try { sessionStorage.removeItem("mealdeck-order-asap-v1"); } catch { /* Optional storage. */ }
+      try { sessionStorage.removeItem("mealdeck-order-asap-v1"); sessionStorage.removeItem("mealdeck-slot-v1"); } catch { /* Optional storage. */ }
     }
     setEditingMethod(false);
     setOrderMethod(method);
@@ -317,7 +320,7 @@ export function LaunchMenuBrowser({
     try {
       sessionStorage.removeItem(ORDER_CONTEXT_KEY);
       sessionStorage.removeItem("mealdeck-checkout-fulfilment-v1");
-      sessionStorage.removeItem("mealdeck-order-asap-v1");
+      sessionStorage.removeItem("mealdeck-order-asap-v1"); sessionStorage.removeItem("mealdeck-slot-v1");
       sessionStorage.removeItem("mealdeck-checkout-postcode-draft-v1");
     } catch { /* Current screen still resets. */ }
   }

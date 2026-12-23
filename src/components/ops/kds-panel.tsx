@@ -1468,7 +1468,8 @@ export function KitchenOrderCard({
   const hasOrderNumber = isOrderNumber(order.order_number);
   const referenceLabel = hasOrderNumber ? "Order" : "Collection code";
   const collection = order.fulfilment === "pickup" || order.fulfilment === "curbside";
-  const beforePrep = !order.accepted_at && !!order.prepStartAt && Date.parse(order.prepStartAt)>now;
+  const beforePrep =
+    !order.accepted_at && !!order.prepStartAt && Date.parse(order.prepStartAt) > now;
   const needsCall = !order.accepted_at && "slotReview" in order && order.slotReview === true;
   const scheduledHeadline =
     order.fulfilment === "dine_in"
@@ -1842,7 +1843,11 @@ export function KitchenOrderCard({
       </div>
       <footer className="md-ops-ticket-footer border-t md-ops-divider px-4 py-3">
         {!order.accepted_at && order.routing_complete && (
-          <p className="md-kds-action-hint">{beforePrep ? "Scheduled hold · acceptance and printing unlock at prep time." : "Accepting queues the kitchen receipt once."}</p>
+          <p className="md-kds-action-hint">
+            {beforePrep
+              ? "Scheduled hold · acceptance and printing unlock at prep time."
+              : "Accepting queues the kitchen receipt once."}
+          </p>
         )}
         {order.pass?.status === "packing" && (
           <p className="mb-2 text-sm font-semibold md-ops-muted">
@@ -1946,7 +1951,13 @@ export function KitchenOrderCard({
             type="button"
             disabled={disabled || !order.routing_complete || beforePrep}
             onClick={() => {
-              if (!needsCall || window.confirm("Has the customer agreed to this preparation time after late payment?")) onAction();
+              if (
+                !needsCall ||
+                window.confirm(
+                  "Has the customer agreed to this preparation time after late payment?",
+                )
+              )
+                onAction();
             }}
             className={`${button} md-ops-primary w-full`}
             aria-label={`${action.label} · ${referenceLabel} ${orderNumber}`}
