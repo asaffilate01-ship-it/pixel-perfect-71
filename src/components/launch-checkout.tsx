@@ -1,4 +1,4 @@
-import {mealDeckScheduledSlots,scheduledTimeLabel} from "@/lib/mealdeck-scheduled-orders";
+import {scheduledTimeLabel} from "@/lib/mealdeck-scheduled-orders";
 import { MEALDECK_LUTON_HOURS_PROSE } from "@/lib/mealdeck-launch-schedule";
 import { FestiveCheckout } from "@/components/marketing/festive-checkout";
 import { Partner, useFestive } from "@/components/marketing/festive";
@@ -216,6 +216,7 @@ type Receipt = {
 };
 type CheckoutStatus = {
   scheduleEnabled?:boolean;
+  scheduleTimes?:Partial<Record<Fulfilment,string[]>>;
   available: boolean;
   fulfilments?: Fulfilment[];
   prelaunchVerification?: boolean;
@@ -916,10 +917,10 @@ function LaunchCheckoutView({
   const guestEligible = orderingAvailable && status?.guestCheckout.eligible === true;
   const canViewReceipt = checkoutMode === "guest" ? Boolean(guestSession) : registered;
   // Free own-driver delivery continues while the server advertises it.
-  // Postcode eligibility, discounted £15 minimum and payment are rechecked
+  // Postcode eligibility, discounted £30 minimum and payment are rechecked
   // by the independent MealDeck backend; the browser cannot enable a courier.
   const deliveryPricingPolicy = mealDeckDeliveryPolicy(new Date().toISOString());
-  const minimumFoodText = formatLaunchMenuPrice(deliveryPricingPolicy?.minimumFoodPence ?? 1_500);
+  const minimumFoodText = formatLaunchMenuPrice(deliveryPricingPolicy?.minimumFoodPence ?? 3_000);
   const deliveryReady =
     fulfilment !== "delivery" ||
     (status?.fulfilments?.includes("delivery") === true &&
@@ -930,9 +931,9 @@ function LaunchCheckoutView({
     (fulfilment !== "curbside" || Boolean(parseKerbsideVehicle(vehicle)));
   const [requestedSlot,setRequestedSlot] = useState("");
   const scheduling=Boolean(status?.scheduleEnabled && !groupExpected && !groupCheckout && !whatsAppCheckout && paymentChoice==="host");
-  const times=scheduling && fulfilment && status ? mealDeckScheduledSlots(status.openingOffer.serverNow,fulfilment) : [];
+  const times=scheduling && fulfilment && status ? (status.scheduleTimes?.[fulfilment] ?? []).map(fulfilmentAt=>({fulfilmentAt})) : [];
   const timingValid=!requestedSlot || times.some(s=>s.fulfilmentAt===requestedSlot);
-  useEffect(()=>{setRequestedSlot("")},[fulfilment]);
+
   const canCheckout =
     timingValid &&
     methodDetailsReady &&
@@ -1081,6 +1082,8 @@ function LaunchCheckoutView({
         const saved = sessionStorage.getItem(FULFILMENT_KEY);
         if (saved === "pickup" || saved === "curbside" || saved === "delivery")
           setFulfilment(saved);
+        const time = sessionStorage.getItem("mealdeck-slot-v1");
+        if (time && !orderId && !groupExpected && !whatsAppCheckout && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\.000Z$/.test(time) && Number.isFinite(Date.parse(time))) setRequestedSlot(time);
         // A menu-stage postcode is a draft only, never proof of delivery eligibility.
         const postcodeDraft = sessionStorage.getItem("mealdeck-checkout-postcode-draft-v1");
         sessionStorage.removeItem("mealdeck-checkout-postcode-draft-v1");
@@ -1457,6 +1460,7 @@ function LaunchCheckoutView({
     setDeliveryArea(null);
     setDeliveryAreaIssue(null);
     setFulfilment(null);
+    setRequestedSlot("");
     setQuote(null);
     setReviewConfirmed(false);
     try { sessionStorage.removeItem(FULFILMENT_KEY); } catch { /* Optional storage. */ }
@@ -1469,6 +1473,8 @@ function LaunchCheckoutView({
     setDeliveryArea(null);
     setDeliveryAreaIssue(null);
     setFulfilment(next);
+    setRequestedSlot("");
+    try { sessionStorage.removeItem("mealdeck-slot-v1"); } catch { /* optional */ }
     setQuote(null);
     setReviewConfirmed(false);
     setIssue(null);
@@ -2279,7 +2285,7 @@ function LaunchCheckoutView({
                       <span>
                         Free delivery
                         <small>
-                          Within 4 km of LU4 8NU · £15 minimum after discounts · up to 60 minutes
+                          Within 3 miles of LU4 8NU · £30 minimum after discounts · ASAP up to 60 minutes
                         </small>
                       </span>
                       {fulfilment === "delivery" && <Check size={17} />}
@@ -2294,14 +2300,15 @@ function LaunchCheckoutView({
                   )}
                   {fulfilment && <div className="md-checkout-timing" aria-label="When would you like your order?">
                     <h3>When would you like your order?</h3>
-                    {scheduling ? <label>Today · UK time
+                    {(scheduling && times.length>0) || requestedSlot ? <label>Schedule for later · Today · UK time
                       <select className="block min-h-11 w-full rounded-lg border p-2" value={requestedSlot} disabled={busy}
-                        onChange={e=>{setRequestedSlot(e.target.value);setReviewConfirmed(false)}}>
+                        onChange={e=>{setRequestedSlot(e.target.value);setReviewConfirmed(false);setQuote(null);
+                        try {sessionStorage.setItem("mealdeck-slot-v1",e.target.value)} catch { /* optional */ }}}>
                         <option value="">As soon as possible</option>
                         {!timingValid&&<option value={requestedSlot} disabled>Time expired · choose again</option>}
                         {times.map(t=><option key={t.fulfilmentAt} value={t.fulfilmentAt}>{scheduledTimeLabel(t.fulfilmentAt)}</option>)}
                       </select>
-                      <small>Capacity is checked before payment. Late payments require kitchen confirmation.</small>
+                      <small>We check capacity before payment. Complete payment at least {fulfilment==="delivery"?75:45} minutes before your time. Late payments require kitchen confirmation.</small>
                     </label> : <><div className="md-checkout-methods" role="group" aria-label="Order timing">
                       <button type="button" disabled={busy} aria-pressed="true">
                         <Clock3 size={21} />
@@ -2311,13 +2318,11 @@ function LaunchCheckoutView({
                       <button type="button" disabled aria-describedby="mealdeck-schedule-not-ready">
                         <Clock3 size={21} />
                         <strong>Schedule for later</strong>
-                        <span>Not available to book yet</span>
+                        <span>No slots for this order</span>
                       </button>
                     </div>
                     <p className="md-checkout-muted" id="mealdeck-schedule-not-ready">
-                      Scheduled 15-minute collection, kerbside and delivery slots will be offered once
-                      they are verified by the payment system and kitchen. You cannot reserve a
-                      scheduled time or pay for one yet.
+                      Same-day times depend on kitchen capacity and the order method. You cannot reserve a time for group or WhatsApp orders.
                     </p></>}
                   </div>}
                 </section>
@@ -2566,8 +2571,8 @@ function LaunchCheckoutView({
                     <span className="md-checkout-step">3</span>Delivery address
                   </h2>
                   <p className="md-checkout-muted">
-                    FREE own-driver delivery within 4 km of LU4 8NU for eligible food orders of
-                    £15 or more after discounts. Estimated delivery is up to 60 minutes from
+                    FREE own-driver delivery within 3 miles of LU4 8NU for eligible food orders of
+                    £30 or more after discounts. For ASAP orders, estimated delivery is up to 60 minutes from
                     verified payment, subject to kitchen and driver availability.
                   </p>
                   <div className="md-checkout-vehicle">
@@ -3098,7 +3103,7 @@ function LaunchCheckoutView({
                         ? "One milkcake is 99p with the discount included. Additional milkcakes are £3.99 each before the usual 30% discount, applied above with the other eligible items and extras."
                         : "Your order discount is included above."}{" "}
                       {fulfilment === "delivery"
-                        ? "Free delivery when £15+ after discount within the eligible 4 km area."
+                        ? "Free delivery when £30+ after discount within the eligible 3-mile area."
                         : "No minimum order."}
                     </p>
                   ) : !quote && status?.openingOffer.status === "active" ? (

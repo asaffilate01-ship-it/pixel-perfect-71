@@ -9,19 +9,19 @@ describe("customer-facing delivery postcode rejection", () => {
     expect(text).not.toContain("outside MealDeck");
   });
 
-  test("verified postcode beyond the strict 4 km radius gets an out-of-area message", () => {
-    const text = deliveryAreaRejectionMessage(4003);
-    expect(text).toContain("outside MealDeck's 4 km delivery area");
+  test("verified postcode beyond the strict 3-mile radius gets an out-of-area message", () => {
+    const text = deliveryAreaRejectionMessage(4831);
+    expect(text).toContain("outside MealDeck's 3-mile delivery area");
     expect(text).not.toContain("couldn't verify");
   });
 });
 
 test("readback must match the exact postcode and contain a finite canonical distance", () => {
   const expected = "LU4 8NU";
-  const area = { postcode: expected, eligible: true, distanceMetres: 4000 };
+  const area = { postcode: expected, eligible: true, distanceMetres: 4828 };
   expect(parseDeliveryAreaReadback(area, expected)).toEqual(area);
-  for (const bad of [null, [], { ...area, postcode: "LU1 1AA" }, { ...area, eligible: "true" }, ...[NaN, Infinity, -1, 2.5, 4001, null, "4000"].map(distanceMetres => ({ ...area, distanceMetres }))]) expect(parseDeliveryAreaReadback(bad, expected)).toBeNull();
+  for (const bad of [null, [], { ...area, postcode: "LU1 1AA" }, { ...area, eligible: "true" }, ...[NaN, Infinity, -1, 2.5, 4829, null, "4828"].map(distanceMetres => ({ ...area, distanceMetres }))]) expect(parseDeliveryAreaReadback(bad, expected)).toBeNull();
   expect(parseDeliveryAreaReadback({ ...area, eligible: false, distanceMetres: null }, expected)?.eligible).toBe(false);
-  expect(parseDeliveryAreaReadback({ ...area, eligible: false, distanceMetres: 4001 }, expected)?.distanceMetres).toBe(4001);
+  expect(parseDeliveryAreaReadback({ ...area, eligible: false, distanceMetres: 4829 }, expected)?.distanceMetres).toBe(4829);
   expect(deliveryAreaRejectionMessage(3000)).not.toContain("outside MealDeck");
 });

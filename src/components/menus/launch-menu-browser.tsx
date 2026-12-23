@@ -1,3 +1,4 @@
+import { scheduledTimeLabel } from "@/lib/mealdeck-scheduled-orders";
 import {FamilyDeck} from "./family-deck";
 import {dishTitle} from "@/lib/deck-discovery";
 import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
@@ -212,18 +213,20 @@ export function LaunchMenuBrowser({
     }
   }, []);
   const [timingConfirmed, setTimingConfirmed] = useState(false);
-  const [scheduleReady,setScheduleReady]=useState(false);
+  const [options,setOptions]=useState<Partial<Record<OrderMethod,string[]>>>({});
+  const [later,setLater]=useState("");
+  const slots=orderMethod ? options[orderMethod] ?? [] : [];
   const [collectionPaused, setCollectionPaused] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     async function check() {
       try {
         const res = await fetch("/api/checkout", {signal:controller.signal,credentials:"omit",cache:"no-store"});
-        if (!res.ok) return;
+        if (!res.ok) { setOptions({}); return; }
         const s = await res.json();
-        setScheduleReady(s.scheduleEnabled===true);
+        setOptions(s.available && s.scheduleEnabled ? s.scheduleTimes ?? {} : {});
         setCollectionPaused(s.tradingControls === true && Array.isArray(s.fulfilments) && !s.fulfilments.includes("pickup"));
-      } catch { /* server rechecks during checkout */ }
+      } catch { if(!controller.signal.aborted) setOptions({}); }
     }
     void check();
     const timer = setInterval(check, 30000);
@@ -250,7 +253,8 @@ export function LaunchMenuBrowser({
     try { sessionStorage.setItem(ORDER_CONTEXT_KEY, encodeOrderContext(method, asap)); }
     catch { /* Navigation remains usable without browser storage. */ }
   }
-  function confirmTiming() {
+  function confirmTiming(time = "") {
+    setLater(time);
     if (!methodReady || !orderMethod) return;
     focusMenusAfterTiming.current = true;
     setTimingConfirmed(true);
@@ -283,6 +287,7 @@ export function LaunchMenuBrowser({
     postcodeGeneration.current += 1;
     setCheckingPostcode(false);
     if (method !== orderMethod) {
+      setLater("");
       setTimingConfirmed(false);
       setVerifiedPostcode(null);
       setEditingPostcode(false);
@@ -581,7 +586,15 @@ export function LaunchMenuBrowser({
 
   function proceedToCheckout(event: MouseEvent<HTMLAnchorElement>) {
     if (!menuReady) { event.preventDefault(); return; }
-    try { sessionStorage.setItem("mealdeck-checkout-fulfilment-v1", orderMethod!); } catch { /* Checkout asks again. */ }
+    if (later && !slots.includes(later)) {
+      event.preventDefault(); setEditingTiming(true); return;
+    }
+    try {
+      sessionStorage.setItem("mealdeck-checkout-fulfilment-v1", orderMethod!);
+      sessionStorage.setItem("mealdeck-slot-v1", later);
+    } catch {
+      if (later) { event.preventDefault(); setEditingTiming(true); setNotice({message:"Enable browser storage to carry your time to checkout.",tone:"info"}); return; }
+    }
     const live = expireTimedLaunchBasket(basketRef.current);
     if (!publicMenu.ready || basketPrice.itemsSubtotalPence === null || !live.picks.length
       || live.picks.length !== picks.length
@@ -742,7 +755,7 @@ export function LaunchMenuBrowser({
           {orderMethod && !editingMethod ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{orderMethod === "delivery" ? "Delivery" : orderMethod === "pickup" ? "Pickup · Luton kitchen" : "Kerbside · Luton kitchen"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingMethod(true)}>Edit order type</button></div> : <>
           <p className="mt-1 text-sm">{hold ? deliveryHoldNotice : "Five brands, one basket. Choose how to receive your food to get started."}</p>
           <div className="lm-order-method-grid" role="group" aria-label="Order type">
-            {([{id: "delivery", label: "Delivery", detail: "Within 4 km · £15 minimum"}, {id: "pickup", label: "Pickup", detail: "Collect at the counter"}, {id: "curbside", label: "Kerbside", detail: "Collect by your car"}] as const).filter(method => method.id !== "delivery" || !hold).map(method => (
+            {([{id: "delivery", label: "Delivery", detail: "Within 3 miles · £30 minimum"}, {id: "pickup", label: "Pickup", detail: "Collect at the counter"}, {id: "curbside", label: "Kerbside", detail: "Collect by your car"}] as const).filter(method => method.id !== "delivery" || !hold).map(method => (
               <button
                 key={method.id}
                 type="button"
@@ -776,9 +789,17 @@ export function LaunchMenuBrowser({
         {!editingMethod && !editingPostcode && methodReady && <section className="lm-order-gate lm-order-step" aria-label="Choose order timing">
           <h2 className="text-xl font-bold">When would you like your order?</h2>
           <p className="mt-1 text-sm">Luton kitchen · subject to current availability.</p>
-          {timingConfirmed && !editingTiming ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{scheduleReady?"Timing at checkout":"As soon as possible"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingTiming(true)}>Edit timing</button></div> : <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <button type="button" aria-pressed={timingConfirmed} className="lm-order-method lm-order-timing" onClick={confirmTiming}><strong className="block">{scheduleReady?"Choose time at checkout":"As soon as possible"}</strong><small>Continue to the menus</small></button>
-            {scheduleReady && <p className="text-sm">Prefer later today? Choose a time at checkout for eligible individual orders.</p>}
+          {timingConfirmed && !editingTiming ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{later ? "Today at " + scheduledTimeLabel(later) + " UK time" : "As soon as possible"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingTiming(true)}>Edit timing</button></div> : <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <button type="button" aria-pressed={timingConfirmed && !later} className="lm-order-method lm-order-timing" onClick={()=>confirmTiming()}><strong className="block">As soon as possible</strong><small>Continue to the menus</small></button>
+            {slots.length>0 && <label className="lm-order-method lm-order-timing">
+              <strong className="block">Schedule for later</strong>
+              <select className="lm-order-input mt-2 w-full" aria-label="Schedule for later today, UK time" value="" onChange={e=>{if(e.target.value)confirmTiming(e.target.value)}}>
+                <option value="">Choose a time today (UK)</option>
+                {slots.map(time=><option key={time} value={time}>{scheduledTimeLabel(time)}</option>)}
+              </select>
+              <small>Individual orders only. We check the time again at checkout.</small>
+            </label>}
+            {later && !slots.includes(later) && <p role="alert">That time is no longer available. Choose another time or order now.</p>}
           </div>}
         </section>}
         <div data-order-menu="progressive-v1" hidden={!menuReady} inert={!menuReady}>
@@ -1143,7 +1164,7 @@ export function LaunchMenuBrowser({
                       <p>
                         Basket items expire after 20 minutes.{" "}
                         {deliveryLive
-                          ? "Collection and kerbside have no minimum; free delivery requires £15 after discounts within 4 km of LU4 8NU."
+                          ? "Collection and kerbside have no minimum; free delivery requires £30 after discounts within 3 miles of LU4 8NU."
                           : "No minimum order for collection or kerbside."}{" "}
                         Guests and members welcome. Verified members earn points on eligible paid orders.{" "}
                         <Link to="/account">Member benefits</Link>
@@ -1199,7 +1220,7 @@ export function LaunchMenuBrowser({
             <h2 id="menu-local-guide-title">Useful before you order</h2>
             <p>
               {deliveryLive
-                ? "Free delivery within 4 km on orders £15+ after discounts, or collect from 314–318 Selbourne Road, Luton, LU4 8NU."
+                ? "Free delivery within 3 miles on orders £30+ after discounts, or collect from 314–318 Selbourne Road, Luton, LU4 8NU."
                 : "Collection and kerbside pickup from 314–318 Selbourne Road, Luton, LU4 8NU."}{" "}
               <Link to="/luton">See the Luton kitchen and opening hours</Link>.
             </p>
@@ -1236,7 +1257,7 @@ export function LaunchMenuBrowser({
           <p>
             Five Luton menus · Item and upgrade prices shown.{" "}
             {deliveryLive
-              ? "Free own-driver delivery within 4 km, £15 minimum after discounts; collection and kerbside also available."
+              ? "Free own-driver delivery within 3 miles, £30 minimum after discounts; collection and kerbside also available."
               : "Collection and kerbside pickup; check local delivery availability at checkout."}
           </p>
         </footer>

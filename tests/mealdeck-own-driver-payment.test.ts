@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { verifyOwnDriverPayment } from "../src/lib/mealdeck-own-driver-payment.server";
 
-const quote = { delivery: true, postcode: "LU4 8NR", totalPence: 1500 };
+const quote = { delivery: true, postcode: "LU4 8NR", totalPence: 3000 };
 function postcodeFetch(outside = false): typeof fetch {
   return (async (input: RequestInfo | URL) => {
     const postcode = String(input).endsWith("LU48NU") ? "LU4 8NU" : "LU4 8NR";
@@ -48,7 +48,7 @@ describe("canonical own-driver payment admission", () => {
     ]) {
       await expect(
         verifyOwnDriverPayment({
-          order: { fulfilment: "delivery", totalPence: 1500 },
+          order: { fulfilment: "delivery", totalPence: 3000 },
           deliveryEnabled: true,
           readQuote: async () => invalid,
           fetcher: postcodeFetch(),
@@ -56,17 +56,17 @@ describe("canonical own-driver payment admission", () => {
       ).rejects.toMatchObject({ code: "delivery_quote_invalid" });
     }
   });
-  test("£14.99 fails and £15.00 succeeds using the discounted payable amount", async () => {
+  test("£29.99 fails and £30.00 succeeds using the discounted payable amount", async () => {
     await expect(
       verifyOwnDriverPayment({
-        order: { fulfilment: "delivery", totalPence: 1499 },
+        order: { fulfilment: "delivery", totalPence: 2999 },
         deliveryEnabled: true,
-        readQuote: async () => ({ ...quote, totalPence: 1499 }),
+        readQuote: async () => ({ ...quote, totalPence: 2999 }),
         fetcher: postcodeFetch(),
       }),
     ).rejects.toMatchObject({ code: "minimum_delivery_order" });
     await verifyOwnDriverPayment({
-      order: { fulfilment: "delivery", totalPence: 1500 },
+      order: { fulfilment: "delivery", totalPence: 3000 },
       deliveryEnabled: true,
       readQuote: async () => quote,
       fetcher: postcodeFetch(),
@@ -75,7 +75,7 @@ describe("canonical own-driver payment admission", () => {
   test("rejects an outside postcode independently of any claimed distance", async () => {
     await expect(
       verifyOwnDriverPayment({
-        order: { fulfilment: "delivery", totalPence: 1500 },
+        order: { fulfilment: "delivery", totalPence: 3000 },
         deliveryEnabled: true,
         readQuote: async () => ({ ...quote, distanceMetres: 1 }),
         fetcher: postcodeFetch(true),
@@ -85,7 +85,7 @@ describe("canonical own-driver payment admission", () => {
   test("geocoder failure for a postcode outside the local store blocks delivery payment", async () => {
     await expect(
       verifyOwnDriverPayment({
-        order: { fulfilment: "delivery", totalPence: 1500 },
+        order: { fulfilment: "delivery", totalPence: 3000 },
         deliveryEnabled: true,
         readQuote: async () => quote,
         fetcher: (async () => new Response("Unavailable", { status: 503 })) as typeof fetch,
@@ -95,7 +95,7 @@ describe("canonical own-driver payment admission", () => {
   test("unknown canonical fulfilment is not silently treated as collection", async () => {
     await expect(
       verifyOwnDriverPayment({
-        order: { fulfilment: "invented", totalPence: 1500 },
+        order: { fulfilment: "invented", totalPence: 3000 },
         deliveryEnabled: true,
         readQuote: neverRead,
       }),

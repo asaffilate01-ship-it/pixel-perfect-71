@@ -3,9 +3,9 @@ import { mealDeckDeliveryPolicy } from "./mealdeck-delivery-pricing-policy";
 
 /** Luton own-driver launch rules. Distances use postcode centroids, not road routes. */
 export const OWN_DRIVER_BASE_POSTCODE = "LU4 8NU";
-export const OWN_DRIVER_RADIUS_METRES = 4_000;
+export const OWN_DRIVER_RADIUS_METRES = 4_828.032; // Three international miles, before rounding.
 /** Ongoing free own-driver minimum after discounts; never reduced by a calendar date. */
-export const OWN_DRIVER_MINIMUM_PENCE = 1_500;
+export const OWN_DRIVER_MINIMUM_PENCE = 3_000;
 export const OWN_DRIVER_MAX_MINUTES = 60;
 
 const postcodePattern = /^(?:[A-Z]{1,2}[0-9][A-Z0-9]?)\s*[0-9][A-Z]{2}$/;
@@ -82,7 +82,7 @@ function validCoordinates(lat: unknown, lon: unknown): Coordinates | null {
   return { latitude: lat, longitude: lon };
 }
 
-/** Haversine in metres: 4km straight-line radius from LU4 8NU. */
+/** Haversine in metres: 3-mile straight-line radius from LU4 8NU. */
 export function postcodeDistanceMetres(a: Coordinates, b: Coordinates): number {
   const rad = Math.PI / 180;
   const deltaLat = (b.latitude - a.latitude) * rad;
@@ -222,12 +222,12 @@ export async function checkOwnDriverArea(
     return {
       eligible: distance <= OWN_DRIVER_RADIUS_METRES,
       postcode,
-      distanceMetres: Math.round(distance),
+      distanceMetres: distance <= OWN_DRIVER_RADIUS_METRES ? Math.round(distance) : Math.ceil(distance),
       source: "local_store",
     };
   }
   // Not a live postcode within 5 km in the current OS release, so it cannot be
-  // inside the 4 km circle unless it is newer than that release.
+  // inside the 3-mile circle unless it is newer than that release.
   let destination: Coordinates | null;
   try {
     destination = await lookupPostcode(postcode, fetcher);
@@ -240,7 +240,7 @@ export async function checkOwnDriverArea(
   return {
     eligible: distance <= OWN_DRIVER_RADIUS_METRES,
     postcode,
-    distanceMetres: Math.round(distance),
+    distanceMetres: distance <= OWN_DRIVER_RADIUS_METRES ? Math.round(distance) : Math.ceil(distance),
     source: "remote_lookup",
   };
 }

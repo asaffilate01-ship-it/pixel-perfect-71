@@ -9,7 +9,7 @@ export const Route = createFileRoute("/delivery-terms")({
     seo({
       title: "Free Luton Delivery — Terms & Conditions | MealDeck",
       description:
-        "MealDeck Luton free own-driver delivery terms: available postcodes within 4 km of LU4 8NU, £15 minimum after discounts, delivery times and address requirements.",
+        "MealDeck Luton free own-driver delivery terms: available postcodes within 3 miles of LU4 8NU, £30 minimum after discounts, delivery times and address requirements.",
       path: "/delivery-terms",
     }),
   component: DeliveryTermsPage,
@@ -30,7 +30,7 @@ function DeliveryTermsPage() {
 
           <h2>Where do we deliver?</h2>
           <p>
-            Eligible destination postcodes must be within a 4 km straight-line radius of LU4 8NU.
+            Eligible destination postcodes must be within a 3-mile straight-line radius of LU4 8NU.
             We check the postcode area using postcode coordinates, not driving distance. Enter your
             full postcode at checkout to check whether your address qualifies. If it is outside our
             current area, you can choose collection or kerbside pickup instead.
@@ -38,7 +38,7 @@ function DeliveryTermsPage() {
 
           <h2>Minimum order and delivery fee</h2>
           <p>
-            Delivery is free (£0 delivery charge) with a minimum payable order total of £15.00
+            Delivery is free (£0 delivery charge) with a minimum payable order total of £30.00
             <strong> after all discounts and offers</strong>. This minimum is checked after any active discount, not against the original menu
             subtotal. If your final total is lower, add more items or choose collection or
             kerbside pickup, which have no delivery minimum.
@@ -52,6 +52,14 @@ function DeliveryTermsPage() {
             availability may change during service.
           </p>
 
+          <h2>Schedule for later today</h2>
+          <p>
+            Choose an available UK time during opening hours for an individual website order.
+            Allow at least 45 minutes from payment for pickup or kerbside and 75 minutes for
+            own-driver delivery. The last times are 10:45pm for pickup and 10:15pm for delivery.
+            We recheck capacity before payment. Late payments need kitchen confirmation.
+          </p>
+
           <h2>Address and contact details</h2>
           <p>
             You may check out as a guest. For delivery, provide your name, contact number,
@@ -61,7 +69,7 @@ function DeliveryTermsPage() {
 
           <h2>Delivery estimate</h2>
           <p>
-            The checkout provides an estimated delivery time of up to 60 minutes from verified
+            For ASAP orders, checkout provides an estimated delivery time of up to 60 minutes from verified
             payment. This is a service estimate, not live GPS courier tracking. You can follow
             the order's preparation and handover status using your order confirmation.
           </p>

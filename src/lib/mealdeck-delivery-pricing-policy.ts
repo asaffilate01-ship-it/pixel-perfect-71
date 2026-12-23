@@ -1,8 +1,8 @@
 import type { DeliveryQuote } from "./mealdeck-delivery-selection";
 
 /**
- * The owner-approved Luton own-driver offer continues: free delivery for £15+
- * discounted food within the independent server-verified 4 km area, while the
+ * The owner-approved Luton own-driver offer continues: free delivery for £30+
+ * discounted food within the independent server-verified 3-mile area, while the
  * checkout and driver capacity are enabled. The November promotion has NO
  * automatic 1 December switch to paid/£10 delivery.
  *
@@ -66,7 +66,7 @@ export function mealDeckDeliveryPolicy(
     (phase !== "own_driver_free" && phase !== "quoted_delivery")) return null;
   return {
     phase,
-    minimumFoodPence: phase === "own_driver_free" ? 1_500 : 1_000,
+    minimumFoodPence: phase === "own_driver_free" ? 3_000 : 1_000,
     deliveryFeeMode: phase === "own_driver_free" ? "free" : "trusted_quote_required",
     effectiveLocalDate: day,
   };

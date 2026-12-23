@@ -28,7 +28,7 @@ function LutonPage() {
       fulfilment="Collection · Kerbside · Free delivery"
       areas={[
         "Collection and kerbside from 314–318 Selbourne Road, Luton, LU4 8NU",
-        "Free direct delivery within 4 km of LU4 8NU on £15+ after discounts, subject to checkout availability",
+        "Free direct delivery within 3 miles of LU4 8NU on £30+ after discounts, subject to checkout availability",
       ]}
       includeCafe1={false}
       faqs={[
@@ -62,7 +62,7 @@ function LutonPage() {
         },
         {
           q: "Can I collect my order or use kerbside pickup?",
-          a: "Yes. Collection and kerbside pickup are available when the kitchen is open. For kerbside, enter your car make, colour and last four registration characters. Free direct delivery is offered within 4 km on £15+ after discounts if the checkout confirms an available driver. Live GPS tracking is not yet available. St Albans and Bedford remain coming soon.",
+          a: "Yes. Collection and kerbside pickup are available when the kitchen is open. For kerbside, enter your car make, colour and last four registration characters. Free direct delivery is offered within 3 miles on £30+ after discounts if the checkout confirms an available driver. Live GPS tracking is not yet available. St Albans and Bedford remain coming soon.",
         },
         {
           q: "Do I need to register?",

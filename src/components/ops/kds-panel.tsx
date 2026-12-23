@@ -147,8 +147,8 @@ async function readBoard(tenantId: string, locationId: string): Promise<KdsBoard
     ]);
     const current = parseKdsWorkflowBoard(raw, { tenantId, locationId });
     if (
-      import.meta.env["VITE_MEALDECK_SCHEDULE_BOARD"] !== "enabled" ||
-      locationId !== import.meta.env["VITE_MEALDECK_LUTON_LOCATION_ID"]
+      tenantId !== "94f97f02-70ec-445a-87a4-b51c0956d193" ||
+      locationId !== "a0ba64ac-e268-44d3-8345-fce8d24999b6"
     )
       return current;
     const slots = await opsRpc<Record<string, { due: string; prep: string; review: boolean }>>(
@@ -1468,6 +1468,8 @@ export function KitchenOrderCard({
   const hasOrderNumber = isOrderNumber(order.order_number);
   const referenceLabel = hasOrderNumber ? "Order" : "Collection code";
   const collection = order.fulfilment === "pickup" || order.fulfilment === "curbside";
+  const beforePrep = !order.accepted_at && !!order.prepStartAt && Date.parse(order.prepStartAt)>now;
+  const needsCall = !order.accepted_at && "slotReview" in order && order.slotReview === true;
   const scheduledHeadline =
     order.fulfilment === "dine_in"
       ? null
@@ -1494,9 +1496,9 @@ export function KitchenOrderCard({
       aria-busy={saving}
     >
       <header className="md-ops-ticket-heading md-kds-ticket-heading border-b md-ops-divider">
-        {"slotReview" in order && order.slotReview === true && (
+        {needsCall && (
           <strong role="alert">
-            Late payment · confirm timing with customer before preparation
+            Late payment · confirm timing with customer before accepting or arrange a refund
           </strong>
         )}
         {scheduledHeadline && (
@@ -1840,7 +1842,7 @@ export function KitchenOrderCard({
       </div>
       <footer className="md-ops-ticket-footer border-t md-ops-divider px-4 py-3">
         {!order.accepted_at && order.routing_complete && (
-          <p className="md-kds-action-hint">Accepting queues the kitchen receipt once.</p>
+          <p className="md-kds-action-hint">{beforePrep ? "Scheduled hold · acceptance and printing unlock at prep time." : "Accepting queues the kitchen receipt once."}</p>
         )}
         {order.pass?.status === "packing" && (
           <p className="mb-2 text-sm font-semibold md-ops-muted">
@@ -1942,8 +1944,10 @@ export function KitchenOrderCard({
           <button
             ref={actionRef}
             type="button"
-            disabled={disabled || !order.routing_complete}
-            onClick={onAction}
+            disabled={disabled || !order.routing_complete || beforePrep}
+            onClick={() => {
+              if (!needsCall || window.confirm("Has the customer agreed to this preparation time after late payment?")) onAction();
+            }}
             className={`${button} md-ops-primary w-full`}
             aria-label={`${action.label} · ${referenceLabel} ${orderNumber}`}
           >
