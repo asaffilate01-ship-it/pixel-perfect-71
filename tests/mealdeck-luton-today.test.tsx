@@ -21,18 +21,17 @@ const answer = (
 
 describe("Luton Monday hours", () => {
   test("a special Monday is open 5pm–11pm UK time: before, during and after", () => {
-    // Monday 21 December 2026, GMT: one of the three dated openings.
+    // Monday 21 December 2026, GMT: one of the two dated openings.
     expect(at("2026-12-21T16:59:59Z")).toMatchObject({ label: "Monday · 5pm–11pm", phase: "before", special: true });
     expect(at("2026-12-21T17:00:00Z")).toMatchObject({ label: "Monday · 5pm–11pm", phase: "open" });
     expect(at("2026-12-21T22:59:59Z")?.phase).toBe("open");
     expect(at("2026-12-21T23:00:00Z")).toMatchObject({ weekday: "Monday", phase: "after" });
     expect(at("2026-12-21T00:00:00Z")).toMatchObject({ weekday: "Monday", phase: "before" });
     expect(at("2026-12-28T18:00:00Z")).toMatchObject({ label: "Monday · 5pm–11pm", phase: "open", special: true });
-    expect(at("2027-01-04T18:00:00Z")).toMatchObject({ label: "Monday · 5pm–11pm", phase: "open", special: true });
   });
 
   test("a regular Monday is closed, including Monday 11 January 2027 and summer Mondays", () => {
-    for (const iso of ["2027-01-11T18:00:00Z", "2026-12-14T18:00:00Z", "2027-06-21T17:30:00Z"])
+    for (const iso of ["2027-01-04T18:00:00Z", "2027-01-11T18:00:00Z", "2026-12-14T18:00:00Z", "2027-06-21T17:30:00Z"])
       expect(at(iso)).toMatchObject({ label: "Monday · Closed", hoursLabel: "Closed", phase: "closed", special: false });
     // 23:30Z on Sunday is already Monday in the UK during summer time.
     expect(at("2026-06-21T23:30:00Z")).toMatchObject({ weekday: "Monday", phase: "closed" });

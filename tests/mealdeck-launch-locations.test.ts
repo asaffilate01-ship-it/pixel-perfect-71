@@ -139,7 +139,6 @@ describe("the first MealDeck launch is Luton only", () => {
       // The only Monday openings: three single dates, none of them recurring.
       ["2026-12-21", "2026-12-21", "17:00:00", "23:00:00"],
       ["2026-12-28", "2026-12-28", "17:00:00", "23:00:00"],
-      ["2027-01-04", "2027-01-04", "17:00:00", "23:00:00"],
     ]);
   });
 });
