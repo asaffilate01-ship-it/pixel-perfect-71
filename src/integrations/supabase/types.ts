@@ -2770,6 +2770,32 @@ export type Database = {
         Args: { p_room: string }
         Returns: boolean
       }
+      md_basket_admin: {
+        Args: {
+          p_location: string
+          p_revision?: number
+          p_rules?: Json
+          p_tenant: string
+        }
+        Returns: Json
+      }
+      md_basket_feed: {
+        Args: { p_location: string; p_tenant: string }
+        Returns: Json
+      }
+      md_basket_history: {
+        Args: { p_customer: string; p_location: string; p_tenant: string }
+        Returns: Json
+      }
+      md_basket_quote: {
+        Args: {
+          p_ids: string[]
+          p_location: string
+          p_quote: string
+          p_tenant: string
+        }
+        Returns: undefined
+      }
       md_popular: {
         Args: { p_location: string; p_tenant: string }
         Returns: Json
