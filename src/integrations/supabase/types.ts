@@ -258,6 +258,94 @@ export type Database = {
           },
         ]
       }
+      md_trade_log: {
+        Row: {
+          action: string
+          actor: string | null
+          actual: boolean | null
+          at: string
+          channel: string
+          connection: string | null
+          expires: string | null
+          id: number
+          location: string
+          menu: string | null
+          rate: number | null
+          reason: string | null
+          tenant: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string | null
+          actual?: boolean | null
+          at?: string
+          channel: string
+          connection?: string | null
+          expires?: string | null
+          id?: never
+          location: string
+          menu?: string | null
+          rate?: number | null
+          reason?: string | null
+          tenant: string
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          actual?: boolean | null
+          at?: string
+          channel?: string
+          connection?: string | null
+          expires?: string | null
+          id?: never
+          location?: string
+          menu?: string | null
+          rate?: number | null
+          reason?: string | null
+          tenant?: string
+        }
+        Relationships: []
+      }
+      md_trade_slots: {
+        Row: {
+          created: string
+          deadline: string
+          due: string
+          location: string
+          order_id: string
+          prep: string
+          tenant: string
+        }
+        ComputedFields: never
+        Insert: {
+          created?: string
+          deadline: string
+          due: string
+          location: string
+          order_id: string
+          prep: string
+          tenant: string
+        }
+        Update: {
+          created?: string
+          deadline?: string
+          due?: string
+          location?: string
+          order_id?: string
+          prep?: string
+          tenant?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "md_trade_slots_tenant_location_order_id_fkey"
+            columns: ["tenant", "location", "order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["tenant_id", "location_id", "id"]
+          },
+        ]
+      }
       mealdeck_checkout_groups: {
         Row: {
           created_at: string
@@ -2681,6 +2769,41 @@ export type Database = {
       group_order_financial_ready: {
         Args: { p_room: string }
         Returns: boolean
+      }
+      md_popular: {
+        Args: { p_location: string; p_tenant: string }
+        Returns: Json
+      }
+      md_reserve: {
+        Args: {
+          p_due: string
+          p_limit: number
+          p_location: string
+          p_order: string
+          p_tenant: string
+        }
+        Returns: Json
+      }
+      md_slots: {
+        Args: { p_location: string; p_order?: string; p_tenant: string }
+        Returns: Json
+      }
+      md_trade: {
+        Args: { p_input?: Json; p_location: string; p_tenant: string }
+        Returns: Json
+      }
+      md_trade_gate: {
+        Args: { p_location: string; p_tenant: string }
+        Returns: Json
+      }
+      md_trade_stock: {
+        Args: {
+          p_items: Json
+          p_location: string
+          p_tenant: string
+          p_visible: boolean
+        }
+        Returns: number
       }
       mealdeck_accept_ordering_invitation: {
         Args: {
