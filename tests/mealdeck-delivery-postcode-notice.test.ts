@@ -10,7 +10,7 @@ describe("customer-facing delivery postcode rejection", () => {
   });
 
   test("verified postcode beyond the strict 3-mile radius gets an out-of-area message", () => {
-    const text = deliveryAreaRejectionMessage(4829);
+    const text = deliveryAreaRejectionMessage(4831);
     expect(text).toContain("outside MealDeck's 3-mile delivery area");
     expect(text).not.toContain("couldn't verify");
   });

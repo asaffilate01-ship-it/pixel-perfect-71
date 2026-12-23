@@ -92,7 +92,7 @@ describe("The three approved November MealDeck offers", () => {
     const explainer = posts.find((post) => post.slug === "house-rules-every-offer-explained")!;
     expect(publicCopy).not.toMatch(/opening[- ]weekend|30% off|99p|double[- ](?:loyalty )?points|three November offers|6–8 November|Luton launches first|Delivery is unavailable for this launch/i);
     expect(explainer.body.some((section) => section.h === "Member loyalty")).toBe(true);
-    expect(explainer.body.some((section) => section.p.includes("4 km of LU4 8NU"))).toBe(true);
+    expect(explainer.body.some((section) => section.p.includes("3 miles of LU4 8NU"))).toBe(true);
     expect(posts.every((post) => post.updatedAt === "2026-11-26")).toBe(true);
   });
 });

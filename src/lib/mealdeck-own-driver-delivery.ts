@@ -3,7 +3,7 @@ import { mealDeckDeliveryPolicy } from "./mealdeck-delivery-pricing-policy";
 
 /** Luton own-driver launch rules. Distances use postcode centroids, not road routes. */
 export const OWN_DRIVER_BASE_POSTCODE = "LU4 8NU";
-export const OWN_DRIVER_RADIUS_METRES = 3 * 1609.344;
+export const OWN_DRIVER_RADIUS_METRES = 4_828.032; // Three international miles, before rounding.
 /** Ongoing free own-driver minimum after discounts; never reduced by a calendar date. */
 export const OWN_DRIVER_MINIMUM_PENCE = 3_000;
 export const OWN_DRIVER_MAX_MINUTES = 60;
@@ -222,7 +222,7 @@ export async function checkOwnDriverArea(
     return {
       eligible: distance <= OWN_DRIVER_RADIUS_METRES,
       postcode,
-      distanceMetres: Math.round(distance),
+      distanceMetres: distance <= OWN_DRIVER_RADIUS_METRES ? Math.round(distance) : Math.ceil(distance),
       source: "local_store",
     };
   }
@@ -240,7 +240,7 @@ export async function checkOwnDriverArea(
   return {
     eligible: distance <= OWN_DRIVER_RADIUS_METRES,
     postcode,
-    distanceMetres: Math.round(distance),
+    distanceMetres: distance <= OWN_DRIVER_RADIUS_METRES ? Math.round(distance) : Math.ceil(distance),
     source: "remote_lookup",
   };
 }

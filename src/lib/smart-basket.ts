@@ -56,6 +56,7 @@ export function suggestions(
   insights = baseline,
   recent: string[] = [],
   checkout = false,
+  previousIds: string[] = [],
 ) {
   const { rules, pairs, popular } = insights;
   if (
@@ -122,8 +123,9 @@ export function suggestions(
           .map((pair) => pair[2]),
       );
       const repeat =
-        recent.includes(item.name) &&
-        all.filter((row) => row.item.name === item.name).length === 1;
+        previousIds.includes(id) ||
+        (recent.includes(item.name) &&
+          all.filter((row) => row.item.name === item.name).length === 1);
       if (
         !link &&
         !affinity &&
@@ -145,7 +147,7 @@ export function suggestions(
         : affinity
           ? "Frequently bought together"
           : repeat
-            ? "From your last order"
+            ? "Ordered before"
             : helpful
               ? "Towards free delivery"
               : reasons[kind];

@@ -115,3 +115,32 @@ describe("MealDeck smart basket", () => {
     ).toEqual(next.slice(1));
   });
 });
+test("opt-in member product IDs never override exclusions or availability", () => {
+  const id = suggestions(menu, picks, 0).at(-1)!.item.id;
+  expect(suggestions(menu, picks, 0, baseline, [], true, [id])[0]?.why).toBe(
+    "Ordered before",
+  );
+  expect(
+    suggestions(
+      menu,
+      picks,
+      0,
+      { ...baseline, rules: { ...defaults, hidden: [id] } },
+      [],
+      true,
+      [id],
+    ).some((row) => row.item.id === id),
+  ).toBe(false);
+});
+test("delivery gap, manual pairing and quantity caps", () => {
+  const rows = suggestions(menu, picks, 100);
+  expect(rows[0]?.price).toBe(100);
+  const target = rows.at(-1)!.item.id;
+  expect(
+    suggestions(menu, picks, 100, {
+      ...baseline,
+      rules: { ...defaults, links: [[first.id, target]] },
+    })[0]?.item.id,
+  ).toBe(target);
+  expect(suggestions(menu, [], 0)).toEqual([]);
+});

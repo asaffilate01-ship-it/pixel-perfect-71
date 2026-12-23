@@ -91,4 +91,17 @@ end$$;
 revoke all on function public.md_basket_admin(uuid,uuid,jsonb,bigint),public.md_basket_feed(uuid,uuid),public.md_basket_quote(uuid,uuid,uuid,text[]) from public,anon,authenticated,service_role;
 grant execute on function public.md_basket_admin(uuid,uuid,jsonb,bigint) to authenticated;
 grant execute on function public.md_basket_feed(uuid,uuid),public.md_basket_quote(uuid,uuid,uuid,text[]) to service_role;
+-- Only the verified member can read their own product identifiers.
+create function public.md_basket_history(p_tenant uuid,p_location uuid,p_customer uuid)
+returns jsonb language sql stable security definer set search_path='' as $$
+ select to_jsonb(array(
+ select m.sku from public.orders o join public.order_items i on i.order_id=o.id and i.tenant_id=o.tenant_id
+ join public.menu_items m on m.id=i.menu_item_id and m.tenant_id=i.tenant_id
+ where o.tenant_id=p_tenant and o.location_id=p_location and o.customer_id=p_customer
+ and o.payment_status='paid' and o.status::text='fulfilled' and o.paid_at>=now()-interval '90 days'
+ and m.active and m.sku is not null
+ group by m.sku order by count(distinct o.id) desc,max(o.paid_at) desc,m.sku limit 12))
+$$;
+revoke all on function public.md_basket_history(uuid,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.md_basket_history(uuid,uuid,uuid) to service_role;
 commit;

@@ -114,3 +114,11 @@
     background: #762908;
   }
 }
+.md-pair button.md-history {
+  color: #913307;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-weight: 600;
+  text-align: left;
+  font-size: 14px;
+}

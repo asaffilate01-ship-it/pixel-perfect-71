@@ -1,3 +1,4 @@
+import { scheduledTimeLabel } from "@/lib/mealdeck-scheduled-orders";
 import {FamilyDeck} from "./family-deck";
 import {dishTitle} from "@/lib/deck-discovery";
 import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
@@ -154,7 +155,9 @@ export function LaunchMenuBrowser({
       const saved = readOrderContext(sessionStorage.getItem(ORDER_CONTEXT_KEY));
       if (saved) {
         setOrderMethod(saved.method);
-        setTimingConfirmed(saved.asap);
+        const storedTime=sessionStorage.getItem("mealdeck-slot-v1");
+        setTimingConfirmed(saved.asap && !storedTime);
+        if (storedTime && Number.isFinite(Date.parse(storedTime))) setLater(storedTime);
       } else {
         sessionStorage.removeItem(ORDER_CONTEXT_KEY);
       }
@@ -166,18 +169,20 @@ export function LaunchMenuBrowser({
     }
   }, []);
   const [timingConfirmed, setTimingConfirmed] = useState(false);
-  const [scheduleReady,setScheduleReady]=useState(false);
+  const [options,setOptions]=useState<Partial<Record<OrderMethod,string[]>>>({});
+  const [later,setLater]=useState("");
+  const slots=orderMethod ? options[orderMethod] ?? [] : [];
   const [collectionPaused, setCollectionPaused] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     async function check() {
       try {
         const res = await fetch("/api/checkout", {signal:controller.signal,credentials:"omit",cache:"no-store"});
-        if (!res.ok) return;
+        if (!res.ok) { setOptions({}); return; }
         const s = await res.json();
-        setScheduleReady(s.scheduleEnabled===true);
+        setOptions(s.available && s.scheduleEnabled ? s.scheduleTimes ?? {} : {});
         setCollectionPaused(s.tradingControls === true && Array.isArray(s.fulfilments) && !s.fulfilments.includes("pickup"));
-      } catch { /* server rechecks during checkout */ }
+      } catch { if(!controller.signal.aborted) setOptions({}); }
     }
     void check();
     const timer = setInterval(check, 30000);
@@ -204,7 +209,9 @@ export function LaunchMenuBrowser({
     try { sessionStorage.setItem(ORDER_CONTEXT_KEY, encodeOrderContext(method, asap)); }
     catch { /* Navigation remains usable without browser storage. */ }
   }
-  function confirmTiming() {
+  function confirmTiming(time = "") {
+    setLater(time);
+    try { sessionStorage.setItem("mealdeck-slot-v1",time); } catch { /* checked before navigation */ }
     if (!methodReady || !orderMethod) return;
     focusMenusAfterTiming.current = true;
     setTimingConfirmed(true);
@@ -237,12 +244,13 @@ export function LaunchMenuBrowser({
     postcodeGeneration.current += 1;
     setCheckingPostcode(false);
     if (method !== orderMethod) {
+      setLater("");
       setTimingConfirmed(false);
       setVerifiedPostcode(null);
       setEditingPostcode(false);
       setEditingTiming(false);
       setPostcodeIssue("");
-      try { sessionStorage.removeItem("mealdeck-order-asap-v1"); } catch { /* Optional storage. */ }
+      try { sessionStorage.removeItem("mealdeck-order-asap-v1"); sessionStorage.removeItem("mealdeck-slot-v1"); } catch { /* Optional storage. */ }
     }
     setEditingMethod(false);
     setOrderMethod(method);
@@ -266,7 +274,7 @@ export function LaunchMenuBrowser({
     try {
       sessionStorage.removeItem(ORDER_CONTEXT_KEY);
       sessionStorage.removeItem("mealdeck-checkout-fulfilment-v1");
-      sessionStorage.removeItem("mealdeck-order-asap-v1");
+      sessionStorage.removeItem("mealdeck-order-asap-v1"); sessionStorage.removeItem("mealdeck-slot-v1");
       sessionStorage.removeItem("mealdeck-checkout-postcode-draft-v1");
     } catch { /* Current screen still resets. */ }
   }
@@ -516,7 +524,15 @@ export function LaunchMenuBrowser({
 
   function proceedToCheckout(event: MouseEvent<HTMLAnchorElement>) {
     if (!menuReady) { event.preventDefault(); return; }
-    try { sessionStorage.setItem("mealdeck-checkout-fulfilment-v1", orderMethod!); } catch { /* Checkout asks again. */ }
+    if (later && !slots.includes(later)) {
+      event.preventDefault(); setEditingTiming(true); return;
+    }
+    try {
+      sessionStorage.setItem("mealdeck-checkout-fulfilment-v1", orderMethod!);
+      sessionStorage.setItem("mealdeck-slot-v1", later);
+    } catch {
+      if (later) { event.preventDefault(); setEditingTiming(true); setNotice({message:"Enable browser storage to carry your time to checkout.",tone:"info"}); return; }
+    }
     const live = expireTimedLaunchBasket(basketRef.current);
     if (!publicMenu.ready || basketPrice.itemsSubtotalPence === null || !live.picks.length
       || live.picks.length !== picks.length
@@ -719,9 +735,17 @@ export function LaunchMenuBrowser({
         {!editingMethod && !editingPostcode && methodReady && <section className="lm-order-gate lm-order-step" aria-label="Choose order timing">
           <h2 className="text-xl font-bold">When would you like your order?</h2>
           <p className="mt-1 text-sm">Luton kitchen · subject to current availability.</p>
-          {timingConfirmed && !editingTiming ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{scheduleReady?"Timing at checkout":"As soon as possible"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingTiming(true)}>Edit timing</button></div> : <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <button type="button" aria-pressed={timingConfirmed} className="lm-order-method lm-order-timing" onClick={confirmTiming}><strong className="block">{scheduleReady?"Choose time at checkout":"As soon as possible"}</strong><small>Continue to the menus</small></button>
-            {scheduleReady && <p className="text-sm">Prefer later today? Choose a time at checkout for eligible individual orders.</p>}
+          {timingConfirmed && !editingTiming ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{later ? "Today at " + scheduledTimeLabel(later) + " UK time" : "As soon as possible"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingTiming(true)}>Edit timing</button></div> : <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <button type="button" aria-pressed={timingConfirmed && !later} className="lm-order-method lm-order-timing" onClick={()=>confirmTiming()}><strong className="block">As soon as possible</strong><small>Continue to the menus</small></button>
+            {slots.length>0 && <label className="lm-order-method lm-order-timing">
+              <strong className="block">Schedule for later</strong>
+              <select className="lm-order-input mt-2 w-full" aria-label="Schedule for later today, UK time" value="" onChange={e=>{if(e.target.value)confirmTiming(e.target.value)}}>
+                <option value="">Choose a time today (UK)</option>
+                {slots.map(time=><option key={time} value={time}>{scheduledTimeLabel(time)}</option>)}
+              </select>
+              <small>Individual orders only. We check the time again at checkout.</small>
+            </label>}
+            {later && !slots.includes(later) && <p role="alert">That time is no longer available. Choose another time or order now.</p>}
           </div>}
         </section>}
         <div data-order-menu="progressive-v1" hidden={!menuReady} inert={!menuReady}>

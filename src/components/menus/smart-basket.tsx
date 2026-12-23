@@ -13,6 +13,7 @@ type Props = {
   total: number | null;
   delivery: boolean;
   checkout?: boolean;
+  memberToken?: (() => Promise<string | null>) | undefined;
   onAdd: (rows: ReturnType<typeof suggestions>) => boolean;
 };
 export function SmartBasket({
@@ -21,10 +22,13 @@ export function SmartBasket({
   total,
   delivery,
   checkout = false,
+  memberToken,
   onAdd,
 }: Props) {
   const [insights, set] = useState<Insights | null>(null);
   const [history, remember] = useState<string[]>([]);
+  const [previous, personalise] = useState<string[] | null>(null);
+  const [loading, pending] = useState(false);
   const [notice, say] = useState("");
   const [closed, close] = useState(false);
   const status = useRef<HTMLParagraphElement>(null);
@@ -73,7 +77,15 @@ export function SmartBasket({
 
   const gap = delivery && total !== null ? Math.max(0, minimum - total) : 0;
   const rows = insights
-    ? suggestions(catalogue, picks, gap, insights, history, checkout)
+    ? suggestions(
+        catalogue,
+        picks,
+        gap,
+        insights,
+        history,
+        checkout,
+        previous ?? [],
+      )
     : [];
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -150,6 +162,54 @@ export function SmartBasket({
         </div>
       ) : (
         <small>No minimum for Click &amp; Collect or kerbside.</small>
+      )}
+      {memberToken && insights?.rules.enabled && insights.rules.checkout && (
+        <button
+          type="button"
+          className="md-history"
+          disabled={loading}
+          onClick={async () => {
+            if (previous) {
+              personalise(null);
+              say("");
+              return;
+            }
+            pending(true);
+            try {
+              const token = await memberToken();
+              if (!token) throw Error();
+              const response = await fetch("/api/checkout?basket=history", {
+                headers: { Authorization: "Bearer " + token },
+                cache: "no-store",
+                credentials: "omit",
+                redirect: "error",
+              });
+              if (!response.ok) throw Error();
+              const { ids } = await response.json();
+              if (
+                !Array.isArray(ids) ||
+                !ids.every((id) => typeof id === "string")
+              )
+                throw Error();
+              personalise(ids);
+              say(
+                ids.length
+                  ? "Using your last 90 days of completed orders."
+                  : "No recent purchases to match.",
+              );
+            } catch {
+              say("Purchase history unavailable. You can still check out.");
+            } finally {
+              pending(false);
+            }
+          }}
+        >
+          {loading
+            ? "Checking your orders…"
+            : previous
+              ? "Stop using purchase history"
+              : "Use my past orders for suggestions"}
+        </button>
       )}
       <p tabIndex={-1} role="status" ref={status}>
         {notice}

@@ -263,7 +263,7 @@ function ownQuote(
         .digest("hex")
         .slice(0, 40),
     currency: "GBP",
-    serviceable: context.distanceMetres <= 4000,
+    serviceable: context.distanceMetres <= 4828,
     amountPence:
       config.baseCostPence + Math.ceil((context.distanceMetres * config.perKilometrePence) / 1000),
     estimatedMinutes: Math.max(

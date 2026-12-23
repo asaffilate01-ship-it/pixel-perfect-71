@@ -77,7 +77,7 @@ describe("MealDeck own-driver delivery safeguards", () => {
     }
   });
   test("3-mile radius has a precise boundary", () => {
-    expect(OWN_DRIVER_RADIUS_METRES).toBeCloseTo(4828.032, 3);
+    expect(OWN_DRIVER_RADIUS_METRES).toBe(4828.032);
     expect(postcodeDistanceMetres(coords, coords)).toBe(0);
     expect(
       postcodeDistanceMetres(coords, { ...coords, latitude: coords.latitude + 0.02 }),
@@ -112,20 +112,21 @@ describe("MealDeck own-driver delivery safeguards", () => {
     expect(calls).toBe(0);
   });
 
-  test("Expanded boundary accepts 3,999 m and 4,003 m from the verified local store", async () => {
-    const inside = await checkOwnDriverArea("LU5 5TB", offline);
-    expect(inside).toMatchObject({ eligible: true, distanceMetres: 3999, source: "local_store" });
-    const outside = await checkOwnDriverArea("LU2 9ER", offline);
-    expect(outside).toMatchObject({ eligible: true, distanceMetres: 4003, source: "local_store" });
+  test("Three-mile boundary accepts 4,827 m and refuses 4,828.064 m from the verified local store", async () => {
+    const inside = await checkOwnDriverArea("LU2 9PA", offline);
+    expect(inside).toMatchObject({ eligible: true, distanceMetres: 4827, source: "local_store" });
+    const outside = await checkOwnDriverArea("LU1 4DS", offline);
+    expect(outside).toMatchObject({ eligible: false, distanceMetres: 4829, source: "local_store" });
+    expect((await checkOwnDriverArea("LU2 9ER", offline)).eligible).toBe(true);
     const newlyEligible = await checkOwnDriverArea("LU4 0PR", offline);
     expect(newlyEligible).toMatchObject({ eligible: true, distanceMetres: 3002 });
   });
 
-  test("a real LU postcode at 3,954 m now qualifies as does a postcode just beyond four kilometres", async () => {
+  test("a real LU postcode at 3,954 m now qualifies but a farther postcode does not", async () => {
     const close = await checkOwnDriverArea("LU2 9BL", offline);
     expect(close).toMatchObject({ eligible: true, distanceMetres: 3954, source: "local_store" });
-    const far = await checkOwnDriverArea("LU2 9ER", offline);
-    expect(far.eligible).toBe(true);
+    const far = await checkOwnDriverArea("LU1 4DS", offline);
+    expect(far.eligible).toBe(false);
   });
 
   test("non-existent LU postcode with lookup down is never approved", async () => {

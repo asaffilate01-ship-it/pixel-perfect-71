@@ -120,9 +120,9 @@ describe("smart delivery eligibility and responsibility", () => {
     expect(review([{ ...own, ownDriver: undefined }]).providers[0]?.reasons).toContain("driver_unavailable");
   });
 
-  test("the existing own-driver 4 km boundary is exact; missing distance is not approval", () => {
-    expect(review([q("own_fleet")], { deliveryDistanceMetres: 4000 }).status).toBe("selected");
-    for (const deliveryDistanceMetres of [4001, null]) {
+  test("the existing own-driver 3-mile boundary is exact; missing distance is not approval", () => {
+    expect(review([q("own_fleet")], { deliveryDistanceMetres: 4828 }).status).toBe("selected");
+    for (const deliveryDistanceMetres of [4829, null]) {
       expect(review([q("own_fleet")], { deliveryDistanceMetres }).providers[0]?.reasons).toContain("outside_own_area");
     }
   });

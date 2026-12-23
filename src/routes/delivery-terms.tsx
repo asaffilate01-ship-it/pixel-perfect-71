@@ -52,6 +52,14 @@ function DeliveryTermsPage() {
             availability may change during service.
           </p>
 
+          <h2>Schedule for later today</h2>
+          <p>
+            Choose an available UK time during opening hours for an individual website order.
+            Allow at least 45 minutes from payment for pickup or kerbside and 75 minutes for
+            own-driver delivery. The last times are 10:45pm for pickup and 10:15pm for delivery.
+            We recheck capacity before payment. Late payments need kitchen confirmation.
+          </p>
+
           <h2>Address and contact details</h2>
           <p>
             You may check out as a guest. For delivery, provide your name, contact number,
@@ -61,7 +69,7 @@ function DeliveryTermsPage() {
 
           <h2>Delivery estimate</h2>
           <p>
-            The checkout provides an estimated delivery time of up to 60 minutes from verified
+            For ASAP orders, checkout provides an estimated delivery time of up to 60 minutes from verified
             payment. This is a service estimate, not live GPS courier tracking. You can follow
             the order's preparation and handover status using your order confirmation.
           </p>

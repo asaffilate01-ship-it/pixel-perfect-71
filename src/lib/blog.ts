@@ -72,7 +72,7 @@ export const posts: Post[] = [
       },
       {
         h: "Free local delivery",
-        p: "Free direct delivery is offered within 4 km of LU4 8NU on orders of £15 or more after discounts. Your postcode, kitchen and driver availability must be confirmed at checkout.",
+        p: "Free direct delivery is offered within 3 miles of LU4 8NU on orders of £30 or more after discounts. Your postcode, kitchen and driver availability must be confirmed at checkout.",
       },
       {
         h: "Current offers",
@@ -202,7 +202,7 @@ export const posts: Post[] = [
       },
       {
         h: "Current member benefits and delivery",
-        p: "Verified members earn one point per complete £1 paid after discounts on eligible orders. Free direct delivery is offered within 4 km of LU4 8NU on £15+ after discounts, subject to checkout availability. Marketing opt-ins are optional. See the Offers page for current terms.",
+        p: "Verified members earn one point per complete £1 paid after discounts on eligible orders. Free direct delivery is offered within 3 miles of LU4 8NU on £30+ after discounts, subject to checkout availability. Marketing opt-ins are optional. See the Offers page for current terms.",
       },
       {
         h: "Review and follow your order",

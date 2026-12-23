@@ -1,7 +1,7 @@
 import { SmartBasket } from "./menus/smart-basket";
 import { addSuggestions, suggestedIds } from "@/lib/smart-basket";
 import { decodeTimedLaunchBasket, encodeTimedLaunchBasket, updateTimedLaunchBasket } from "@/lib/launch-basket-expiration";
-import {mealDeckScheduledSlots,scheduledTimeLabel} from "@/lib/mealdeck-scheduled-orders";
+import {scheduledTimeLabel} from "@/lib/mealdeck-scheduled-orders";
 import { MEALDECK_LUTON_HOURS_PROSE } from "@/lib/mealdeck-launch-schedule";
 import { FestiveCheckout } from "@/components/marketing/festive-checkout";
 import { Partner, useFestive } from "@/components/marketing/festive";
@@ -220,6 +220,7 @@ type Receipt = {
 };
 type CheckoutStatus = {
   scheduleEnabled?:boolean;
+  scheduleTimes?:Partial<Record<Fulfilment,string[]>>;
   available: boolean;
   fulfilments?: Fulfilment[];
   prelaunchVerification?: boolean;
@@ -304,7 +305,7 @@ function KitchenAvailabilityNotice({
     message =
       kitchen.collectionEstimateMinutes === null
         ? "Your pickup estimate will be confirmed before payment."
-        : `Current pickup estimate for new orders: about ${kitchen.collectionEstimateMinutes} minutes after payment.`;
+        : `Current ASAP pickup estimate: about ${kitchen.collectionEstimateMinutes} minutes after payment.`;
   }
   return (
     <section
@@ -934,9 +935,9 @@ function LaunchCheckoutView({
     (fulfilment !== "curbside" || Boolean(parseKerbsideVehicle(vehicle)));
   const [requestedSlot,setRequestedSlot] = useState("");
   const scheduling=Boolean(status?.scheduleEnabled && !groupExpected && !groupCheckout && !whatsAppCheckout && paymentChoice==="host");
-  const times=scheduling && fulfilment && status ? mealDeckScheduledSlots(status.openingOffer.serverNow,fulfilment) : [];
+  const times=scheduling && fulfilment && status ? (status.scheduleTimes?.[fulfilment] ?? []).map(fulfilmentAt=>({fulfilmentAt})) : [];
   const timingValid=!requestedSlot || times.some(s=>s.fulfilmentAt===requestedSlot);
-  useEffect(()=>{setRequestedSlot("")},[fulfilment]);
+
   const canCheckout =
     timingValid &&
     methodDetailsReady &&
@@ -1085,6 +1086,8 @@ function LaunchCheckoutView({
         const saved = sessionStorage.getItem(FULFILMENT_KEY);
         if (saved === "pickup" || saved === "curbside" || saved === "delivery")
           setFulfilment(saved);
+        const time = sessionStorage.getItem("mealdeck-slot-v1");
+        if (time && !orderId && !groupExpected && !whatsAppCheckout && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\.000Z$/.test(time) && Number.isFinite(Date.parse(time))) setRequestedSlot(time);
         // A menu-stage postcode is a draft only, never proof of delivery eligibility.
         const postcodeDraft = sessionStorage.getItem("mealdeck-checkout-postcode-draft-v1");
         sessionStorage.removeItem("mealdeck-checkout-postcode-draft-v1");
@@ -1326,7 +1329,7 @@ function LaunchCheckoutView({
         if (sessionStorage.getItem(CHECKOUT_BASKET_HANDOFF_KEY) === saved.basket)
           sessionStorage.removeItem(CHECKOUT_BASKET_HANDOFF_KEY);
         sessionStorage.removeItem(ATTEMPT_KEY);
-        sessionStorage.removeItem(FULFILMENT_KEY);
+        sessionStorage.removeItem(FULFILMENT_KEY); sessionStorage.removeItem("mealdeck-slot-v1");
         if (clearTransfer) {
           if (!saved.preserveSavedBasket) {
             sessionStorage.removeItem(ORDER_CONTEXT_KEY);
@@ -1461,9 +1464,10 @@ function LaunchCheckoutView({
     setDeliveryArea(null);
     setDeliveryAreaIssue(null);
     setFulfilment(null);
+    setRequestedSlot("");
     setQuote(null);
     setReviewConfirmed(false);
-    try { sessionStorage.removeItem(FULFILMENT_KEY); } catch { /* Optional storage. */ }
+    try { sessionStorage.removeItem(FULFILMENT_KEY); sessionStorage.removeItem("mealdeck-slot-v1"); } catch { /* Optional storage. */ }
   }, [hold, orderId, whatsAppDraft, fulfilment]);
 
   function chooseFulfilment(next: Fulfilment) {
@@ -1473,6 +1477,8 @@ function LaunchCheckoutView({
     setDeliveryArea(null);
     setDeliveryAreaIssue(null);
     setFulfilment(next);
+    setRequestedSlot("");
+    try { sessionStorage.removeItem("mealdeck-slot-v1"); } catch { /* optional */ }
     setQuote(null);
     setReviewConfirmed(false);
     setIssue(null);
@@ -2041,7 +2047,7 @@ function LaunchCheckoutView({
                         <small>Use this separate order number when speaking to our team.</small>
                       </div>
                     )}
-                    {receipt.verifiedPaid && !receipt.completedAt && (
+                    {receipt.verifiedPaid && !receipt.completedAt && !receipt.scheduled && (
                       <p className="md-checkout-estimate">
                         <Clock3 size={18} />
                         {receipt.fulfilment === "delivery"
@@ -2284,7 +2290,7 @@ function LaunchCheckoutView({
                       <span>
                         Free delivery
                         <small>
-                          Within 3 miles of LU4 8NU · £30 minimum after discounts · up to 60 minutes
+                          Within 3 miles of LU4 8NU · £30 minimum after discounts · ASAP up to 60 minutes
                         </small>
                       </span>
                       {fulfilment === "delivery" && <Check size={17} />}
@@ -2300,7 +2306,9 @@ function LaunchCheckoutView({
                   {fulfilment && publicMenu.ready && !busy && !orderId && !quote && !receipt &&
                     !whatsAppCheckout && !whatsAppPaymentAttempt && !groupExpected && !groupCheckout &&
                     !basketIssue && !separateBags && paymentChoice === "host" && (
-                    <SmartBasket checkout picks={picks} catalogue={catalogue} total={displayTotal}
+                    <SmartBasket key={customerIdentity} checkout
+                      memberToken={registered && checkoutMode === "member" ? getMealDeckCustomerAccessToken : undefined}
+                      picks={picks} catalogue={catalogue} total={displayTotal}
                       delivery={fulfilment === "delivery"} onAdd={(rows) => {
                         if (!browserBasketStillValid()) return false;
                         try {
@@ -2325,14 +2333,15 @@ function LaunchCheckoutView({
                   )}
                   {fulfilment && <div className="md-checkout-timing" aria-label="When would you like your order?">
                     <h3>When would you like your order?</h3>
-                    {scheduling ? <label>Today · UK time
+                    {(scheduling && times.length>0) || requestedSlot ? <label>Schedule for later · Today · UK time
                       <select className="block min-h-11 w-full rounded-lg border p-2" value={requestedSlot} disabled={busy}
-                        onChange={e=>{setRequestedSlot(e.target.value);setReviewConfirmed(false)}}>
+                        onChange={e=>{setRequestedSlot(e.target.value);setReviewConfirmed(false);setQuote(null);
+                        try {sessionStorage.setItem("mealdeck-slot-v1",e.target.value)} catch { /* optional */ }}}>
                         <option value="">As soon as possible</option>
-                        {!timingValid&&<option value={requestedSlot} disabled>Time expired · choose again</option>}
+                        {!timingValid&&<option value={requestedSlot} disabled>Time unavailable · choose again</option>}
                         {times.map(t=><option key={t.fulfilmentAt} value={t.fulfilmentAt}>{scheduledTimeLabel(t.fulfilmentAt)}</option>)}
                       </select>
-                      <small>Capacity is checked before payment. Late payments require kitchen confirmation.</small>
+                      <small>We check capacity before payment. Complete payment at least {fulfilment==="delivery"?75:45} minutes before your time. Late payments require kitchen confirmation.</small>
                     </label> : <><div className="md-checkout-methods" role="group" aria-label="Order timing">
                       <button type="button" disabled={busy} aria-pressed="true">
                         <Clock3 size={21} />
@@ -2342,13 +2351,11 @@ function LaunchCheckoutView({
                       <button type="button" disabled aria-describedby="mealdeck-schedule-not-ready">
                         <Clock3 size={21} />
                         <strong>Schedule for later</strong>
-                        <span>Not available to book yet</span>
+                        <span>No slots for this order</span>
                       </button>
                     </div>
                     <p className="md-checkout-muted" id="mealdeck-schedule-not-ready">
-                      Scheduled 15-minute collection, kerbside and delivery slots will be offered once
-                      they are verified by the payment system and kitchen. You cannot reserve a
-                      scheduled time or pay for one yet.
+                      Same-day times depend on kitchen capacity and the order method. You cannot reserve a time for group or WhatsApp orders.
                     </p></>}
                   </div>}
                 </section>
@@ -2598,7 +2605,7 @@ function LaunchCheckoutView({
                   </h2>
                   <p className="md-checkout-muted">
                     FREE own-driver delivery within 3 miles of LU4 8NU for eligible food orders of
-                    £30 or more after discounts. Estimated delivery is up to 60 minutes from
+                    £30 or more after discounts. For ASAP orders, estimated delivery is up to 60 minutes from
                     verified payment, subject to kitchen and driver availability.
                   </p>
                   <div className="md-checkout-vehicle">
@@ -2992,7 +2999,7 @@ function LaunchCheckoutView({
                               .filter(Boolean)
                               .join(", ")}
                           </p>
-                          <p>Estimated within 60 minutes after payment</p>
+                          <p>{requestedSlot ? "Scheduled delivery · " + scheduledTimeLabel(requestedSlot) + " UK time" : "Estimated within 60 minutes after payment"}</p>
                         </section>
                       )}
                       {fulfilment === "curbside" && pickupContact && (
@@ -3162,14 +3169,14 @@ function LaunchCheckoutView({
                       <>
                         <p className="md-checkout-muted">
                           <Clock3 size={16} />
+                          {requestedSlot ? "Scheduled for " + scheduledTimeLabel(requestedSlot) + " today (UK time)" : <>
                           {fulfilment === "delivery"
                             ? "Delivery within 60 minutes"
                             : `Approx. ${quote.collectionEstimateMinutes} minutes`}{" "}
                           after{" "}
                           {paymentChoice === "host"
                             ? "payment"
-                            : "all required payments are confirmed"}
-                          .
+                            : "all required payments are confirmed"}. </>}
                         </p>
                         {festiveReminder}
                         <label className="md-checkout-check md-checkout-review-ack">

@@ -1,4 +1,4 @@
-import { verifiedScheduledSlot } from "./mealdeck-scheduled-orders";
+import { verifiedScheduledSlot, planScheduledCapacity, type ScheduledFulfilment } from "./mealdeck-scheduled-orders";
 import { permitted } from "./trading-clock";
 import { isMealDeckLutonClosedDayAt } from "./mealdeck-launch-schedule";
 import { lutonReceiptTracking } from "./mealdeck-luton-receipt-tracking.server";
@@ -242,12 +242,13 @@ async function readBoundedBody(request: Request, limit: number) {
   return new TextDecoder("utf-8", { fatal: true }).decode(output);
 }
 
-function slotLimit(env:MealDeckRuntimeEnv) {
-  const n=Number(env["MEALDECK_SCHEDULE_CAPACITY"]);
-  return env["MEALDECK_TRADING_CONTROLS"]==="enabled" && Number.isInteger(n) && n>=1 && n<=100 ? n : 0;
-}
+const lutonScope = (config: {tenantId:string;locationId:string}) =>
+  config.tenantId === "94f97f02-70ec-445a-87a4-b51c0956d193" &&
+  config.locationId === "a0ba64ac-e268-44d3-8345-fce8d24999b6";
+
 export type MealDeckOnlineCheckoutStatus = {
   scheduleEnabled?:boolean;
+  scheduleTimes?: Partial<Record<ScheduledFulfilment,string[]>>;
   popularIds?:string[];
   available: boolean;
   tradingControls?: boolean;
@@ -363,8 +364,8 @@ export async function readOnlineCheckoutStatus(
     const controlled =
       env["MEALDECK_TRADING_CONTROLS"] === "enabled" ||
       (env["MEALDECK_TRADING_CONTROLS"] === undefined &&
-        clients.config.tenantId === "94f97f02-70ec-445a-87a4-b51c0956d193" &&
-        clients.config.locationId === "a0ba64ac-e268-44d3-8345-fce8d24999b6");
+        lutonScope(clients.config));
+    const scheduleTimes: Partial<Record<ScheduledFulfilment,string[]>> = {};
     let methods: ("pickup"|"curbside"|"delivery")[] = localDeliveryReady ? ["pickup","curbside","delivery"] : ["pickup","curbside"];
     if (controlled && available && clients.service) {
       const gate = await rpc(clients.service, "md_trade_gate", scope);
@@ -375,6 +376,19 @@ export async function readOnlineCheckoutStatus(
       const capacity = Number(gate["capacity"]);
       if (capacity > 0 && Number(gate["active"]) >= capacity) methods = [];
       available = methods.length > 0;
+      const busy = gate["scheduledBusy"];
+      if (available && lutonScope(clients.config) && Array.isArray(busy) &&
+          env["MEALDECK_SCHEDULE_CAPACITY"] !== "0") {
+        const commitments = busy.map((entry, index) => ({
+          id: String(index), units: 1,
+          prepStartAt: String(entry?.prep ?? ""), fulfilmentAt: String(entry?.due ?? ""),
+        }));
+        for (const method of methods) {
+          if (method === "delivery" && gate["scheduleDriver"] !== true) continue;
+          scheduleTimes[method] = planScheduledCapacity(now + 5 * 60000, method, 1, 1, commitments)
+            .map(slot => slot.fulfilmentAt);
+        }
+      }
     }
     let staffVoucherEligible = false;
     if (available && verifiedCustomerId && clients.service && env["MEALDECK_STAFF_VOUCHERS_ENABLED"] === "true") {
@@ -388,7 +402,7 @@ export async function readOnlineCheckoutStatus(
       ...(staffVoucherEligible ? { staffVoucherEligible: true } : {}),
       ...(closedToday ? { closedToday: true } : {}),
       fulfilments: methods,
-      ...(controlled ? {tradingControls:true,scheduleEnabled:slotLimit(env)>0} : {}),
+      ...(controlled ? {tradingControls:true,scheduleEnabled:Object.values(scheduleTimes).some(times=>times.length>0),scheduleTimes} : {}),
       openingOffer,
       available,
       kitchen,
@@ -492,6 +506,15 @@ export async function handleOnlineCheckoutRequest(
 ) {
   try {
     if (request.method === "GET") {
+      if (new URL(request.url).searchParams.get("basket") === "history") {
+        const db = databaseClients(env, fetcher);
+        if (!db?.service) throw backendProblem({});
+        const member = await verifiedCustomer(request, db.publicClient);
+        const {data,error} = await db.service.rpc("md_basket_history", {
+          p_tenant:db.config.tenantId, p_location:db.config.locationId, p_customer:member,
+        });
+        return Response.json({ids:error ? [] : data}, {status:error ? 503 : 200,headers:NO_STORE});
+      }
       if (new URL(request.url).searchParams.get("basket") === "1") {
         const db = databaseClients(env, fetcher);
         if (!db?.service) throw backendProblem({});
@@ -651,7 +674,7 @@ export async function handleOnlineCheckoutRequest(
           if (marker["applied"] === true) receipt["staffVoucherApplied"] = true;
         } catch { /* Historical receipt stays readable if extension is absent. */ }
       }
-      if (receipt["orderId"]===parsed.data.orderId && env["MEALDECK_TRADING_CONTROLS"]==="enabled") {
+      if (receipt["orderId"]===parsed.data.orderId && lutonScope(clients.config)) {
         try {
           const slots=await rpc(clients.service,"md_slots",{p_tenant:clients.config.tenantId,p_location:clients.config.locationId,p_order:parsed.data.orderId});
           if(slots[parsed.data.orderId]) receipt["scheduled"]=slots[parsed.data.orderId];
@@ -838,7 +861,7 @@ export async function handleOnlineCheckoutRequest(
       return Response.json({ quote }, { headers: NO_STORE });
     }
     const {scheduledFor,...paymentInput}=object(input);
-    if(scheduledFor!==undefined && (whatsapp || !slotLimit(env) || typeof scheduledFor!=="string" || scheduledFor.length>40))
+    if(scheduledFor!==undefined && (whatsapp || !status.scheduleTimes || !Object.keys(status.scheduleTimes).length || typeof scheduledFor!=="string" || scheduledFor.length>40))
       throw new CheckoutProblem("schedule_unavailable","Scheduling is unavailable for this payment.",409);
     const parsed = checkoutPayInput.safeParse(paymentInput);
     if (!parsed.success)
@@ -902,12 +925,12 @@ export async function handleOnlineCheckoutRequest(
         }),
       fetcher,
     });
-    if (slotLimit(env) && !whatsapp) {
+    if (lutonScope(clients.config) && !whatsapp && (scheduledFor !== undefined || status.scheduleTimes && Object.keys(status.scheduleTimes).length > 0)) {
       const mode=order.fulfilment;
       const slot=typeof scheduledFor==="string" && (mode==="pickup" || mode==="curbside" || mode==="delivery")
         ? verifiedScheduledSlot(Date.now(),mode,scheduledFor) : null;
-      if(scheduledFor!==undefined && !slot) throw new CheckoutProblem("slot_invalid","Choose a later time and review your order.",409);
-      const lock=await clients.service.rpc("md_reserve",{p_tenant:clients.config.tenantId,p_location:clients.config.locationId,p_order:order.orderId,p_due:slot?.fulfilmentAt??null,p_limit:slotLimit(env)});
+      if(scheduledFor!==undefined && (!slot || (mode!=="pickup" && mode!=="curbside" && mode!=="delivery") || !status.scheduleTimes?.[mode])) throw new CheckoutProblem("slot_invalid","Choose a later time and review your order.",409);
+      const lock=await clients.service.rpc("md_reserve",{p_tenant:clients.config.tenantId,p_location:clients.config.locationId,p_order:order.orderId,p_due:slot?.fulfilmentAt??null,p_limit:1});
       if(lock.error || lock.data?.ok!==true) throw new CheckoutProblem("slot_conflict","Timing could not be reserved. Refresh your quote before paying.",409);
     }
     // Bind the verified actor and original canonical order before any provider
