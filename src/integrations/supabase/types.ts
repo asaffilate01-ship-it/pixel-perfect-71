@@ -2796,6 +2796,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      md_overnight: {
+        Args: { p_action: string; p_due?: string; p_input: Json }
+        Returns: Json
+      }
       md_popular: {
         Args: { p_location: string; p_tenant: string }
         Returns: Json
