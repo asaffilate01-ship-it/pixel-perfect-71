@@ -216,7 +216,7 @@ describe("structured data reflects confirmed launch facts", () => {
         opens: "15:00:00",
         closes: "23:00:00",
       },
-      ...["2026-12-21", "2026-12-28", "2027-01-04"].map((date) => ({
+      ...["2026-12-21", "2026-12-28"].map((date) => ({
         validFrom: date,
         validThrough: date,
         opens: "17:00:00",

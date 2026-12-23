@@ -1,3 +1,4 @@
+import { TradingDesk } from "./trading-desk";
 import { HubriseDeveloper, LutonMarket } from "./hubrise-developer";
 import { useState } from "react";
 import { LutonTodayHours } from "@/components/luton-today-hours";
@@ -26,6 +27,9 @@ export function KitchenSourceWorkspace({
       {/* Regular hours and the website's saved state only. Whether an order
           board can be reached is never used to say the kitchen is trading. */}
       {luton && <LutonTodayHours variant="staff" />}
+      {developer && can("finance.manage") && can("staff.manage") && (
+        <TradingDesk key={tenantId+locationId} tenantId={tenantId} locationId={locationId} stock={can("menu.write")} />
+      )}
       <div
         role="group"
         aria-label="Kitchen order source"

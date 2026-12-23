@@ -487,6 +487,7 @@ describe("guest checkout private browser capability", () => {
       "2027-01-11T18:00:00Z",
       "2027-01-11T23:59:59Z",
       "2027-06-21T17:00:00Z",
+      "2027-01-04T18:00:00Z",
       "2027-12-20T18:00:00Z",
     ]) {
       f.state.serverNow = serverNow;
@@ -505,11 +506,10 @@ describe("guest checkout private browser capability", () => {
       // Nothing reached the database: no quote, no payment preparation.
       expect([quotes(), prepares()]).toEqual(before);
     }
-    // Open: the three special Mondays, the Sunday before and the Tuesday after.
+    // Open: the two special Mondays, the Sunday before and the Tuesday after.
     for (const serverNow of [
       "2026-12-21T18:00:00Z",
       "2026-12-28T18:00:00Z",
-      "2027-01-04T18:00:00Z",
       "2027-01-10T18:00:00Z",
       "2027-01-10T23:59:59Z",
       "2027-01-12T00:00:00Z",

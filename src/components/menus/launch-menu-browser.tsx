@@ -1,3 +1,5 @@
+import {FamilyDeck} from "./family-deck";
+import {dishTitle} from "@/lib/deck-discovery";
 import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
 import { usePublicMenu } from "./use-public-menu";
 import { launchMenuItemDescriptor } from "@/lib/launch-menu-item-descriptor";
@@ -122,7 +124,7 @@ function LaunchDessertUpsells({
             onClick={() => onAdd(entry)}
             aria-label={
               "Add " +
-              entry.item.name +
+              dishTitle(entry.item) +
               " from " +
               entry.brand.name +
               " for " +
@@ -130,7 +132,7 @@ function LaunchDessertUpsells({
             }
           >
             <span className="lm-dessert-copy">
-              <strong>{entry.item.name}</strong>
+              <strong>{dishTitle(entry.item)}</strong>
               <small>{entry.brand.name}</small>
             </span>
             <span className="lm-dessert-add">
@@ -210,12 +212,30 @@ export function LaunchMenuBrowser({
     }
   }, []);
   const [timingConfirmed, setTimingConfirmed] = useState(false);
-  const methodReady = orderMethod !== null && (orderMethod !== "delivery" || (deliveryLive && verifiedPostcode !== null && verifiedPostcode === normaliseUkPostcode(deliveryPostcode)));
+  const [scheduleReady,setScheduleReady]=useState(false);
+  const [collectionPaused, setCollectionPaused] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function check() {
+      try {
+        const res = await fetch("/api/checkout", {signal:controller.signal,credentials:"omit",cache:"no-store"});
+        if (!res.ok) return;
+        const s = await res.json();
+        setScheduleReady(s.scheduleEnabled===true);
+        setCollectionPaused(s.tradingControls === true && Array.isArray(s.fulfilments) && !s.fulfilments.includes("pickup"));
+      } catch { /* server rechecks during checkout */ }
+    }
+    void check();
+    const timer = setInterval(check, 30000);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, []);
+  useEffect(()=>{if (collectionPaused && orderMethod && orderMethod!=="delivery") setEditingMethod(true)},[collectionPaused,orderMethod]);
+  const methodReady = orderMethod !== null && (!collectionPaused || orderMethod==="delivery") && (orderMethod !== "delivery" || (deliveryLive && verifiedPostcode !== null && verifiedPostcode === normaliseUkPostcode(deliveryPostcode)));
   const menuReady = methodReady && timingConfirmed && !editingMethod && !editingTiming && !editingPostcode;
   useEffect(() => {
     if (menuReady && focusMenusAfterTiming.current) {
       focusMenusAfterTiming.current = false;
-      brandSelectorRef.current?.focus({ preventScroll: true });
+      (document.getElementById("family-deck") ?? brandSelectorRef.current)?.focus({ preventScroll: true });
     }
   }, [menuReady]);
   useEffect(() => {
@@ -455,7 +475,7 @@ export function LaunchMenuBrowser({
       const next = addLaunchPick(livePicks, entry.brand.id, entry.item.id, {}, 1, [], catalogue);
       if (next !== livePicks) {
         updatePicks(next);
-        setNotice({ message: entry.item.name + " added to your basket." });
+        setNotice({ message: dishTitle(entry.item) + " added to your basket." });
       } else {
         setNotice({ message: "Your basket is full. Review your choices to continue.", tone: "info" });
       }
@@ -605,7 +625,7 @@ export function LaunchMenuBrowser({
             !query ||
             matchesLaunchMenuSearch(query, [
               brand?.name,
-              item.name,
+              item.name, dishTitle(item),
               item.description,
               section.title,
               item.publication ? undefined : section.description,
@@ -726,7 +746,7 @@ export function LaunchMenuBrowser({
               <button
                 key={method.id}
                 type="button"
-                disabled={!orderContextReady || (method.id === "delivery" && !deliveryLive)}
+                disabled={!orderContextReady || (method.id!=="delivery" && collectionPaused) || (method.id === "delivery" && !deliveryLive)}
                 aria-pressed={orderMethod === method.id}
                 onClick={() => chooseOrderMethod(method.id)}
                 className="lm-order-method"
@@ -740,7 +760,8 @@ export function LaunchMenuBrowser({
         </section>
         {!hold && !editingMethod && orderMethod === "delivery" && <section className="lm-order-gate lm-order-step" aria-label="Check delivery postcode">
           <h2 className="text-xl font-bold">2. Where are we delivering?</h2>
-          {!deliveryLive && <p role="status" className="mt-2 text-sm">Delivery is not currently confirmed available. Choose pickup or kerbside, or wait for availability to update.</p>}
+          {collectionPaused && <p role="status">Collection and kerbside are paused or closed.</p>}
+          {!collectionPaused && !deliveryLive && <p role="status" className="mt-2 text-sm">Delivery is not currently confirmed available. Choose pickup or kerbside, or wait for availability to update.</p>}
           {methodReady && !editingPostcode ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{verifiedPostcode} · Delivery area confirmed</p><button type="button" className="lm-order-edit" onClick={() => setEditingPostcode(true)}>Edit postcode</button></div> : <>
           <label className="mt-3 block text-sm font-medium" htmlFor="order-delivery-postcode">Postcode</label>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -755,9 +776,9 @@ export function LaunchMenuBrowser({
         {!editingMethod && !editingPostcode && methodReady && <section className="lm-order-gate lm-order-step" aria-label="Choose order timing">
           <h2 className="text-xl font-bold">When would you like your order?</h2>
           <p className="mt-1 text-sm">Luton kitchen · subject to current availability.</p>
-          {timingConfirmed && !editingTiming ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">As soon as possible</p><button type="button" className="lm-order-edit" onClick={() => setEditingTiming(true)}>Edit timing</button></div> : <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <button type="button" aria-pressed={timingConfirmed} className="lm-order-method lm-order-timing" onClick={confirmTiming}><strong className="block">As soon as possible</strong><small>Continue to the menus</small></button>
-            <button type="button" disabled className="lm-order-method lm-order-timing"><strong className="block">Schedule for later</strong><small>Not available to book yet</small></button>
+          {timingConfirmed && !editingTiming ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{scheduleReady?"Timing at checkout":"As soon as possible"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingTiming(true)}>Edit timing</button></div> : <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <button type="button" aria-pressed={timingConfirmed} className="lm-order-method lm-order-timing" onClick={confirmTiming}><strong className="block">{scheduleReady?"Choose time at checkout":"As soon as possible"}</strong><small>Continue to the menus</small></button>
+            {scheduleReady && <p className="text-sm">Prefer later today? Choose a time at checkout for eligible individual orders.</p>}
           </div>}
         </section>}
         <div data-order-menu="progressive-v1" hidden={!menuReady} inert={!menuReady}>
@@ -771,6 +792,7 @@ export function LaunchMenuBrowser({
             <ArrowRight size={18} aria-hidden="true" />
           </Link>
         </div>
+        <FamilyDeck catalogue={catalogue} ready={publicMenu.ready} picks={picks} onChoose={openItem}/>
         <MenuInstallPrompt />
         <nav
           id="launch-brand-selector"
@@ -950,7 +972,7 @@ export function LaunchMenuBrowser({
                                 onClick={() => openItem({ brand, section, item })}
                                 aria-label={
                                   "Add " +
-                                  item.name +
+                                  dishTitle(item) +
                                   " from " +
                                   section.title +
                                   " · choose options"
@@ -959,7 +981,7 @@ export function LaunchMenuBrowser({
                               >
                                 <span>
                                   <span className="lm-dish-title-line">
-                                    <strong>{item.name}</strong>
+                                    <strong>{dishTitle(item)}</strong>{dishTitle(item)!==item.name && !dishTitle(item).startsWith(item.name) && <small>{item.name}</small>}
                                     {launchMenuItemDescriptor(brand, section, item) && (
                                       <span className="lm-dish-kind">
                                         {launchMenuItemDescriptor(brand, section, item)}
@@ -1059,12 +1081,12 @@ export function LaunchMenuBrowser({
                         key={entry.brand.id + ":" + entry.item.id}
                         disabled={!publicMenu.ready || entry.item.available === false}
                         onClick={() => openItem(entry)}
-                        aria-label={"Add " + entry.item.name + " from " + entry.brand.name}
+                        aria-label={"Add " + dishTitle(entry.item) + " from " + entry.brand.name}
                         aria-describedby={"pairing-price-" + entry.brand.id + "-" + entry.item.id}
                       >
                         <img src={logoFor(entry.brand.id)} alt="" width="90" height="65" />
                         <span>
-                          <strong>{entry.item.name}</strong>
+                          <strong>{dishTitle(entry.item)}</strong>
                           <small>
                             {entry.brand.name} · {entry.section.title}
                           </small>

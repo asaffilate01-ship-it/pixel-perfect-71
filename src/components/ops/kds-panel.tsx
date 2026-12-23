@@ -145,7 +145,25 @@ async function readBoard(tenantId: string, locationId: string): Promise<KdsBoard
         );
       }),
     ]);
-    return parseKdsWorkflowBoard(raw, { tenantId, locationId });
+    const current = parseKdsWorkflowBoard(raw, { tenantId, locationId });
+    if (
+      import.meta.env["VITE_MEALDECK_SCHEDULE_BOARD"] !== "enabled" ||
+      locationId !== import.meta.env["VITE_MEALDECK_LUTON_LOCATION_ID"]
+    )
+      return current;
+    const slots = await opsRpc<Record<string, { due: string; prep: string; review: boolean }>>(
+      "md_slots",
+      { p_tenant: tenantId, p_location: locationId },
+    );
+    return {
+      ...current,
+      orders: current.orders.map((order) => {
+        const slot = slots[order.order_id];
+        return slot
+          ? { ...order, scheduledFor: slot.due, prepStartAt: slot.prep, slotReview: slot.review }
+          : order;
+      }),
+    };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -1476,6 +1494,11 @@ export function KitchenOrderCard({
       aria-busy={saving}
     >
       <header className="md-ops-ticket-heading md-kds-ticket-heading border-b md-ops-divider">
+        {"slotReview" in order && order.slotReview === true && (
+          <strong role="alert">
+            Late payment · confirm timing with customer before preparation
+          </strong>
+        )}
         {scheduledHeadline && (
           <p
             role="note"

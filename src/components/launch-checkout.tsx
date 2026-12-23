@@ -1,3 +1,4 @@
+import {mealDeckScheduledSlots,scheduledTimeLabel} from "@/lib/mealdeck-scheduled-orders";
 import { MEALDECK_LUTON_HOURS_PROSE } from "@/lib/mealdeck-launch-schedule";
 import { FestiveCheckout } from "@/components/marketing/festive-checkout";
 import { Partner, useFestive } from "@/components/marketing/festive";
@@ -181,6 +182,7 @@ type Quote = {
   notes?: string | null;
 };
 type Receipt = {
+  scheduled?: {due:string;review:boolean};
   courierTracking?: string;
   orderId: string;
   quoteId: string;
@@ -213,6 +215,7 @@ type Receipt = {
   notes?: string | null;
 };
 type CheckoutStatus = {
+  scheduleEnabled?:boolean;
   available: boolean;
   fulfilments?: Fulfilment[];
   prelaunchVerification?: boolean;
@@ -923,9 +926,15 @@ function LaunchCheckoutView({
       parseOwnDriverAddress(deliveryAddress) !== null &&
       deliveryArea?.eligible === true &&
       deliveryArea.postcode === normaliseUkPostcode(deliveryAddress.postcode));
-  const methodDetailsReady = Boolean(fulfilment) && deliveryReady &&
+  const methodDetailsReady = Boolean(fulfilment && status?.fulfilments?.includes(fulfilment)) && deliveryReady &&
     (fulfilment !== "curbside" || Boolean(parseKerbsideVehicle(vehicle)));
+  const [requestedSlot,setRequestedSlot] = useState("");
+  const scheduling=Boolean(status?.scheduleEnabled && !groupExpected && !groupCheckout && !whatsAppCheckout && paymentChoice==="host");
+  const times=scheduling && fulfilment && status ? mealDeckScheduledSlots(status.openingOffer.serverNow,fulfilment) : [];
+  const timingValid=!requestedSlot || times.some(s=>s.fulfilmentAt===requestedSlot);
+  useEffect(()=>{setRequestedSlot("")},[fulfilment]);
   const canCheckout =
+    timingValid &&
     methodDetailsReady &&
     !whatsAppCheckout?.paused &&
     deliveryReady &&
@@ -1701,6 +1710,7 @@ function LaunchCheckoutView({
         checkoutMode,
         {
           action: "pay",
+          ...(requestedSlot?{scheduledFor:requestedSlot}:{}),
           ...selected,
           reviewConfirmed: true,
         },
@@ -2165,7 +2175,15 @@ function LaunchCheckoutView({
                         ? "Kerbside pickup"
                         : "Collection"}
                   </p>
+                  {receipt.scheduled && <p className="font-bold">{receipt.scheduled.review?"Time needs kitchen confirmation":"Scheduled"} · {scheduledTimeLabel(receipt.scheduled.due)} UK time</p>}
                   <DetailedOrderLines lines={receipt.lines} packingPlan={receipt.packingPlan} />
+                  {receipt.verifiedPaid && !receipt.held && !groupExpected && !groupCheckout && <button type="button" className="my-3 rounded-xl border p-3 font-semibold" onClick={()=>{
+                    try {
+                      const names=[...new Set(receipt.lines.filter(line=>!line.parentLineId).map(line=>line.name))];
+                      sessionStorage.setItem("md-repeat", JSON.stringify({names,until:Date.now()+20*60_000}));
+                      window.location.assign("/order");
+                    } catch { window.alert("Your browser could not save the dish list. Please choose from the current menu."); }
+                  }}>Order again · review dishes and choose options afresh</button>}
                   <CheckoutSpecialRequestsReview notes={receipt.notes ?? null} />
                   <CheckoutPriceSummary total={receipt} fulfilment={receipt.fulfilment} />
                 </aside>
@@ -2228,7 +2246,7 @@ function LaunchCheckoutView({
                   >
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || !status?.fulfilments?.includes("pickup")}
                       aria-pressed={fulfilment === "pickup"}
                       onClick={() => chooseFulfilment("pickup")}
                     >
@@ -2239,7 +2257,7 @@ function LaunchCheckoutView({
                     </button>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || !status?.fulfilments?.includes("curbside")}
                       aria-pressed={fulfilment === "curbside"}
                       onClick={() => chooseFulfilment("curbside")}
                     >
@@ -2276,7 +2294,15 @@ function LaunchCheckoutView({
                   )}
                   {fulfilment && <div className="md-checkout-timing" aria-label="When would you like your order?">
                     <h3>When would you like your order?</h3>
-                    <div className="md-checkout-methods" role="group" aria-label="Order timing">
+                    {scheduling ? <label>Today · UK time
+                      <select className="block min-h-11 w-full rounded-lg border p-2" value={requestedSlot} disabled={busy}
+                        onChange={e=>{setRequestedSlot(e.target.value);setReviewConfirmed(false)}}>
+                        <option value="">As soon as possible</option>
+                        {!timingValid&&<option value={requestedSlot} disabled>Time expired · choose again</option>}
+                        {times.map(t=><option key={t.fulfilmentAt} value={t.fulfilmentAt}>{scheduledTimeLabel(t.fulfilmentAt)}</option>)}
+                      </select>
+                      <small>Capacity is checked before payment. Late payments require kitchen confirmation.</small>
+                    </label> : <><div className="md-checkout-methods" role="group" aria-label="Order timing">
                       <button type="button" disabled={busy} aria-pressed="true">
                         <Clock3 size={21} />
                         <strong>As soon as possible</strong>
@@ -2292,7 +2318,7 @@ function LaunchCheckoutView({
                       Scheduled 15-minute collection, kerbside and delivery slots will be offered once
                       they are verified by the payment system and kitchen. You cannot reserve a
                       scheduled time or pay for one yet.
-                    </p>
+                    </p></>}
                   </div>}
                 </section>
               )}
@@ -3138,7 +3164,7 @@ function LaunchCheckoutView({
                           type="button"
                           className="md-checkout-primary"
                           disabled={
-                            busy || !reviewConfirmed || (paymentChoice !== "host" && !sharedReady)
+                            busy || !timingValid || !reviewConfirmed || (paymentChoice !== "host" && !sharedReady)
                           }
                           onClick={() => {
                             if (reviewConfirmed) {

@@ -1165,7 +1165,8 @@ jobs:
 
   terminal-ios:
     name: Staff iPhone unsigned simulator compilation
-    runs-on: macos-26
+    # Keep the pinned toolchain on the standard Intel runner while arm64 capacity is limited.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer

@@ -123,7 +123,7 @@ export async function readSharedPaymentCapabilities(
     ? await readRequestOnlineCheckoutStatus(request, env, fetcher)
     : await readOnlineCheckoutStatus(env, fetcher);
   const available =
-    status.available &&
+    status.available && (!status.tradingControls || status.fulfilments.includes("pickup")) &&
     env["MEALDECK_SHARED_PAYMENTS_ENABLED"] === "true" &&
     readGroupLinkSecret(env) !== null;
   return {
