@@ -16,7 +16,12 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { LaunchMenuBrand } from "../../lib/launch-menu-catalogue";
 import type { LaunchMenuPick } from "../../lib/launch-menu-picks";
-import { suggestions, baseline, type Insights } from "../../lib/smart-basket";
+import {
+  suggestions,
+  mealSaving,
+  baseline,
+  type Insights,
+} from "../../lib/smart-basket";
 import { OWN_DRIVER_MINIMUM_PENCE as minimum } from "../../lib/mealdeck-own-driver-delivery";
 import { dishTitle } from "../../lib/deck-discovery";
 import { FoodInformation } from "./food-information";
@@ -28,18 +33,41 @@ type Props = {
   total: number | null;
   delivery: boolean;
   checkout?: boolean;
+  scheduledFor?: string;
   memberToken?: (() => Promise<string | null>) | undefined;
   onAdd: (
     rows: ReturnType<typeof suggestions>,
     configured?: LaunchMenuPick[],
   ) => boolean;
 };
+type Feedback = { skipped: string[]; accepted: string[] };
+const empty: Feedback = { skipped: [], accepted: [] };
+const feedbackKey = "md-pair-feedback-v1";
+function readFeedback(anchor: string | undefined): Feedback {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(feedbackKey) ?? "null");
+    if (
+      anchor &&
+      saved?.anchor === anchor &&
+      saved.until > Date.now() &&
+      [saved.skipped, saved.accepted].every(
+        (list) =>
+          Array.isArray(list) && list.every((x) => typeof x === "string"),
+      )
+    )
+      return { skipped: saved.skipped, accepted: saved.accepted };
+  } catch {
+    /* Optional tab storage */
+  }
+  return empty;
+}
 export function SmartBasket({
   catalogue,
   picks,
   total,
   delivery,
   checkout = false,
+  scheduledFor,
   memberToken,
   onAdd,
 }: Props) {
@@ -51,6 +79,46 @@ export function SmartBasket({
   const [closed, close] = useState(false);
   const status = useRef<HTMLParagraphElement>(null);
   const active = picks.length > 0;
+  const anchor = picks[0]?.itemId;
+  const [feedback, respond] = useState<Feedback>(empty);
+  const [hourAt, setTime] = useState<number>();
+  useEffect(() => {
+    respond(readFeedback(anchor));
+    setTime(Date.now());
+    if (!anchor) {
+      try {
+        sessionStorage.removeItem(feedbackKey);
+      } catch {
+        /* Optional */
+      }
+    }
+  }, [anchor]);
+  function saveFeedback(next: Feedback) {
+    respond(next);
+    try {
+      sessionStorage.setItem(
+        feedbackKey,
+        JSON.stringify({ ...next, anchor, until: Date.now() + 1200000 }),
+      );
+    } catch {
+      /* Memory only */
+    }
+  }
+  const taste = {
+    ...feedback,
+    at: scheduledFor ? Date.parse(scheduledFor) : (hourAt ?? 0),
+  };
+  function skip(name: string, index: number) {
+    saveFeedback({ ...feedback, skipped: [...feedback.skipped, name] });
+    say(name + " skipped.");
+    requestAnimationFrame(() => {
+      const buttons =
+        panel.current?.querySelectorAll<HTMLButtonElement>(".md-another");
+      (buttons?.[index] ?? buttons?.[0] ?? status.current)?.focus({
+        preventScroll: true,
+      });
+    });
+  }
   useEffect(() => {
     if (!active) return;
     const ctl = new AbortController();
@@ -104,6 +172,7 @@ export function SmartBasket({
         checkout,
         previous ?? [],
         "visual",
+        taste,
       )
     : [];
   const panel = useRef<HTMLDivElement>(null);
@@ -138,6 +207,16 @@ export function SmartBasket({
   function add(entries: typeof rows, configured?: LaunchMenuPick[]) {
     const ok = onAdd(entries, configured);
     if (ok) {
+      if (entries.length)
+        saveFeedback({
+          ...feedback,
+          accepted: [
+            ...new Set([
+              ...feedback.accepted,
+              ...entries.map((e) => e.brand.id),
+            ]),
+          ],
+        });
       try {
         const old = JSON.parse(
           sessionStorage.getItem("md-suggested") ?? "null",
@@ -183,6 +262,7 @@ export function SmartBasket({
           checkout,
           previous ?? [],
           "topup",
+          taste,
         )
       : [];
   const pair = rows.filter((r) => !r.custom).slice(0, 2);
@@ -219,6 +299,14 @@ export function SmartBasket({
                 selections: { ...existing.selections, [group.id]: [option.id] },
               },
               option,
+              comparison: existing.crossSelections?.length
+                ? null
+                : mealSaving(
+                    entry.brand,
+                    entry.item.id,
+                    option.pricePence!,
+                    insights.rules.hidden,
+                  ),
             },
           ]
         : [];
@@ -379,7 +467,12 @@ export function SmartBasket({
           </DialogContent>
         </Dialog>
       )}
-      {(!!rows.length || upgrade || !!topup.length) && (
+      {(!!rows.length ||
+        upgrade ||
+        !!topup.length ||
+        (feedback.skipped.length > 0 &&
+          insights?.rules.enabled &&
+          (!checkout || insights.rules.checkout))) && (
         <>
           <button
             type="button"
@@ -391,6 +484,18 @@ export function SmartBasket({
           </button>
           {!closed && (
             <>
+              {feedback.skipped.length > 0 && (
+                <button
+                  className="md-history"
+                  type="button"
+                  onClick={() => {
+                    saveFeedback({ ...feedback, skipped: [] });
+                    say("Suggestions restored.");
+                  }}
+                >
+                  Restore skipped suggestions ({feedback.skipped.length})
+                </button>
+              )}
               {upgrade && (
                 <button
                   type="button"
@@ -399,12 +504,21 @@ export function SmartBasket({
                 >
                   Make it a meal · {dishTitle(upgrade.item)} · choose extras
                   from {money(upgrade.option.pricePence!)} each
+                  {upgrade.comparison && (
+                    <span className="md-saving">
+                      Save {money(upgrade.comparison.saving)} per meal with
+                      fries and {upgrade.comparison.drink} compared with adding
+                      both separately, before discounts.
+                    </span>
+                  )}
                 </button>
               )}
               {!!topup.length && (
                 <div className="md-gap-choice">
                   <small>
-                    Closest fit before discounts · check your final total
+                    Closest fit ·{" "}
+                    {money(total + topup.reduce((n, r) => n + r.price, 0))}{" "}
+                    basket before discounts · check your final total
                   </small>
                   <button
                     className="md-pair-both"
@@ -425,8 +539,8 @@ export function SmartBasket({
                   ))}
                 </div>
               )}
-              <div ref={panel} className="md-pair-grid">
-                {rows.map((row) => (
+              <div ref={panel} className="md-pair-grid" aria-live="polite">
+                {rows.map((row, index) => (
                   <article key={row.item.id}>
                     <div>
                       <div className="md-rec-media">
@@ -473,23 +587,35 @@ export function SmartBasket({
                         />
                       </details>
                     </div>
-                    <button
-                      type="button"
-                      aria-label={
-                        (row.custom ? "Customise " : "Add ") +
-                        dishTitle(row.item) +
-                        " from " +
-                        row.brand.name +
-                        (row.custom ? " from " : " for ") +
-                        money(row.price)
-                      }
-                      onClick={() =>
-                        row.custom ? start(row, row) : add([row])
-                      }
-                    >
-                      {row.custom ? "Choose · from " : "+ "}
-                      {money(row.price)}
-                    </button>
+                    <div className="md-rec-actions">
+                      <button
+                        type="button"
+                        className="md-another"
+                        aria-label={
+                          "Show another instead of " + dishTitle(row.item)
+                        }
+                        onClick={() => skip(row.item.name, index)}
+                      >
+                        Show another
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={
+                          (row.custom ? "Customise " : "Add ") +
+                          dishTitle(row.item) +
+                          " from " +
+                          row.brand.name +
+                          (row.custom ? " from " : " for ") +
+                          money(row.price)
+                        }
+                        onClick={() =>
+                          row.custom ? start(row, row) : add([row])
+                        }
+                      >
+                        {row.custom ? "Choose · from " : "+ "}
+                        {money(row.price)}
+                      </button>
+                    </div>
                   </article>
                 ))}
               </div>
