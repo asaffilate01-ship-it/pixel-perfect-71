@@ -1,3 +1,6 @@
+import { SmartBasket } from "./menus/smart-basket";
+import { addSuggestions, suggestedIds } from "@/lib/smart-basket";
+import { decodeTimedLaunchBasket, encodeTimedLaunchBasket, updateTimedLaunchBasket } from "@/lib/launch-basket-expiration";
 import {scheduledTimeLabel} from "@/lib/mealdeck-scheduled-orders";
 import { MEALDECK_LUTON_HOURS_PROSE } from "@/lib/mealdeck-launch-schedule";
 import { FestiveCheckout } from "@/components/marketing/festive-checkout";
@@ -62,6 +65,7 @@ import {
 import {
   CHECKOUT_BASKET_HANDOFF_KEY,
   clearLaunchCheckoutTransfer,
+  prepareLaunchCheckout,
   readLaunchCheckoutTransfer,
   readLaunchCheckoutPicks,
   type LaunchCheckoutGroup,
@@ -1617,6 +1621,7 @@ function LaunchCheckoutView({
           : {
               action: voucherCode ? "staff_voucher_quote" : "quote",
               ...(voucherCode ? { staffVoucherCode: voucherCode } : {}),
+              ...(!groupExpected && !groupCheckout ? suggestedIds(picks) : {}),
               fulfilment,
               picks: picks.map(({ brandId, itemId, quantity, selections, crossSelections }) => ({
                 brandId,
@@ -2297,6 +2302,34 @@ function LaunchCheckoutView({
                       Add at least <strong>{formatLaunchMenuPrice(deliveryShortfall ?? 0)}</strong> in items
                       or choose collection or kerbside. Final discounted totals are checked before payment.
                     </p>
+                  )}
+                  {fulfilment && publicMenu.ready && !busy && !orderId && !quote && !receipt &&
+                    !whatsAppCheckout && !whatsAppPaymentAttempt && !groupExpected && !groupCheckout &&
+                    !basketIssue && !separateBags && paymentChoice === "host" && (
+                    <SmartBasket key={customerIdentity} checkout
+                      memberToken={registered && checkoutMode === "member" ? getMealDeckCustomerAccessToken : undefined}
+                      picks={picks} catalogue={catalogue} total={displayTotal}
+                      delivery={fulfilment === "delivery"} onAdd={(rows) => {
+                        if (!browserBasketStillValid()) return false;
+                        try {
+                          const live = decodeTimedLaunchBasket(localStorage.getItem(LAUNCH_PICKS_STORAGE_KEY));
+                          if (encodeLaunchPicks(live.picks) !== encodeLaunchPicks(picks)) return false;
+                          const next = addSuggestions(catalogue, picks, rows);
+                          if (next === picks) return false;
+                          const timed = updateTimedLaunchBasket(live, next);
+                          localStorage.setItem(LAUNCH_PICKS_STORAGE_KEY, encodeTimedLaunchBasket(timed));
+                          prepareLaunchCheckout(next, timed);
+                          setPicks(next);
+                          setBagCount(1);
+                          setBagQuantities(Object.fromEntries(next.map((pick,index) =>
+                            ["line-" + (index + 1), [pick.quantity]])));
+                          setReviewConfirmed(false);
+                          setIssue(null);
+                          attempt.current = null;
+                          roomAttempt.current = null;
+                          return true;
+                        } catch { return false; }
+                      }} />
                   )}
                   {fulfilment && <div className="md-checkout-timing" aria-label="When would you like your order?">
                     <h3>When would you like your order?</h3>

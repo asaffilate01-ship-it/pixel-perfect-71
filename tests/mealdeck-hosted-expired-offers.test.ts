@@ -61,7 +61,7 @@ describe("Current ordering guides and location pages", () => {
     expect(guide).toContain('aria-pressed={delivery}');
     expect(guide).toContain('onClick={() => setMethod("delivery")}');
     expect(guide).toContain("name and WhatsApp number");
-    expect(guide).toContain("£15 minimum after discounts");
+    expect(guide).toContain("£30 minimum after discounts");
     expect(guide).not.toContain("name, email and mobile number");
     expect(guide).not.toContain("setDeliveryNotice");
     expect(guide).toContain('delivery ? deliveryMilestones : collectionMilestones');

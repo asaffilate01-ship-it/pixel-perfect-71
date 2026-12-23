@@ -1,3 +1,4 @@
+import { BasketDesk } from "./basket-desk";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -538,6 +539,7 @@ export function TradingDesk({
               </fieldset>
             </details>
           )}
+          <BasketDesk key={tenantId+locationId} tenantId={tenantId} locationId={locationId} />
           <DealReview />
           <details>
             <summary className="cursor-pointer py-3 font-semibold">

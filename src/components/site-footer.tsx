@@ -113,6 +113,7 @@ export function SiteFooter() {
                   key={id}
                   className="md-app-logo"
                   href={orderUrl}
+                  target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Order MealDeck Luton on ${name}`}
                 >

@@ -9,7 +9,7 @@ import { MenuFavouriteButton, MenuFavourites } from "./menu-favourites";
 import { useMenuFavourites } from "./use-menu-favourites";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
-import { ArrowRight, Bike, CarFront, ChevronRight, Layers3, Plus, Search, ShoppingBag, X } from "lucide-react";
+import { ArrowRight, Bike, CarFront, ChevronRight, Layers3, Search, ShoppingBag, X } from "lucide-react";
 import { ORDER_CONTEXT_KEY, encodeOrderContext, readOrderContext, type OrderMethod } from "@/lib/mealdeck-order-session";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SiteHeader } from "@/components/site-header";
@@ -34,10 +34,8 @@ import {
   type LaunchMenuEntry,
 } from "@/components/menus/launch-item-customiser";
 import type { LaunchCrossSelection } from "@/lib/launch-menu-upsells";
-import {
-  getLaunchDessertRecommendations,
-  type LaunchDessertRecommendation,
-} from "@/lib/launch-menu-desserts";
+import { SmartBasket } from "./smart-basket";
+import { addSuggestions } from "@/lib/smart-basket";
 import { approvedBrandLogos, type ApprovedBrandId } from "@/lib/brand-logos";
 import { marketingBrands } from "@/lib/marketing-brands";
 import { getMealDeckMenuPage } from "@/lib/mealdeck-menu-seo";
@@ -102,50 +100,6 @@ function visibleBasketTrigger(): HTMLElement | undefined {
       document.querySelector<HTMLButtonElement>('[data-launch-basket-trigger="mobile"]'),
       document.querySelector<HTMLButtonElement>(".lmb-dock-button"),
     ].find(isVisibleFocusTarget) ?? undefined
-  );
-}
-
-function LaunchDessertUpsells({
-  recommendations,
-  onAdd,
-}: {
-  recommendations: LaunchDessertRecommendation[];
-  onAdd: (entry: LaunchDessertRecommendation) => void;
-}) {
-  if (!recommendations.length) return null;
-  return (
-    <section className="lm-dessert-upsell" aria-label="Dessert suggestions">
-      <span className="lm-eyebrow">Desserts</span>
-      <h3>Finish with a milkcake</h3>
-      <div className="lm-dessert-choices">
-        {recommendations.map((entry) => (
-          <button
-            key={entry.item.id}
-            type="button"
-            onClick={() => onAdd(entry)}
-            aria-label={
-              "Add " +
-              dishTitle(entry.item) +
-              " from " +
-              entry.brand.name +
-              " for " +
-              formatLaunchMenuItemPrice(entry.item)
-            }
-          >
-            <span className="lm-dessert-copy">
-              <strong>{dishTitle(entry.item)}</strong>
-              <small>{entry.brand.name}</small>
-            </span>
-            <span className="lm-dessert-add">
-              <strong>{formatLaunchMenuItemPrice(entry.item)}</strong>
-              <span>
-                <Plus size={16} aria-hidden="true" /> Add
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -538,25 +492,6 @@ export function LaunchMenuBrowser({
     setPicksOpen(true);
   }
 
-  function addDessert(entry: LaunchDessertRecommendation) {
-    if (!menuReady || !publicMenu.ready) return;
-    const current = getLaunchDessertRecommendations(picks, catalogue, brand?.id).find(
-      (candidate) => candidate.item.id === entry.item.id,
-    );
-    if (!current) return;
-    const livePicks = expireTimedLaunchBasket(basketRef.current).picks;
-    const next = addLaunchPick(livePicks, current.brand.id, current.item.id, {}, 1, [], catalogue);
-    if (next === livePicks) return;
-    updatePicks(next);
-    setNotice({ message: current.item.name + " added to your basket." });
-    // The suggestions disappear once a dessert is present. Keep keyboard focus
-    // inside the active basket rather than on a removed Add button.
-    requestAnimationFrame(() => {
-      const heading = picksOpen ? basketHeadingRef.current : desktopBasketHeadingRef.current;
-      heading?.focus({ preventScroll: true });
-    });
-  }
-
   function chooseUpsell(upsell: LaunchMenuUpsell) {
     if (!brand) return;
     if (upsell.targetBrandId) {
@@ -623,9 +558,17 @@ export function LaunchMenuBrowser({
 
   const quantity = launchPickCount(picks);
   const basketPrice = launchMenuOfferBasketDisplayPrice(picks, catalogue);
-  const dessertRecommendations = publicMenu.ready
-    ? getLaunchDessertRecommendations(picks, catalogue, brand?.id)
-    : [];
+  const suggestionsPanel = menuReady && publicMenu.ready && (
+    <SmartBasket picks={picks} catalogue={catalogue} total={basketPrice.itemsSubtotalPence}
+      delivery={orderMethod === "delivery"} onAdd={(rows) => {
+        const live = expireTimedLaunchBasket(basketRef.current).picks;
+        if (live !== picks) return false;
+        const next = addSuggestions(catalogue, live, rows);
+        if (next === live) return false;
+        updatePicks(next);
+        return true;
+      }} />
+  );
   const activeSection = brand?.sections.some((section) => section.id === requestedSectionId)
     ? requestedSectionId
     : undefined;
@@ -757,6 +700,7 @@ export function LaunchMenuBrowser({
           </div>
           {orderMethod && !editingMethod ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{orderMethod === "delivery" ? "Delivery" : orderMethod === "pickup" ? "Pickup · Luton kitchen" : "Kerbside · Luton kitchen"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingMethod(true)}>Edit order type</button></div> : <>
           <p className="mt-1 text-sm">{hold ? deliveryHoldNotice : "Five brands, one basket. Choose how to receive your food to get started."}</p>
+          <p className="mt-1 text-sm font-semibold">No minimum for Click &amp; Collect or kerbside.</p>
           <div className="lm-order-method-grid" role="group" aria-label="Order type">
             {([{id: "delivery", label: "Delivery", detail: "Within 3 miles · £30 minimum"}, {id: "pickup", label: "Pickup", detail: "Collect at the counter"}, {id: "curbside", label: "Kerbside", detail: "Collect by your car"}] as const).filter(method => method.id !== "delivery" || !hold).map(method => (
               <button
@@ -1151,10 +1095,7 @@ export function LaunchMenuBrowser({
                     <span>{quantity}</span>
                   </div>
                   <LaunchBasket {...pickProps} />
-                  <LaunchDessertUpsells
-                    recommendations={dessertRecommendations}
-                    onAdd={addDessert}
-                  />
+                  {suggestionsPanel}
                   {quantity > 0 && (
                     <div className="lm-checkout-entry">
                       <Link
@@ -1379,7 +1320,7 @@ export function LaunchMenuBrowser({
               </div>
               <div className="lm-basket-scroll">
                 <LaunchBasket {...pickProps} />
-                <LaunchDessertUpsells recommendations={dessertRecommendations} onAdd={addDessert} />
+                {suggestionsPanel}
               </div>
               <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
                 {notice?.message ?? ""}

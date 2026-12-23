@@ -506,6 +506,26 @@ export async function handleOnlineCheckoutRequest(
 ) {
   try {
     if (request.method === "GET") {
+      if (new URL(request.url).searchParams.get("basket") === "history") {
+        const db = databaseClients(env, fetcher);
+        if (!db?.service) throw backendProblem({});
+        const member = await verifiedCustomer(request, db.publicClient);
+        const {data,error} = await db.service.rpc("md_basket_history", {
+          p_tenant:db.config.tenantId, p_location:db.config.locationId, p_customer:member,
+        });
+        return Response.json({ids:error ? [] : data}, {status:error ? 503 : 200,headers:NO_STORE});
+      }
+      if (new URL(request.url).searchParams.get("basket") === "1") {
+        const db = databaseClients(env, fetcher);
+        if (!db?.service) throw backendProblem({});
+        const {data,error} = await db.service.rpc("md_basket_feed", {
+          p_tenant:db.config.tenantId, p_location:db.config.locationId,
+        });
+        // Local suggestions remain available before the optional learning migration.
+        if (error && error.code !== "PGRST202")
+          return Response.json({}, { status:503, headers:NO_STORE });
+        return Response.json({insights:data ?? null}, {headers:NO_STORE});
+      }
       const status = await readRequestOnlineCheckoutStatus(request, env, fetcher);
       const clients = databaseClients(env, fetcher);
       if (clients)
@@ -734,7 +754,8 @@ export async function handleOnlineCheckoutRequest(
         voucherHash = createHash("sha256").update(code).digest("hex");
         selectionInput = { ...rest, action: "quote" };
       }
-      const selection = await normalisePublishedCheckoutSelection(selectionInput, clients.config, clients.service);
+      const {basketSuggestions, ...cleanInput} = object(selectionInput);
+      const selection = await normalisePublishedCheckoutSelection(cleanInput, clients.config, clients.service);
       if (status.tradingControls && !status.fulfilments.includes(selection.fulfilment))
         throw new CheckoutProblem("method_unavailable","This order method is paused or has closed. Choose another method.",409);
       let deliveryDistanceMetres: number | null = null;
@@ -827,6 +848,16 @@ export async function handleOnlineCheckoutRequest(
           selection.requestHash,
           whatsappActor,
         );
+      if (!whatsapp && Array.isArray(basketSuggestions) && basketSuggestions.length <= 20) {
+        const lines: readonly {sku: string; parentLineId: string | null}[] = selection.lines;
+        const ids = lines.filter(line => !line.parentLineId && basketSuggestions.includes(line.sku)).map(line => line.sku);
+        try {
+          await clients.service.rpc("md_basket_quote", {
+            p_tenant:clients.config.tenantId, p_location:clients.config.locationId,
+            p_quote:quote["quoteId"], p_ids:ids,
+          }).abortSignal(AbortSignal.timeout(800));
+        } catch { /* Attribution is optional and never authorises payment. */ }
+      }
       return Response.json({ quote }, { headers: NO_STORE });
     }
     const {scheduledFor,...paymentInput}=object(input);

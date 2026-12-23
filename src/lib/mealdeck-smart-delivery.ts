@@ -93,7 +93,7 @@ export const SMART_DELIVERY_REASONS = {
   pickup_too_late: "The estimated pickup exceeds the configured limit.",
   delivery_too_late: "The estimated delivery exceeds the configured limit.",
   driver_unavailable: "No currently approved driver with available capacity is verified.",
-  outside_own_area: "Own delivery requires a verified address within 4 km.",
+  outside_own_area: "Own delivery requires a verified address within 3 miles.",
 } as const;
 
 export type SmartDeliveryReason = keyof typeof SMART_DELIVERY_REASONS;
@@ -164,7 +164,7 @@ function quoteReasons(
   if (quote.pickupMinutes > policy.maximumPickupMinutes) reasons.push("pickup_too_late");
   if (quote.estimatedMinutes > policy.maximumDeliveryMinutes) reasons.push("delivery_too_late");
   if (candidate.provider === "own_fleet") {
-    if (order.deliveryDistanceMetres === null || order.deliveryDistanceMetres > 4000)
+    if (order.deliveryDistanceMetres === null || order.deliveryDistanceMetres > 4828)
       reasons.push("outside_own_area");
     const driver = quote.ownDriver;
     const activeBagLoad = driver?.activeBagLoad ?? (driver?.activeJobs === 0 ? 0 : null);

@@ -1,0 +1,124 @@
+.md-pair {
+  container-type: inline-size;
+  margin-block: 12px;
+  color: #292018;
+  background: #fffaf3;
+  border: 1px solid #eadac8;
+  border-radius: 18px;
+  padding: 14px;
+  text-align: left;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.md-pair small,
+.md-pair strong,
+.md-pair progress {
+  display: block;
+}
+.md-pair small {
+  color: #705039;
+  font-size: 13px;
+}
+.md-pair progress {
+  width: 100%;
+  height: 10px;
+  accent-color: #be450f;
+  margin: 6px 0;
+}
+.md-pair p:empty {
+  margin: 0;
+}
+.md-pair p:not(:empty) {
+  color: #215a3b;
+  font-weight: 600;
+  margin: 8px 0;
+}
+.md-pair button,
+.md-pair summary {
+  cursor: pointer;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.md-pair :focus-visible {
+  outline: 3px solid #146b96;
+  outline-offset: 2px;
+}
+.md-pair button.md-pair-toggle,
+.md-pair button.md-pair-both {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 750;
+  color: #332519;
+  background: transparent;
+  font-size: 16px;
+  padding: 0;
+}
+.md-pair-toggle span,
+.md-pair summary {
+  font-size: 13px;
+  color: #963909;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.md-pair-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+}
+.md-pair article {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-radius: 13px;
+  background: white;
+  padding: 10px;
+  border: 1px solid #f1e5d7;
+}
+.md-pair article > div {
+  flex: 1 1 126px;
+  min-width: 0;
+}
+.md-pair article strong {
+  font-size: 15px;
+  margin: 3px 0;
+}
+.md-pair article button,
+.md-pair button.md-pair-both {
+  white-space: nowrap;
+  border-radius: 12px;
+  background: #30241d;
+  color: #fff;
+  padding: 8px 12px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.md-pair button.md-pair-both {
+  justify-content: center;
+  background: #a93709;
+  margin-top: 8px;
+  white-space: normal;
+}
+.md-pair summary {
+  padding-top: 10px;
+}
+.md-pair article:has(details[open]) > div {
+  flex-basis: 100%;
+}
+@media (hover: hover) {
+  .md-pair article button:hover,
+  .md-pair button.md-pair-both:hover {
+    background: #762908;
+  }
+}
+.md-pair button.md-history {
+  color: #913307;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-weight: 600;
+  text-align: left;
+  font-size: 14px;
+}
