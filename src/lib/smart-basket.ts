@@ -57,6 +57,7 @@ export function suggestions(
   recent: string[] = [],
   checkout = false,
   previousIds: string[] = [],
+  mode: "quick" | "visual" | "topup" = "quick",
 ) {
   const { rules, pairs, popular } = insights;
   if (
@@ -101,17 +102,38 @@ export function suggestions(
     .flatMap((e) => {
       const { item, brand, kind } = e;
       const id = item.id,
-        price = item.pricePence,
+        price = item.priceVariants?.length
+          ? Math.min(
+              ...item.priceVariants
+                .filter((v) => v.available !== false)
+                .map((v) => v.pricePence),
+            )
+          : (item.pricePence ?? 0),
         cross = !brands.has(brand.id);
       if (
+        !Number.isSafeInteger(price) ||
+        price < 1 ||
         blocked.has(id) ||
         chosen.has(id) ||
         names.has(item.name.trim().toLowerCase()) ||
         (cross && !rules.crossBrand) ||
         item.available !== true ||
-        !price ||
-        price < 1 ||
-        !canQuickAddLaunchItem(item) ||
+        (!canQuickAddLaunchItem(item) && mode !== "visual") ||
+        (!canQuickAddLaunchItem(item) &&
+          item.optionGroupIds.some((groupId) => {
+            const group = brand.optionGroups.find((g) => g.id === groupId);
+            return (
+              !group ||
+              (group.required &&
+                !group.when &&
+                !group.options.some(
+                  (o) =>
+                    o.available !== false &&
+                    (!item.availableOptionIds ||
+                      item.availableOptionIds.includes(o.id)),
+                ))
+            );
+          })) ||
         item.promotion
       )
         return [];
@@ -130,7 +152,8 @@ export function suggestions(
         !link &&
         !affinity &&
         !repeat &&
-        (present.has(kind) || (kind === "main" && present.has("side")))
+        (present.has(kind) ||
+          (mode !== "visual" && kind === "main" && present.has("side")))
       )
         return [];
       const helpful = gap > 0 && price >= gap && price - gap <= 300;
@@ -151,7 +174,17 @@ export function suggestions(
             : helpful
               ? "Towards free delivery"
               : reasons[kind];
-      return [{ ...e, score, why, cross, price }];
+      return [
+        {
+          ...e,
+          score,
+          why,
+          cross,
+          price,
+          custom: !canQuickAddLaunchItem(item),
+          local: popular.includes(id),
+        },
+      ];
     })
     .sort(
       (a, b) =>
@@ -159,6 +192,38 @@ export function suggestions(
         a.price - b.price ||
         a.item.id.localeCompare(b.item.id),
     );
+  if (mode === "topup") {
+    if (gap <= 0) return [];
+    let best: typeof ranked = [];
+    let cost = Infinity;
+    const allowPair =
+      rules.limit >= 2 && MAX_LAUNCH_PICKS - launchPickCount(picks) >= 2;
+    for (const a of ranked) {
+      if (
+        a.price >= gap &&
+        a.price <= cost &&
+        (a.price < cost || best.length === 2)
+      ) {
+        best = [a];
+        cost = a.price;
+      }
+      if (!allowPair || a.price >= gap) continue;
+      for (const b of ranked) {
+        const sum = a.price + b.price;
+        if (
+          a.kind !== b.kind &&
+          a.item.name.trim().toLowerCase() !==
+            b.item.name.trim().toLowerCase() &&
+          sum >= gap &&
+          sum < cost
+        ) {
+          best = [a, b];
+          cost = sum;
+        }
+      }
+    }
+    return rules.limit > 0 && cost - gap <= 300 ? best : [];
+  }
   const groups = new Set<string>();
   return ranked
     .filter((e) => {
@@ -176,6 +241,14 @@ export function suggestions(
       ),
     );
 }
+export function restorableSlot(
+  slot: string,
+  available: string[],
+  now = Date.now(),
+) {
+  return Date.parse(slot) > now && available.includes(slot);
+}
+
 export function addSuggestions(
   catalogue: LaunchMenuBrand[],
   picks: LaunchMenuPick[],

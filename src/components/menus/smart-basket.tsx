@@ -1,3 +1,18 @@
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  LaunchItemCustomiser,
+  type LaunchItemDraft,
+} from "./launch-item-customiser";
+import { approvedBrandLogos } from "@/lib/brand-logos";
+import burger from "@/assets/hero-burger.png";
+import fries from "@/assets/hero-fries.png";
+import chicken from "@/assets/hero-chicken.png";
+import {
+  addLaunchPick,
+  updateLaunchPick,
+  findLaunchMenuItem,
+  launchItemGroups,
+} from "../../lib/launch-menu-picks";
 import { useEffect, useRef, useState } from "react";
 import type { LaunchMenuBrand } from "../../lib/launch-menu-catalogue";
 import type { LaunchMenuPick } from "../../lib/launch-menu-picks";
@@ -14,7 +29,10 @@ type Props = {
   delivery: boolean;
   checkout?: boolean;
   memberToken?: (() => Promise<string | null>) | undefined;
-  onAdd: (rows: ReturnType<typeof suggestions>) => boolean;
+  onAdd: (
+    rows: ReturnType<typeof suggestions>,
+    configured?: LaunchMenuPick[],
+  ) => boolean;
 };
 export function SmartBasket({
   catalogue,
@@ -85,6 +103,7 @@ export function SmartBasket({
         history,
         checkout,
         previous ?? [],
+        "visual",
       )
     : [];
   const panel = useRef<HTMLDivElement>(null);
@@ -110,8 +129,14 @@ export function SmartBasket({
     observer.observe(panel.current);
     return () => observer.disconnect();
   }, [closed, rows.length]);
-  function add(entries: typeof rows) {
-    const ok = onAdd(entries);
+  const [editing, edit] = useState<{
+    draft: LaunchItemDraft;
+    original: LaunchMenuPick[];
+    row?: (typeof rows)[number];
+  } | null>(null);
+  const [error, fail] = useState("");
+  function add(entries: typeof rows, configured?: LaunchMenuPick[]) {
+    const ok = onAdd(entries, configured);
     if (ok) {
       try {
         const old = JSON.parse(
@@ -132,15 +157,84 @@ export function SmartBasket({
         /* Optional analytics */
       }
     }
+    if (configured && !ok) {
+      fail("Your basket changed. Close and check your choices.");
+      return;
+    }
+    edit(null);
     say(
       ok
-        ? "Added " + entries.map((e) => dishTitle(e.item)).join(" and ") + "."
+        ? !entries.length
+          ? "Meal updated."
+          : "Added " + entries.map((e) => dishTitle(e.item)).join(" and ") + "."
         : "Basket changed. Please review your items.",
     );
     requestAnimationFrame(() => status.current?.focus({ preventScroll: true }));
   }
   if (!active || total === null) return null;
-  const pair = rows.slice(0, 2);
+  const topup =
+    gap && insights
+      ? suggestions(
+          catalogue,
+          picks,
+          gap,
+          insights,
+          history,
+          checkout,
+          previous ?? [],
+          "topup",
+        )
+      : [];
+  const pair = rows.filter((r) => !r.custom).slice(0, 2);
+  const upgrade =
+    insights?.rules.enabled &&
+    (!checkout || insights.rules.checkout) &&
+    picks.flatMap((existing) => {
+      const entry = findLaunchMenuItem(
+        existing.brandId,
+        existing.itemId,
+        catalogue,
+      );
+      if (
+        !entry?.item.available ||
+        insights.rules.hidden.includes(existing.itemId)
+      )
+        return [];
+      const group = launchItemGroups(entry.brand, entry.item).find((g) =>
+        g.id.endsWith("make-it-a-meal"),
+      );
+      const option = group?.options.find(
+        (o) =>
+          o.available !== false &&
+          o.pricePence !== null &&
+          (!entry.item.availableOptionIds ||
+            entry.item.availableOptionIds.includes(o.id)),
+      );
+      return group && option && !existing.selections[group.id]?.length
+        ? [
+            {
+              ...entry,
+              existing: {
+                ...existing,
+                selections: { ...existing.selections, [group.id]: [option.id] },
+              },
+              option,
+            },
+          ]
+        : [];
+    })[0];
+  const imageFor = (name: string) =>
+    /\bfries\b/i.test(name)
+      ? fries
+      : /\bburger\b/i.test(name)
+        ? burger
+        : /\bfried chicken\b/i.test(name)
+          ? chicken
+          : null;
+  const start = (draft: LaunchItemDraft, row?: (typeof rows)[number]) => {
+    fail("");
+    edit({ draft, original: picks, ...(row ? { row } : {}) });
+  };
   return (
     <section className="md-pair" aria-label="Smart basket">
       {delivery ? (
@@ -214,7 +308,78 @@ export function SmartBasket({
       <p tabIndex={-1} role="status" ref={status}>
         {notice}
       </p>
-      {!!rows.length && (
+      {editing && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) edit(null);
+          }}
+        >
+          <DialogContent
+            className="lm-dialog lm-customise-dialog"
+            overlayClassName="lm-dialog-overlay"
+            data-menu-brand={editing.draft.brand.id}
+            style={
+              {
+                "--lm-accent": editing.draft.brand.accent,
+              } as React.CSSProperties
+            }
+          >
+            <LaunchItemCustomiser
+              draft={editing.draft}
+              basketPicks={picks}
+              error={error}
+              onBack={() => edit(null)}
+              onSave={(choices, count, extras) => {
+                const { draft, original, row } = editing;
+                const live = findLaunchMenuItem(
+                  draft.brand.id,
+                  draft.item.id,
+                  catalogue,
+                );
+                if (
+                  original !== picks ||
+                  !live?.item.available ||
+                  live.item.pricePence !== draft.item.pricePence ||
+                  (row &&
+                    !rows.some(
+                      (r) => r.item.id === row.item.id && r.price === row.price,
+                    ))
+                ) {
+                  fail(
+                    "The menu or basket changed. Close and check your selection.",
+                  );
+                  return;
+                }
+                const next = draft.existing
+                  ? updateLaunchPick(
+                      picks,
+                      draft.existing.key,
+                      choices,
+                      count,
+                      extras,
+                      catalogue,
+                    )
+                  : addLaunchPick(
+                      picks,
+                      draft.brand.id,
+                      draft.item.id,
+                      choices,
+                      count,
+                      extras,
+                      catalogue,
+                    );
+                if (next === picks) {
+                  fail("Please check your choices and quantity.");
+                  return;
+                }
+                add(row ? [row] : [], next);
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+      {(!!rows.length || upgrade || !!topup.length) && (
         <>
           <button
             type="button"
@@ -226,14 +391,81 @@ export function SmartBasket({
           </button>
           {!closed && (
             <>
+              {upgrade && (
+                <button
+                  type="button"
+                  className="md-pair-both"
+                  onClick={() => start(upgrade)}
+                >
+                  Make it a meal · {dishTitle(upgrade.item)} · choose extras
+                  from {money(upgrade.option.pricePence!)} each
+                </button>
+              )}
+              {!!topup.length && (
+                <div className="md-gap-choice">
+                  <small>
+                    Closest fit before discounts · check your final total
+                  </small>
+                  <button
+                    className="md-pair-both"
+                    type="button"
+                    onClick={() => add(topup)}
+                  >
+                    Add{" "}
+                    {topup
+                      .map((r) => dishTitle(r.item) + " (" + r.brand.name + ")")
+                      .join(" + ")}{" "}
+                    · {money(topup.reduce((n, r) => n + r.price, 0))}
+                  </button>
+                  {topup.map((r) => (
+                    <details key={r.item.id}>
+                      <summary>{dishTitle(r.item)} food information</summary>
+                      <FoodInformation information={r.item.foodInformation} />
+                    </details>
+                  ))}
+                </div>
+              )}
               <div ref={panel} className="md-pair-grid">
                 {rows.map((row) => (
                   <article key={row.item.id}>
                     <div>
+                      <div className="md-rec-media">
+                        <img
+                          loading="lazy"
+                          alt=""
+                          width={48}
+                          height={44}
+                          src={
+                            approvedBrandLogos[
+                              row.brand.id === "skorch-burgers"
+                                ? "skorch"
+                                : row.brand.id
+                            ]
+                          }
+                        />
+                        {imageFor(dishTitle(row.item)) && (
+                          <figure>
+                            <img
+                              loading="lazy"
+                              width={84}
+                              height={58}
+                              alt=""
+                              src={imageFor(dishTitle(row.item))!}
+                            />
+                            <figcaption>Serving idea</figcaption>
+                          </figure>
+                        )}
+                      </div>
                       <small>
                         {row.brand.name} · {row.why}
                       </small>
                       <strong>{dishTitle(row.item)}</strong>
+                      {row.local && (
+                        <small>
+                          Popular in Luton · paid, fulfilled orders in the last
+                          30 days
+                        </small>
+                      )}
                       <details>
                         <summary>Food information</summary>
                         <FoodInformation
@@ -244,27 +476,30 @@ export function SmartBasket({
                     <button
                       type="button"
                       aria-label={
-                        "Add " +
+                        (row.custom ? "Customise " : "Add ") +
                         dishTitle(row.item) +
                         " from " +
                         row.brand.name +
-                        " for " +
+                        (row.custom ? " from " : " for ") +
                         money(row.price)
                       }
-                      onClick={() => add([row])}
+                      onClick={() =>
+                        row.custom ? start(row, row) : add([row])
+                      }
                     >
-                      + {money(row.price)}
+                      {row.custom ? "Choose · from " : "+ "}
+                      {money(row.price)}
                     </button>
                   </article>
                 ))}
               </div>
-              {!checkout && pair.length === 2 && (
+              {!checkout && pair.length === 2 && !topup.length && (
                 <button
                   type="button"
                   className="md-pair-both"
                   onClick={() => add(pair)}
                 >
-                  Add first two ·{" "}
+                  Add {pair.map((r) => dishTitle(r.item)).join(" + ")} ·{" "}
                   {money(pair.reduce((sum, r) => sum + r.price, 0))}
                 </button>
               )}

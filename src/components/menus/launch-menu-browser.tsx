@@ -35,7 +35,7 @@ import {
 } from "@/components/menus/launch-item-customiser";
 import type { LaunchCrossSelection } from "@/lib/launch-menu-upsells";
 import { SmartBasket } from "./smart-basket";
-import { addSuggestions } from "@/lib/smart-basket";
+import { addSuggestions, restorableSlot } from "@/lib/smart-basket";
 import { approvedBrandLogos, type ApprovedBrandId } from "@/lib/brand-logos";
 import { marketingBrands } from "@/lib/marketing-brands";
 import { getMealDeckMenuPage } from "@/lib/mealdeck-menu-seo";
@@ -149,6 +149,7 @@ export function LaunchMenuBrowser({
   const brandSelectorRef = useRef<HTMLElement>(null);
   useEffect(() => () => { postcodeGeneration.current += 1; }, []);
   const [orderMethod, setOrderMethod] = useState<OrderMethod | null>(null);
+  const restoreTime = useRef(false);
   const [orderContextReady, setOrderContextReady] = useState(false);
   useEffect(() => {
     try {
@@ -157,7 +158,11 @@ export function LaunchMenuBrowser({
         setOrderMethod(saved.method);
         const storedTime=sessionStorage.getItem("mealdeck-slot-v1");
         setTimingConfirmed(saved.asap && !storedTime);
-        if (storedTime && Number.isFinite(Date.parse(storedTime))) setLater(storedTime);
+        if (storedTime && Number.isFinite(Date.parse(storedTime)) &&
+            sessionStorage.getItem("mealdeck-checkout-fulfilment-v1")===saved.method) {
+          restoreTime.current = true;
+          setLater(storedTime);
+        }
       } else {
         sessionStorage.removeItem(ORDER_CONTEXT_KEY);
       }
@@ -190,6 +195,12 @@ export function LaunchMenuBrowser({
   }, []);
   useEffect(()=>{if (collectionPaused && orderMethod && orderMethod!=="delivery") setEditingMethod(true)},[collectionPaused,orderMethod]);
   const methodReady = orderMethod !== null && (!collectionPaused || orderMethod==="delivery") && (orderMethod !== "delivery" || (deliveryLive && verifiedPostcode !== null && verifiedPostcode === normaliseUkPostcode(deliveryPostcode)));
+  useEffect(() => {
+    if (restoreTime.current && methodReady && orderMethod && restorableSlot(later, options[orderMethod] ?? [])) {
+      restoreTime.current=false;
+      setTimingConfirmed(true);
+    }
+  }, [methodReady, orderMethod, later, options]);
   const menuReady = methodReady && timingConfirmed && !editingMethod && !editingTiming && !editingPostcode;
   useEffect(() => {
     if (menuReady && focusMenusAfterTiming.current) {
@@ -210,6 +221,7 @@ export function LaunchMenuBrowser({
     catch { /* Navigation remains usable without browser storage. */ }
   }
   function confirmTiming(time = "") {
+    restoreTime.current=false;
     setLater(time);
     try { sessionStorage.setItem("mealdeck-slot-v1",time); } catch { /* checked before navigation */ }
     if (!methodReady || !orderMethod) return;
@@ -244,6 +256,7 @@ export function LaunchMenuBrowser({
     postcodeGeneration.current += 1;
     setCheckingPostcode(false);
     if (method !== orderMethod) {
+      restoreTime.current=false;
       setLater("");
       setTimingConfirmed(false);
       setVerifiedPostcode(null);
@@ -261,6 +274,8 @@ export function LaunchMenuBrowser({
     postcodeGeneration.current += 1;
     focusMenusAfterTiming.current = false;
     setCheckingPostcode(false);
+    restoreTime.current=false;
+    setLater("");
     setOrderMethod(null);
     setTimingConfirmed(false);
     setVerifiedPostcode(null);
@@ -285,6 +300,7 @@ export function LaunchMenuBrowser({
   const basketRef = useRef<TimedLaunchBasket>(emptyTimedLaunchBasket());
   const picks = basket.picks;
   const [clearedPicks, setClearedPicks] = useState<TimedLaunchBasket | null>(null);
+  const [undoLine, setUndoLine] = useState<{before:TimedLaunchBasket;after:TimedLaunchBasket;label:string}|null>(null);
   const [draft, setDraft] = useState<LaunchItemDraft | null>(null);
   const [picksOpen, setPicksOpen] = useState(false);
   const [notice, setNotice] = useState<LaunchBasketUpdate | null>(null);
@@ -361,8 +377,10 @@ export function LaunchMenuBrowser({
     persistPicks(next);
   }
 
-  function updatePicks(next: LaunchMenuPick[]) {
+  function updatePicks(next: LaunchMenuPick[], label?:string) {
+    const before=expireTimedLaunchBasket(basketRef.current);
     acceptBasket(updateTimedLaunchBasket(basketRef.current, next));
+    setUndoLine(label && before.picks.length && next!==before.picks ? {before,after:basketRef.current,label}:null);
     if (next.length && menuReady && orderMethod) rememberOrderContext(orderMethod, true);
     setClearedPicks(null);
   }
@@ -474,7 +492,7 @@ export function LaunchMenuBrowser({
       );
       return;
     }
-    updatePicks(next);
+    updatePicks(next,draft.existing?"Edit":undefined);
     setNotice({
       message:
         draft.item.name + (draft.existing ? " updated in your basket." : " added to your basket."),
@@ -560,12 +578,12 @@ export function LaunchMenuBrowser({
   const basketPrice = launchMenuOfferBasketDisplayPrice(picks, catalogue);
   const suggestionsPanel = menuReady && publicMenu.ready && (
     <SmartBasket picks={picks} catalogue={catalogue} total={basketPrice.itemsSubtotalPence}
-      delivery={orderMethod === "delivery"} onAdd={(rows) => {
+      delivery={orderMethod === "delivery"} onAdd={(rows, configured) => {
         const live = expireTimedLaunchBasket(basketRef.current).picks;
         if (live !== picks) return false;
-        const next = addSuggestions(catalogue, live, rows);
+        const next = configured ?? addSuggestions(catalogue, live, rows);
         if (next === live) return false;
-        updatePicks(next);
+        updatePicks(next,"Basket update");
         return true;
       }} />
   );
@@ -633,6 +651,26 @@ export function LaunchMenuBrowser({
   const filteredMatches = activeMatchBrand ? otherMatches.filter(match => match.brand.id === activeMatchBrand) : otherMatches;
   const discoveryEntries = query ? filteredMatches.slice(0, matchLimit) : pairings;
   const pickProps = {
+    undoLabel: undoLine?.after === basket ? undoLine.label : "",
+    onUndoLine: () => {
+      if(!undoLine || basketRef.current!==undoLine.after) return;
+      const restored=expireTimedLaunchBasket(undoLine.before);
+      acceptBasket(restored);
+      setUndoLine(null);
+      setNotice({message:restored===undoLine.before?"Basket restored.":LAUNCH_BASKET_EXPIRY_NOTICE});
+    },
+    onSwap: (pick:LaunchMenuPick,id:string)=>{
+      const live=expireTimedLaunchBasket(basketRef.current).picks;
+      if(live!==picks || !publicMenu.ready || !live.includes(pick))return;
+      const original=findLaunchMenuItem(pick.brandId,pick.itemId,catalogue);
+      const other=original?.section.items.find(i=>i.id===id && i.available===true && canQuickAddLaunchItem(i));
+      if(!other || other.id===pick.itemId)return;
+      const remaining=live.filter(row=>row!==pick);
+      const next=addLaunchPick(remaining,pick.brandId,id,{},pick.quantity,[],catalogue);
+      if(next===remaining){setNotice({message:"Unable to swap. Check availability and quantity.",tone:"info"});return;}
+      updatePicks(next,"Swap");
+      setNotice({message:"Swapped for "+other.name+"."});
+    },
     picks,
     onClear: emptyBasket,
     onUndoClear: undoEmptyBasket,
@@ -640,14 +678,14 @@ export function LaunchMenuBrowser({
     storageStatus,
     onRetrySave: retrySave,
     onQuantity: (key: string, value: number) =>
-      updatePicks(setLaunchPickQuantity(expireTimedLaunchBasket(basketRef.current).picks, key, value)),
+      updatePicks(setLaunchPickQuantity(expireTimedLaunchBasket(basketRef.current).picks, key, value),"Quantity change"),
     onEdit: (pick: LaunchMenuPick) => {
       const entry = findLaunchMenuItem(pick.brandId, pick.itemId, catalogue);
       if (entry) openItem(entry, pick);
     },
     onRemove: (pick: LaunchMenuPick) => {
       const entry = findLaunchMenuItem(pick.brandId, pick.itemId, catalogue);
-      updatePicks(setLaunchPickQuantity(expireTimedLaunchBasket(basketRef.current).picks, pick.key, 0));
+      updatePicks(setLaunchPickQuantity(expireTimedLaunchBasket(basketRef.current).picks, pick.key, 0),"Removal");
       setNotice({ message: (entry?.item.name ?? "Item") + " removed from your basket." });
     },
   };

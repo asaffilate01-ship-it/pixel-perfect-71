@@ -9,6 +9,7 @@ import {
   MAX_LAUNCH_PICK_QUANTITY,
   MAX_LAUNCH_PICKS,
   findLaunchMenuItem,
+  canQuickAddLaunchItem,
   launchPickCount,
   launchItemGroups,
   type LaunchMenuPick,
@@ -65,6 +66,7 @@ export function LaunchBasket({
   onQuantity,
   onEdit,
   onRemove,
+  onSwap, undoLabel, onUndoLine,
   onClear,
   onUndoClear,
   canUndoClear,
@@ -74,6 +76,9 @@ export function LaunchBasket({
   picks: LaunchMenuPick[];
   onQuantity: (key: string, value: number) => void;
   onEdit: (pick: LaunchMenuPick) => void;
+  onSwap?: (pick:LaunchMenuPick,id:string)=>void;
+  undoLabel?:string;
+  onUndoLine?:()=>void;
   onRemove: (pick: LaunchMenuPick) => void;
   onClear: () => void;
   onUndoClear: () => void;
@@ -123,6 +128,7 @@ export function LaunchBasket({
 
   return (
     <div className="lmb-basket">
+      {undoLabel && <button type="button" className="lmb-undo-clear" onClick={onUndoLine}><RotateCcw size={16} aria-hidden="true"/> Undo {undoLabel.toLowerCase()}</button>}
       {picks.length === 0 ? (
         <div className="lmb-empty">
           <span className="lmb-empty-icon" aria-hidden="true">
@@ -207,6 +213,8 @@ export function LaunchBasket({
                   </li>
                 );
               const controlName = found.item.name + " from " + found.section.title;
+              const swaps = onSwap && canQuickAddLaunchItem(found.item) && !pick.crossSelections?.length && !Object.keys(pick.selections).length
+                ? found.section.items.filter(i=>i.id!==found.item.id && i.available===true && !i.promotion && canQuickAddLaunchItem(i)) : [];
               const price = basketPrice.lines[index]!;
               const groups = launchItemGroups(found.brand, found.item);
               const children = launchCrossSelectionSummaries(
@@ -333,6 +341,12 @@ export function LaunchBasket({
                     );
                   })}
 
+                  {swaps.length>0 && <label className="block text-sm font-semibold">Swap {found.item.name}
+                    <select className="mt-1 block min-h-11 w-full min-w-0 max-w-full rounded-xl border bg-white p-2" value="" onChange={e=>{if(e.target.value)onSwap?.(pick,e.target.value)}}>
+                      <option value="">Keep current item</option>
+                      {swaps.map(i=><option key={i.id} value={i.id}>{i.name} · {formatLaunchMenuPrice(i.pricePence)} each</option>)}
+                    </select>
+                  </label>}
                   <div className="lmb-item-actions">
                     <LaunchQuantityControl
                       quantity={pick.quantity}

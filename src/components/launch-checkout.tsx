@@ -1,4 +1,5 @@
 import { SmartBasket } from "./menus/smart-basket";
+import { ORDER_CONTEXT_KEY, encodeOrderContext } from "@/lib/mealdeck-order-session";
 import { addSuggestions, suggestedIds } from "@/lib/smart-basket";
 import { decodeTimedLaunchBasket, encodeTimedLaunchBasket, updateTimedLaunchBasket } from "@/lib/launch-basket-expiration";
 import {scheduledTimeLabel} from "@/lib/mealdeck-scheduled-orders";
@@ -10,7 +11,6 @@ import { includedVat } from "@/lib/luton-vat.mjs";
 import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
 import { CinemaEntry } from "@/components/marketing/cinema-entry";
 import "@/styles.mealdeck-staff-vouchers.css";
-import { ORDER_CONTEXT_KEY } from "@/lib/mealdeck-order-session";
 import { usePublicMenu } from "@/components/menus/use-public-menu";
 import { MilkcakeOfferTerms } from "@/components/menus/milkcake-offer-terms";
 import {
@@ -1484,6 +1484,7 @@ function LaunchCheckoutView({
     setIssue(null);
     try {
       sessionStorage.setItem(FULFILMENT_KEY, next);
+      sessionStorage.setItem(ORDER_CONTEXT_KEY, encodeOrderContext(next,true));
     } catch {
       /* Current-screen selection still works. */
     }
@@ -2309,12 +2310,12 @@ function LaunchCheckoutView({
                     <SmartBasket key={customerIdentity} checkout
                       memberToken={registered && checkoutMode === "member" ? getMealDeckCustomerAccessToken : undefined}
                       picks={picks} catalogue={catalogue} total={displayTotal}
-                      delivery={fulfilment === "delivery"} onAdd={(rows) => {
+                      delivery={fulfilment === "delivery"} onAdd={(rows, configured) => {
                         if (!browserBasketStillValid()) return false;
                         try {
                           const live = decodeTimedLaunchBasket(localStorage.getItem(LAUNCH_PICKS_STORAGE_KEY));
                           if (encodeLaunchPicks(live.picks) !== encodeLaunchPicks(picks)) return false;
-                          const next = addSuggestions(catalogue, picks, rows);
+                          const next = configured ?? addSuggestions(catalogue, picks, rows);
                           if (next === picks) return false;
                           const timed = updateTimedLaunchBasket(live, next);
                           localStorage.setItem(LAUNCH_PICKS_STORAGE_KEY, encodeTimedLaunchBasket(timed));

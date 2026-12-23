@@ -3,6 +3,7 @@ import { launchMenuBrands } from "../src/lib/launch-menu-catalogue";
 import { addLaunchPick } from "../src/lib/launch-menu-picks";
 import {
   suggestions,
+  restorableSlot,
   baseline,
   addSuggestions,
   defaults,
@@ -143,4 +144,71 @@ test("delivery gap, manual pairing and quantity caps", () => {
     })[0]?.item.id,
   ).toBe(target);
   expect(suggestions(menu, [], 0)).toEqual([]);
+});
+
+test("restore only a still offered future time", () => {
+  const time = "2026-12-23T22:30:00.000Z";
+  const now = Date.parse(time) - 3600000;
+  expect(restorableSlot(time, [time], now)).toBe(true);
+  expect(restorableSlot(time, [], now)).toBe(false);
+  expect(restorableSlot(time, [time], now + 3600000)).toBe(false);
+  expect(restorableSlot("bad", ["bad"], now)).toBe(false);
+});
+
+test("a configured main can follow fries but cannot bypass the customiser", () => {
+  const brand = menu.find((b) => b.id === "skorch-burgers")!;
+  const items = brand.sections.flatMap((s) => s.items);
+  const fries = items.find((i) => i.name === "Fries")!;
+  const burger = items.find((i) =>
+    i.optionGroupIds.some((g) => g.endsWith("make-it-a-meal")),
+  )!;
+  const basket = addLaunchPick([], brand.id, fries.id, {}, 1, [], menu);
+  const info = {
+    ...baseline,
+    rules: { ...defaults, links: [[fries.id, burger.id] as [string, string]] },
+    popular: [burger.id],
+  };
+  const rows = suggestions(menu, basket, 0, info, [], true, [], "visual");
+  expect(rows[0]?.item.id).toBe(burger.id);
+  expect(rows[0]?.custom).toBe(true);
+  expect(rows[0]?.local).toBe(true);
+  expect(addSuggestions(menu, basket, [rows[0]!])).toBe(basket);
+  expect(
+    suggestions(menu, basket, 0, baseline, [], true, [], "visual").some(
+      (x) => x.local,
+    ),
+  ).toBe(false);
+});
+test("delivery chooses a closer pair than a more expensive single and respects limits", () => {
+  const copy = structuredClone(menu);
+  const candidates = suggestions(copy, picks, 0);
+  const keep = candidates.map((r) => r.item.id);
+  for (const b of copy)
+    for (const s of b.sections)
+      for (const item of s.items) {
+        const index = keep.indexOf(item.id);
+        if (index >= 0) item.pricePence = [100, 150, 299][index]!;
+        else if (item.id !== first.id) item.available = false;
+      }
+  const best = suggestions(copy, picks, 250, baseline, [], false, [], "topup");
+  expect(best.map((r) => r.price).sort()).toEqual([100, 150]);
+  expect(addSuggestions(copy, picks, best)).toHaveLength(3);
+  expect(
+    suggestions(
+      copy,
+      picks,
+      250,
+      { ...baseline, rules: { ...defaults, limit: 1 } },
+      [],
+      false,
+      [],
+      "topup",
+    ).length,
+  ).toBeLessThan(2);
+  expect(suggestions(copy, picks, 0, baseline, [], true, [], "topup")).toEqual(
+    [],
+  );
+  expect(
+    suggestions(copy, picks, 999, baseline, [], false, [], "topup"),
+  ).toEqual([]);
 });
