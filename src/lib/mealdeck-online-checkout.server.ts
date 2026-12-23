@@ -359,7 +359,12 @@ export async function readOnlineCheckoutStatus(
         localDeliveryReady = false;
       }
     }
-    const controlled = env["MEALDECK_TRADING_CONTROLS"] === "enabled";
+    // The independent Luton installation has the gate migration. Other installations opt in.
+    const controlled =
+      env["MEALDECK_TRADING_CONTROLS"] === "enabled" ||
+      (env["MEALDECK_TRADING_CONTROLS"] === undefined &&
+        clients.config.tenantId === "94f97f02-70ec-445a-87a4-b51c0956d193" &&
+        clients.config.locationId === "a0ba64ac-e268-44d3-8345-fce8d24999b6");
     let methods: ("pickup"|"curbside"|"delivery")[] = localDeliveryReady ? ["pickup","curbside","delivery"] : ["pickup","curbside"];
     if (controlled && available && clients.service) {
       const gate = await rpc(clients.service, "md_trade_gate", scope);
@@ -856,7 +861,7 @@ export async function handleOnlineCheckoutRequest(
     }
     // Inspect the actor-scoped canonical order, not browser input. A pending
     // order is not a payment: no Stripe session exists until this guard passes.
-    if (env["MEALDECK_TRADING_CONTROLS"] === "enabled" && !whatsappRecovery) {
+    if (status.tradingControls && !whatsappRecovery) {
       const fresh = await readOnlineCheckoutStatus(env, fetcher, customerId);
       if (!fresh.available || !fresh.fulfilments.some(method => method === order.fulfilment))
         throw newOrderingUnavailable(fresh);

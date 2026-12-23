@@ -7,10 +7,6 @@ import {
   type Reading,
 } from "@/lib/trading-clock";
 import { opsRpc, getMealDeckOpsClient } from "@/lib/mealdeck-ops-browser";
-import {
-  readMenuPublicationContext,
-  setMenuVisibilityChecked,
-} from "@/lib/mealdeck-menu-publication";
 import type { OpsMenuItem } from "@/lib/mealdeck-ops-types";
 import { CheckoutLaunchSettings } from "./checkout-launch-settings";
 import { DealReview } from "./deal-review";
@@ -197,38 +193,20 @@ export function TradingDesk({
     )
       return;
     setSaving(true);
-    let done = 0;
     try {
-      const scope = { tenantId, locationId };
-      const contexts = await Promise.all(
-        items.map(async (p) => {
-          const ctx = await readMenuPublicationContext(scope, p.item_id);
-          if (
-            !ctx.item.active ||
-            ctx.item.visible !== p.visible ||
-            ctx.item.item_name !== p.item_name ||
-            ctx.item.brand_id !== p.brand_id
-          )
-            throw Error();
-          return ctx;
-        }),
-      );
-      for (const ctx of contexts) {
-        await setMenuVisibilityChecked(scope, ctx, visible);
-        done++;
-      }
+      const done = await opsRpc<number>("md_trade_stock", {
+        ...params,
+        p_items: items.map((item) => ({ id: item.item_id, brand: item.brand_id, name: item.item_name })),
+        p_visible: visible,
+      });
+      if (done !== items.length) throw Error();
       message(
         "Confirmed " +
           done +
           " website stock updates. Verify marketplace publication separately.",
       );
     } catch {
-      message(
-        done +
-          " of " +
-          items.length +
-          " confirmed. Stopped. Refresh and check remaining items.",
-      );
+      message("Stock update unconfirmed. Check two-step verification and refresh stock before retrying.");
     } finally {
       check([]);
       await products.refetch();

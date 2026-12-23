@@ -106,7 +106,7 @@ async function main() {
     }
   }
   await Promise.all(
-    rows.map(async (row) => {
+    rows.filter(row => row.channel !== "collection" && row.channel !== "delivery").map(async (row) => {
       const res = await fetch(config.url + "/rest/v1/rpc/md_trade", {
         method: "POST",
         redirect: "error",
