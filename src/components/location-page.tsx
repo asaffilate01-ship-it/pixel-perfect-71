@@ -128,7 +128,7 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
             <h2>Local first.</h2>
             <p>
               {isLuton
-                ? "Collection and kerbside at 314–318 Selbourne Road · Free delivery within 4 km of LU4 8NU on £15+ after discounts, when offered at checkout"
+                ? "Collection and kerbside at 314–318 Selbourne Road · Free delivery within 3 miles of LU4 8NU on £30+ after discounts, when offered at checkout"
                 : areas.join(" · ")}
             </p>
           </article>
@@ -138,7 +138,7 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
             <h2>{isLuton ? "Collection · Kerbside · Free delivery" : fulfilment}</h2>
             <p>
               {isLuton
-                ? "Order from the five Luton menus for free local delivery, collection or kerbside. Eligible direct delivery is within 4 km of LU4 8NU, for orders of £15 or more after discounts; checkout confirms postcode, kitchen and driver availability. The delivery estimate is normally within 60 minutes. Member loyalty requires a verified account."
+                ? "Order from the five Luton menus for free local delivery, collection or kerbside. Eligible direct delivery is within 3 miles of LU4 8NU, for orders of £30 or more after discounts; checkout confirms postcode, kitchen and driver availability. The delivery estimate is normally within 60 minutes. Member loyalty requires a verified account."
                 : `${town} is coming in a future deck. Luton ordering is available when its kitchen is open; no orders are accepted here yet.`}
             </p>
           </article>
@@ -150,7 +150,7 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
               <p className="md-kicker md-kicker-light">Luton · Delivery / collection / kerbside</p>
               <h2>314–318 Selbourne Road, Luton, LU4 8NU</h2>
               <p>
-                Free local delivery is offered within 4 km of LU4 8NU for £15+ after discounts when
+                Free local delivery is offered within 3 miles of LU4 8NU for £30+ after discounts when
                 available at checkout. Collection and kerbside remain options during kitchen opening
                 hours.
               </p>
@@ -163,7 +163,7 @@ export function LocationPage({ town, intro, hours, fulfilment, areas, includeCaf
                 <MapPin /> Kerbside
               </span>
               <span>
-                <Bike /> Free delivery · 4 km
+                <Bike /> Free delivery · 3 miles
               </span>
             </div>
           </section>

@@ -77,7 +77,7 @@ function OffersPage() {
                 <span><Bike size={18} aria-hidden="true" /> Local delivery</span>
               </div>
               <p className="md-offers-detail-small">
-                Free direct delivery is offered within 4 km of LU4 8NU for orders of £15 or more after discounts.
+                Free direct delivery is offered within 3 miles of LU4 8NU for orders of £30 or more after discounts.
                 {" "}Kitchen opening, menu availability and eligible fulfilment are confirmed at checkout.
                 See the{" "}
                 <Link to="/delivery-terms" className="md-offers-text-link">

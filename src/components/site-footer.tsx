@@ -73,7 +73,7 @@ export function SiteFooter() {
             <LutonSpecialOpenings as="p" />
             <LutonTodayHours variant="footer" />
             <p>Order direct for collection, kerbside or eligible local delivery during opening hours.</p>
-            <p>Free direct delivery within 4 km of LU4 8NU on orders of £15+ after discounts. Check current availability at checkout.</p>
+            <p>Free direct delivery within 3 miles of LU4 8NU on orders of £30+ after discounts. Check current availability at checkout.</p>
             <WhatsAppOrderLink className="md-whatsapp-soon" />
           </div>
         </div>
@@ -113,6 +113,7 @@ export function SiteFooter() {
                   key={id}
                   className="md-app-logo"
                   href={orderUrl}
+                  target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Order MealDeck Luton on ${name}`}
                 >

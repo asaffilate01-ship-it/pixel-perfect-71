@@ -6,20 +6,20 @@ const source = (path: string) =>
 const uberStore = "https://www.ubereats.com/gb/store/meal-deck-luton/IWmoPuRPWUW1kbGPDpKswg?diningMode=DELIVERY";
 
 describe("MealDeck Luton real ordering channels", () => {
-  test("advertises the approved 4 km and £15 direct delivery policy even when the kitchen is closed", () => {
+  test("advertises the approved 3 miles and £30 direct delivery policy even when the kitchen is closed", () => {
     const footer = source("src/components/site-footer.tsx");
     const home = source("src/routes/index.tsx");
     const offers = source("src/routes/offers.tsx");
     const luton = source("src/routes/luton.tsx");
     const terms = source("src/routes/delivery-terms.tsx");
 
-    expect(footer).toContain("Free direct delivery within 4 km of LU4 8NU on orders of £15+ after discounts.");
+    expect(footer).toContain("Free direct delivery within 3 miles of LU4 8NU on orders of £30+ after discounts.");
     expect(home).toContain("Free local delivery · Check availability");
-    expect(home).toContain("£15+ after discounts");
-    expect(offers).toContain("Free direct delivery is offered within 4 km of LU4 8NU");
+    expect(home).toContain("£30+ after discounts");
+    expect(offers).toContain("Free direct delivery is offered within 3 miles of LU4 8NU");
     expect(luton).toContain("subject to checkout availability");
-    expect(terms).toContain("£15.00");
-    expect(terms).toContain("4 km straight-line radius");
+    expect(terms).toContain("£30.00");
+    expect(terms).toContain("3-mile straight-line radius");
     expect(footer).not.toContain("Delivery · Coming soon");
     expect(home).not.toContain("Delivery · Coming soon");
     expect(luton).not.toContain("Delivery currently unavailable");
@@ -27,12 +27,13 @@ describe("MealDeck Luton real ordering channels", () => {
   });
 
   test("never mistakes permanent service policy for a live authorisation to take payment", () => {
-    const live = source("src/components/own-driver-offer-banner.tsx");
+    const live = source("src/lib/mealdeck-public-delivery-status.ts");
+    expect(source("src/components/own-driver-offer-banner.tsx")).toContain("readPublicDeliveryAvailability");
     const home = source("src/routes/index.tsx");
     const terms = source("src/routes/delivery-terms.tsx");
-    expect(live).toContain('fetch("/api/checkout"');
-    expect(live).toContain('result["available"] === true');
-    expect(live).toContain('result["fulfilments"].includes("delivery")');
+    expect(live).toContain('fetcher("/api/checkout"');
+    expect(live).toContain('status["available"] === true');
+    expect(live).toContain('status["fulfilments"].includes("delivery")');
     expect(home).toContain("The kitchen and driver must be accepting deliveries at checkout.");
     expect(terms).toContain("when delivery is shown as available at checkout");
   });
@@ -44,9 +45,13 @@ describe("MealDeck Luton real ordering channels", () => {
       "src/components/site-footer.tsx",
     ]) {
       const content = source(path);
-      expect(content).toContain(uberStore);
-      expect(content).toContain('target="_blank"');
-      expect(content).toContain('rel="noopener noreferrer"');
+      expect(source("src/lib/mealdeck-marketplace-listings.ts")).toContain(uberStore);
+      if (!path.endsWith("site-footer.tsx")) expect(content).toContain("<MarketplacePresence");
+      const links = path.endsWith("site-footer.tsx") ? content : source("src/components/marketing/marketplace-presence.tsx");
+      expect(links).toContain("MEALDECK_LUTON_MARKETPLACE_LISTINGS");
+      expect(links).toContain("href={orderUrl}");
+      expect(links).toContain('target="_blank"');
+      expect(links).toContain('rel="noopener noreferrer"');
       expect(content).not.toContain("Six Car Hire");
     }
     expect(source("src/routes/luton.tsx")).toContain("Uber Eats");

@@ -85,7 +85,7 @@ function FirstOrderExplainer() {
               ))}
             </dl>
             <p className="md-first-launch-note">
-              {hold ? deliveryHoldNotice : "Guests and members welcome. Free local delivery within 4 km on £15+ after discounts, subject to live availability at checkout."}
+              {hold ? deliveryHoldNotice : "Guests and members welcome. Free local delivery within 3 miles on £30+ after discounts, subject to live availability at checkout."}
             </p>
           </div>
           <Link to="/menus" className="md-btn md-btn-red">
@@ -142,7 +142,7 @@ function FirstOrderExplainer() {
           </div>
           {delivery && (
             <p className="md-first-delivery-notice" role="status">
-              Free local delivery is offered within 4 km of LU4 8NU on £15+ after discounts.
+              Free local delivery is offered within 3 miles of LU4 8NU on £30+ after discounts.
               Enter your postcode at checkout to confirm live kitchen and driver availability.{" "}
               <Link to="/menus">Browse menus</Link>.
             </p>
@@ -173,7 +173,7 @@ function FirstOrderExplainer() {
               <p>
                 Choose how you want to receive your order at checkout.{" "}
                 {delivery
-                  ? "Enter your postcode and delivery address. Free local delivery is subject to the 4 km area, £15 minimum after discounts and live kitchen and driver availability."
+                  ? "Enter your postcode and delivery address. Free local delivery is subject to the 3-mile area, £30 minimum after discounts and live kitchen and driver availability."
                   : kerbside
                     ? "Tell us the car make, colour and last four characters of its registration so we can find you."
                     : "Choose collection from our Luton kitchen. You won’t be asked for a delivery address."}

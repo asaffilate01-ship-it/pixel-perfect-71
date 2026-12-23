@@ -84,7 +84,7 @@ const steps = [
   {
     n: "01",
     title: "Choose your order method",
-    copy: "Choose delivery within our eligible 4 km Luton area, collection or kerbside. Checkout confirms availability.",
+    copy: "Choose delivery within our eligible 3-mile Luton area, collection or kerbside. Checkout confirms availability.",
   },
   { n: "02", title: "Mix your cuisines", copy: "Build one basket from different MealDeck brands." },
   {
@@ -172,7 +172,7 @@ function LandingPage() {
               </div>
               <MarketplacePresence />
               {!hold && <p className="md-hero-soon">
-                Free direct delivery within 4 km of LU4 8NU on £15+ after discounts, subject to postcode and live availability checks.
+                Free direct delivery within 3 miles of LU4 8NU on £30+ after discounts, subject to postcode and live availability checks.
               </p>}
               <div className="md-hero-proof">
                 <span>
@@ -196,7 +196,7 @@ function LandingPage() {
             <span>ORDER DIRECT.</span>
             <strong>
               Five menus. One order.{" "}
-              {hold ? "Pickup and kerbside in Luton." : "Free Luton local delivery (4 km, £15+), collection and kerbside."}
+              {hold ? "Pickup and kerbside in Luton." : "Free Luton local delivery (3 miles, £30+), collection and kerbside."}
             </strong>
           </div>
           <div className="md-direct-grid">
@@ -328,7 +328,7 @@ function LandingPage() {
               <Bike />
               <h3>{deliveryLive ? "Free local delivery · Available now" : "Free local delivery · Check availability"}</h3>
               <p>
-                MealDeck offers free own-driver delivery within 4 km of LU4 8NU for £15+ after discounts. The kitchen and driver must be accepting deliveries at checkout. The order page shows progress; live driver GPS tracking is not yet available.
+                MealDeck offers free own-driver delivery within 3 miles of LU4 8NU for £30+ after discounts. The kitchen and driver must be accepting deliveries at checkout. The order page shows progress; live driver GPS tracking is not yet available.
               </p>
             </article>}
             <article>
@@ -379,7 +379,7 @@ function LandingPage() {
               </p>
               <h3>314–318 Selbourne Road, Luton, LU4 8NU</h3>
               <p>
-                {hold ? "Order online during kitchen opening hours." : "Order online during kitchen opening hours. Free direct delivery within 4 km with £15 payable after discounts, subject to live availability at checkout."}
+                {hold ? "Order online during kitchen opening hours." : "Order online during kitchen opening hours. Free direct delivery within 3 miles with £30 payable after discounts, subject to live availability at checkout."}
               </p>
             </div>
             <Link to="/menus" className="md-btn md-btn-yellow">

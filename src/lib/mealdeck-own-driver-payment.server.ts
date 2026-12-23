@@ -51,7 +51,7 @@ export async function verifyOwnDriverPayment({
   if (shortfall > 0) {
     throw new CheckoutProblem(
       "minimum_delivery_order",
-      `Your payable total is £${(shortfall / 100).toFixed(2)} short of free delivery. Add food to reach £15 after discounts, or choose collection.`,
+      `Your payable total is £${(shortfall / 100).toFixed(2)} short of free delivery. Add food to reach £30 after discounts, or choose collection.`,
     );
   }
   try {

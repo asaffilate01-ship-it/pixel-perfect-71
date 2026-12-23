@@ -60,24 +60,24 @@ describe("MealDeck own-driver delivery safeguards", () => {
       parseOwnDriverAddress({ postcode: "LU4 8NU", doorNumber: "12", roadName: "Road\u202e" }),
     ).toBeNull();
   });
-  test("November £15 minimum uses payable food after discounts, not original price", () => {
+  test("November £30 minimum uses payable food after discounts, not original price", () => {
     const november = "2026-11-09T18:00:00Z";
-    expect(ownDriverShortfallPence(1499, november)).toBe(1);
-    expect(ownDriverShortfallPence(999, november)).toBe(501);
-    expect(ownDriverShortfallPence(1500, november)).toBe(0);
-    expect(ownDriverShortfallPence(2000, november)).toBe(0);
+    expect(ownDriverShortfallPence(2999, november)).toBe(1);
+    expect(ownDriverShortfallPence(999, november)).toBe(2001);
+    expect(ownDriverShortfallPence(3000, november)).toBe(0);
+    expect(ownDriverShortfallPence(2000, november)).toBe(1000);
     expect(ownDriverShortfallPence(-1, november)).toBeNull();
   });
-  test("free own-driver delivery stays £15 after discounts through December and January", () => {
+  test("free own-driver delivery stays £30 after discounts through December and January", () => {
     for (const at of ["2026-12-01T18:00:00Z", "2027-01-11T18:00:00Z"]) {
-      expect(ownDriverShortfallPence(999, at)).toBe(501);
-      expect(ownDriverShortfallPence(1000, at)).toBe(500);
-      expect(ownDriverShortfallPence(1499, at)).toBe(1);
-      expect(ownDriverShortfallPence(1500, at)).toBe(0);
+      expect(ownDriverShortfallPence(999, at)).toBe(2001);
+      expect(ownDriverShortfallPence(1000, at)).toBe(2000);
+      expect(ownDriverShortfallPence(2999, at)).toBe(1);
+      expect(ownDriverShortfallPence(3000, at)).toBe(0);
     }
   });
-  test("4 km radius has a precise boundary", () => {
-    expect(OWN_DRIVER_RADIUS_METRES).toBe(4000);
+  test("3-mile radius has a precise boundary", () => {
+    expect(OWN_DRIVER_RADIUS_METRES).toBeCloseTo(4828.032, 3);
     expect(postcodeDistanceMetres(coords, coords)).toBe(0);
     expect(
       postcodeDistanceMetres(coords, { ...coords, latitude: coords.latitude + 0.02 }),
@@ -112,20 +112,20 @@ describe("MealDeck own-driver delivery safeguards", () => {
     expect(calls).toBe(0);
   });
 
-  test("4 km boundary accepts 3,999 m and refuses 4,003 m from the verified local store", async () => {
+  test("Expanded boundary accepts 3,999 m and 4,003 m from the verified local store", async () => {
     const inside = await checkOwnDriverArea("LU5 5TB", offline);
     expect(inside).toMatchObject({ eligible: true, distanceMetres: 3999, source: "local_store" });
     const outside = await checkOwnDriverArea("LU2 9ER", offline);
-    expect(outside).toMatchObject({ eligible: false, distanceMetres: 4003, source: "local_store" });
+    expect(outside).toMatchObject({ eligible: true, distanceMetres: 4003, source: "local_store" });
     const newlyEligible = await checkOwnDriverArea("LU4 0PR", offline);
     expect(newlyEligible).toMatchObject({ eligible: true, distanceMetres: 3002 });
   });
 
-  test("a real LU postcode at 3,954 m now qualifies but a farther postcode does not", async () => {
+  test("a real LU postcode at 3,954 m now qualifies as does a postcode just beyond four kilometres", async () => {
     const close = await checkOwnDriverArea("LU2 9BL", offline);
     expect(close).toMatchObject({ eligible: true, distanceMetres: 3954, source: "local_store" });
     const far = await checkOwnDriverArea("LU2 9ER", offline);
-    expect(far.eligible).toBe(false);
+    expect(far.eligible).toBe(true);
   });
 
   test("non-existent LU postcode with lookup down is never approved", async () => {

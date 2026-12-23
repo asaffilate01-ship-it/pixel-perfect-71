@@ -23,6 +23,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: HubRise KDS protocol, connection and signed callback fixtures
         run: node --import tsx --test tools/hubrise-kds/*.test.mjs tools/hubrise-kds/*.test.mts
+      - name: Smart basket, stock, expiry and checkout validation
+        run: bun test tests/smart-basket.test.ts
       - name: Canonical delivery postcode readback and rejection copy
         run: bun test tests/mealdeck-delivery-postcode-notice.test.ts
       - name: Bank statement intake regressions and lint

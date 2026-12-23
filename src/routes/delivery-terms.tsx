@@ -9,7 +9,7 @@ export const Route = createFileRoute("/delivery-terms")({
     seo({
       title: "Free Luton Delivery — Terms & Conditions | MealDeck",
       description:
-        "MealDeck Luton free own-driver delivery terms: available postcodes within 4 km of LU4 8NU, £15 minimum after discounts, delivery times and address requirements.",
+        "MealDeck Luton free own-driver delivery terms: available postcodes within 3 miles of LU4 8NU, £30 minimum after discounts, delivery times and address requirements.",
       path: "/delivery-terms",
     }),
   component: DeliveryTermsPage,
@@ -30,7 +30,7 @@ function DeliveryTermsPage() {
 
           <h2>Where do we deliver?</h2>
           <p>
-            Eligible destination postcodes must be within a 4 km straight-line radius of LU4 8NU.
+            Eligible destination postcodes must be within a 3-mile straight-line radius of LU4 8NU.
             We check the postcode area using postcode coordinates, not driving distance. Enter your
             full postcode at checkout to check whether your address qualifies. If it is outside our
             current area, you can choose collection or kerbside pickup instead.
@@ -38,7 +38,7 @@ function DeliveryTermsPage() {
 
           <h2>Minimum order and delivery fee</h2>
           <p>
-            Delivery is free (£0 delivery charge) with a minimum payable order total of £15.00
+            Delivery is free (£0 delivery charge) with a minimum payable order total of £30.00
             <strong> after all discounts and offers</strong>. This minimum is checked after any active discount, not against the original menu
             subtotal. If your final total is lower, add more items or choose collection or
             kerbside pickup, which have no delivery minimum.

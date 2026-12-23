@@ -20,29 +20,29 @@ const quote = {
 };
 
 describe("MealDeck ongoing free own-driver delivery policy", () => {
-  test("£15 after discounts and £0 delivery persist after 30 November without a calendar switch", () => {
+  test("£30 after discounts and £0 delivery persist after 30 November without a calendar switch", () => {
     for (const at of [nov, dec, jan, "2027-07-09T12:00:00Z"]) {
       const policy = mealDeckDeliveryPolicy(at);
       expect(policy).toMatchObject({
         phase: "own_driver_free",
-        minimumFoodPence: 1500,
+        minimumFoodPence: 3000,
         deliveryFeeMode: "free",
       });
-      expect(ownDriverShortfallPence(1499, at)).toBe(1);
-      expect(ownDriverShortfallPence(1500, at)).toBe(0);
+      expect(ownDriverShortfallPence(2999, at)).toBe(1);
+      expect(ownDriverShortfallPence(3000, at)).toBe(0);
       const priced = priceMealDeckDelivery({
         fulfilmentAtIso: at,
-        foodAfterDiscountPence: 1500,
+        foodAfterDiscountPence: 3000,
         // An unrelated courier quote must never add a surprise fee to own delivery.
         trustedCourierQuote: { ...quote, amountPence: 999 },
       });
       expect(priced).toEqual({
         ready: true,
         phase: "own_driver_free",
-        minimumFoodPence: 1500,
-        foodPence: 1500,
+        minimumFoodPence: 3000,
+        foodPence: 3000,
         deliveryPence: 0,
-        payablePence: 1500,
+        payablePence: 3000,
         quoteId: null,
         courier: null,
       });
@@ -52,12 +52,12 @@ describe("MealDeck ongoing free own-driver delivery policy", () => {
   test("a delivery minimum applies to discounted food rather than courier fees", () => {
     expect(priceMealDeckDelivery({
       fulfilmentAtIso: dec,
-      foodAfterDiscountPence: 1499,
+      foodAfterDiscountPence: 2999,
       trustedCourierQuote: quote,
     })).toEqual({
       ready: false,
       reason: "below_minimum",
-      minimumFoodPence: 1500,
+      minimumFoodPence: 3000,
       shortfallPence: 1,
       phase: "own_driver_free",
     });
@@ -122,7 +122,7 @@ describe("MealDeck ongoing free own-driver delivery policy", () => {
     expect(jsx).toContain('status?.fulfilments?.includes("delivery") === true');
     expect(jsx).toContain("deliveryArea?.eligible === true");
     expect(jsx).toContain("ownDriverShortfallPence(displayTotal)");
-    expect(jsx).toContain("£15 minimum after discounts");
+    expect(jsx).toContain("£30 minimum after discounts");
     expect(jsx).toContain("Free delivery");
     expect(jsx).not.toContain("From 1 December");
     expect(jsx).not.toContain("needsCourierFeeQuote");
