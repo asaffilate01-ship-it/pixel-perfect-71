@@ -1,3 +1,4 @@
+import { nextKitchenOpening } from "@/lib/trading-clock";
 import { SmartBasket } from "./menus/smart-basket";
 import { ORDER_CONTEXT_KEY, encodeOrderContext } from "@/lib/mealdeck-order-session";
 import { addSuggestions, suggestedIds } from "@/lib/smart-basket";
@@ -285,6 +286,10 @@ function KitchenAvailabilityNotice({
   if (!current) {
     heading = "We can't confirm ordering availability";
     message = "Check your connection to see the latest availability.";
+  } else if (!available && nextKitchenOpening(status.openingOffer?.serverNow)) {
+    tone = "closed";
+    heading = "The Luton kitchen is closed";
+    message = nextKitchenOpening(status.openingOffer?.serverNow) + " Check back then for available times.";
   } else if (status.closedToday === true) {
     tone = "closed";
     heading = "MealDeck Luton is closed today";
@@ -936,6 +941,8 @@ function LaunchCheckoutView({
   const [requestedSlot,setRequestedSlot] = useState("");
   const scheduling=Boolean(status?.scheduleEnabled && !groupExpected && !groupCheckout && !whatsAppCheckout && paymentChoice==="host");
   const times=scheduling && fulfilment && status ? (status.scheduleTimes?.[fulfilment] ?? []).map(fulfilmentAt=>({fulfilmentAt})) : [];
+  const timingAvailable = statusCurrent && orderingAvailable && !!fulfilment &&
+    status?.fulfilments?.includes(fulfilment) === true;
   const timingValid=!requestedSlot || times.some(s=>s.fulfilmentAt===requestedSlot);
 
   const canCheckout =
@@ -2258,7 +2265,7 @@ function LaunchCheckoutView({
                   >
                     <button
                       type="button"
-                      disabled={busy || !status?.fulfilments?.includes("pickup")}
+                      disabled={busy || !orderingAvailable || !status?.fulfilments?.includes("pickup")}
                       aria-pressed={fulfilment === "pickup"}
                       onClick={() => chooseFulfilment("pickup")}
                     >
@@ -2269,7 +2276,7 @@ function LaunchCheckoutView({
                     </button>
                     <button
                       type="button"
-                      disabled={busy || !status?.fulfilments?.includes("curbside")}
+                      disabled={busy || !orderingAvailable || !status?.fulfilments?.includes("curbside")}
                       aria-pressed={fulfilment === "curbside"}
                       onClick={() => chooseFulfilment("curbside")}
                     >
@@ -2279,7 +2286,7 @@ function LaunchCheckoutView({
                       {fulfilment === "curbside" && <Check size={17} />}
                     </button>
                   </div>
-                  {!hold && status?.fulfilments?.includes("delivery") && (
+                  {!hold && orderingAvailable && status?.fulfilments?.includes("delivery") && (
                     <button
                       className="md-checkout-delivery"
                       type="button"
@@ -2332,7 +2339,10 @@ function LaunchCheckoutView({
                         } catch { return false; }
                       }} />
                   )}
-                  {fulfilment && <div className="md-checkout-timing" aria-label="When would you like your order?">
+                  {fulfilment && !timingAvailable && orderingAvailable && (
+                    <p role="status" className="md-checkout-muted">This order method is unavailable. Choose an available method to see times.</p>
+                  )}
+                  {timingAvailable && <div className="md-checkout-timing" aria-label="When would you like your order?">
                     <h3>When would you like your order?</h3>
                     {(scheduling && times.length>0) || requestedSlot ? <label>Schedule for later · Today · UK time
                       <select className="block min-h-11 w-full rounded-lg border p-2" value={requestedSlot} disabled={busy}

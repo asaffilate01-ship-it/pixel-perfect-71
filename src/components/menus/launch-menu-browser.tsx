@@ -1,4 +1,4 @@
-import { deliveryClosureLabel } from "@/lib/trading-clock";
+import { deliveryClosureLabel, nextKitchenOpening } from "@/lib/trading-clock";
 import { scheduledTimeLabel } from "@/lib/mealdeck-scheduled-orders";
 import {FamilyDeck} from "./family-deck";
 import {dishTitle} from "@/lib/deck-discovery";
@@ -179,25 +179,31 @@ export function LaunchMenuBrowser({
   const [later,setLater]=useState("");
   const slots=orderMethod ? options[orderMethod] ?? [] : [];
   const [deliveryReason, setDeliveryReason] = useState("");
+  const [timingChecked,setTimingChecked]=useState(false);
+  const [nextOpening,setNextOpening]=useState("");
   const [collectionPaused, setCollectionPaused] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     async function check() {
       try {
         const res = await fetch("/api/checkout", {signal:controller.signal,credentials:"omit",cache:"no-store"});
-        if (!res.ok) { setDeliveryReason(""); setOptions({}); return; }
+        if (!res.ok) { setTimingChecked(false); setDeliveryReason(""); setOptions({}); return; }
         const s = await res.json();
+        if(controller.signal.aborted)return;
+        setTimingChecked(true);
         setDeliveryReason(deliveryClosureLabel(s.openingOffer?.serverNow));
         setOptions(s.available && s.scheduleEnabled ? s.scheduleTimes ?? {} : {});
-        setCollectionPaused(s.tradingControls === true && Array.isArray(s.fulfilments) && !s.fulfilments.includes("pickup"));
-      } catch { if(!controller.signal.aborted) { setDeliveryReason(""); setOptions({}); } }
+        const closed = s.available === false ? nextKitchenOpening(s.openingOffer?.serverNow) : "";
+        setNextOpening(closed);
+        setCollectionPaused(!!closed || (s.tradingControls === true && (s.available !== true || !Array.isArray(s.fulfilments) || !s.fulfilments.includes("pickup"))));
+      } catch { if(!controller.signal.aborted) { setTimingChecked(false); setDeliveryReason(""); setOptions({}); } }
     }
     void check();
     const timer = setInterval(check, 30000);
     return () => { controller.abort(); clearInterval(timer); };
   }, []);
   useEffect(()=>{if (collectionPaused && orderMethod && orderMethod!=="delivery") setEditingMethod(true)},[collectionPaused,orderMethod]);
-  const methodReady = orderMethod !== null && (!collectionPaused || orderMethod==="delivery") && (orderMethod !== "delivery" || (deliveryLive && verifiedPostcode !== null && verifiedPostcode === normaliseUkPostcode(deliveryPostcode)));
+  const methodReady = timingChecked && orderMethod !== null && (!collectionPaused || orderMethod==="delivery") && (orderMethod !== "delivery" || (deliveryLive && verifiedPostcode !== null && verifiedPostcode === normaliseUkPostcode(deliveryPostcode)));
   useEffect(() => {
     if (restoreTime.current && methodReady && orderMethod && restorableSlot(later, options[orderMethod] ?? [])) {
       restoreTime.current=false;
@@ -743,18 +749,20 @@ export function LaunchMenuBrowser({
           <p className="mt-1 text-sm">{hold ? deliveryHoldNotice : "Five brands, one basket. Choose how to receive your food to get started."}</p>
           <p className="mt-1 text-sm font-semibold">No minimum for Click &amp; Collect or kerbside.</p>
           <p className="mt-1 text-sm">Last orders on opening days · Delivery 10:15 pm · Click &amp; Collect and kerbside 11 pm (UK time)</p>
+          {!timingChecked && <p role="status" className="mt-2 text-sm">Checking kitchen availability…</p>}
+          {timingChecked && collectionPaused && <p role="status" className="mt-2 text-sm font-semibold">{nextOpening ? "Closed now. " + nextOpening + " Check back then for available times." : "Collection and kerbside are paused or closed."}</p>}
           <div className="lm-order-method-grid" role="group" aria-label="Order type">
             {([{id: "delivery", label: "Delivery", detail: "Within 3 miles · £30 minimum"}, {id: "pickup", label: "Pickup", detail: "Collect at the counter"}, {id: "curbside", label: "Kerbside", detail: "Collect by your car"}] as const).filter(method => method.id !== "delivery" || !hold).map(method => (
               <button
                 key={method.id}
                 type="button"
-                disabled={!orderContextReady || (method.id!=="delivery" && collectionPaused) || (method.id === "delivery" && !deliveryLive)}
+                disabled={!orderContextReady || !timingChecked || (method.id!=="delivery" && collectionPaused) || (method.id === "delivery" && !deliveryLive)}
                 aria-pressed={orderMethod === method.id}
                 onClick={() => chooseOrderMethod(method.id)}
                 className="lm-order-method"
               >
                 <span className="lm-order-method-icon" aria-hidden="true">{method.id === "delivery" ? <Bike /> : method.id === "pickup" ? <ShoppingBag /> : <CarFront />}</span>
-                <strong>{method.label}</strong><small>{method.id === "delivery" && !deliveryLive ? (deliveryReason || "Currently unavailable") : method.detail}</small>
+                <strong>{method.label}</strong><small>{method.id === "delivery" && !deliveryLive ? (deliveryReason || "Currently unavailable") : method.id !== "delivery" && collectionPaused ? "Currently unavailable" : method.detail}</small>
               </button>
             ))}
           </div>
@@ -762,7 +770,7 @@ export function LaunchMenuBrowser({
         </section>
         {!hold && !editingMethod && orderMethod === "delivery" && <section className="lm-order-gate lm-order-step" aria-label="Check delivery postcode">
           <h2 className="text-xl font-bold">2. Where are we delivering?</h2>
-          {collectionPaused && <p role="status">Collection and kerbside are paused or closed.</p>}
+
           {!collectionPaused && !deliveryLive && <p role="status" className="mt-2 text-sm">{deliveryReason || "Delivery is not currently confirmed available."} Choose pickup or kerbside, or check back later.</p>}
           {methodReady && !editingPostcode ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{verifiedPostcode} · Delivery area confirmed</p><button type="button" className="lm-order-edit" onClick={() => setEditingPostcode(true)}>Edit postcode</button></div> : <>
           <label className="mt-3 block text-sm font-medium" htmlFor="order-delivery-postcode">Postcode</label>
