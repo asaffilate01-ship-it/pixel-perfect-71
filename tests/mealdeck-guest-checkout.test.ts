@@ -1,3 +1,5 @@
+import { suggestions, addSuggestions } from "../src/lib/smart-basket";
+import { addLaunchPick } from "../src/lib/launch-menu-picks";
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
@@ -82,6 +84,11 @@ function fixture() {
     const args =
       init?.body && String(init.body).startsWith("{") ? JSON.parse(String(init.body)) : {};
     calls.push({ name, args });
+    if (name === "md_basket_feed")
+      return Response.json({ pairs: [], popular: [] });
+    if (name === "md_basket_history")
+      return Response.json(["loadd-loaded-mac-cheese-ace-mac"]);
+    if (name === "md_basket_quote") return Response.json(null);
     if (url.pathname === "/auth/v1/user")
       return state.verifiedMember
         ? Response.json({
@@ -574,4 +581,73 @@ describe("guest checkout private browser capability", () => {
       expect(status.guestCheckout.eligible).toBe(false);
     }
   });
+});
+
+test("Guest mixed-brand checkout with suggestions, logged SKU filtering and Stripe redirect", async () => {
+  const f = fixture(),
+    cookie = await f.start();
+  const menu = structuredClone(launchMenuBrands);
+  for (const brand of menu)
+    for (const s of brand.sections) for (const i of s.items) i.available = true;
+  const initial = addLaunchPick(
+    [],
+    "loadd",
+    "loadd-loaded-mac-cheese-ace-mac",
+    {},
+    1,
+    [],
+    menu,
+  );
+  const next = addSuggestions(
+    menu,
+    initial,
+    suggestions(menu, initial, 0).slice(0, 2),
+  );
+  expect(next).toHaveLength(3);
+  const valid = next.slice(1).map((i) => i.itemId);
+  const result = await f.post(
+    {
+      ...selection(),
+      picks: next.map(({ brandId, itemId, selections, quantity }) => ({
+        brandId,
+        itemId,
+        selections,
+        quantity,
+      })),
+      basketSuggestions: [...valid, "unrelated-hidden-sku"],
+    },
+    cookie,
+  );
+  expect(result.status).toBe(200);
+  expect(
+    f.calls.find((c) => c.name === "md_basket_quote")?.args["p_ids"],
+  ).toEqual(valid);
+  const lines = f.calls.find(
+    (c) => c.name === "mealdeck_create_guest_checkout_quote",
+  )?.args["p_selection"] as { sku: string }[];
+  expect(lines.map((l) => l.sku)).toEqual(next.map((i) => i.itemId));
+  expect((await f.post(pay, cookie)).status).toBe(200);
+});
+test("member history requires bearer and derives owner server side", async () => {
+  const f = fixture();
+  const get = (suffix: string, headers: Record<string, string> = {}) =>
+    handleOnlineCheckoutRequest(
+      new Request("https://mealdeck.co.uk/api/checkout?basket=" + suffix, {
+        headers,
+      }),
+      env,
+      f.fetcher,
+    );
+  expect((await get("history")).status).toBe(401);
+  expect((await get("1")).status).toBe(200);
+  expect(
+    (
+      await get("history&customer=other", {
+        Authorization: "Bearer fixture_member_token_that_is_long_enough",
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    f.calls.find((c) => c.name === "md_basket_history")?.args["p_customer"],
+  ).toBe(memberId);
 });
