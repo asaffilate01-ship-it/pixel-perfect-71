@@ -93,6 +93,11 @@ export function SmartBasket({
       }
     }
   }, [anchor]);
+  useEffect(() => {
+    if (!active || scheduledFor) return;
+    const timer = window.setInterval(() => setTime(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, [active, scheduledFor]);
   function saveFeedback(next: Feedback) {
     respond(next);
     try {
@@ -114,9 +119,9 @@ export function SmartBasket({
     requestAnimationFrame(() => {
       const buttons =
         panel.current?.querySelectorAll<HTMLButtonElement>(".md-another");
-      (buttons?.[index] ?? buttons?.[0] ?? status.current)?.focus({
-        preventScroll: true,
-      });
+      const target = buttons?.[index] ?? buttons?.[0];
+      (target ?? status.current)?.focus({ preventScroll: true });
+      target?.scrollIntoView({ inline: "nearest", block: "nearest" });
     });
   }
   useEffect(() => {
@@ -539,9 +544,24 @@ export function SmartBasket({
                   ))}
                 </div>
               )}
-              <div ref={panel} className="md-pair-grid" aria-live="polite">
+              <div
+                ref={panel}
+                className="md-pair-grid"
+                aria-live="polite"
+                role="group"
+                aria-label="Meal suggestions"
+              >
                 {rows.map((row, index) => (
-                  <article key={row.item.id}>
+                  <article
+                    key={row.item.id}
+                    aria-label={
+                      dishTitle(row.item) +
+                      " · " +
+                      (index + 1) +
+                      " of " +
+                      rows.length
+                    }
+                  >
                     <div>
                       <div className="md-rec-media">
                         <img

@@ -580,7 +580,7 @@ export function LaunchMenuBrowser({
   const quantity = launchPickCount(picks);
   const basketPrice = launchMenuOfferBasketDisplayPrice(picks, catalogue);
   const suggestionsPanel = menuReady && publicMenu.ready && (
-    <SmartBasket picks={picks} catalogue={catalogue} total={basketPrice.itemsSubtotalPence}
+    <SmartBasket scheduledFor={slots.includes(later) ? later : ""} picks={picks} catalogue={catalogue} total={basketPrice.itemsSubtotalPence}
       delivery={orderMethod === "delivery"} onAdd={(rows, configured) => {
         const live = expireTimedLaunchBasket(basketRef.current).picks;
         if (live !== picks) return false;
