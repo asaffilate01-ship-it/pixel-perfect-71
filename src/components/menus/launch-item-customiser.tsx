@@ -1,3 +1,4 @@
+import {dishTitle} from "@/lib/deck-discovery";
 import { usePublicMenu } from "./use-public-menu";
 import { MilkcakeOfferTerms } from "./milkcake-offer-terms";
 import { FoodInformation } from "./food-information";
@@ -349,7 +350,7 @@ export function LaunchItemCustomiser({
         <img src={logoFor(brand.id)} alt={brand.name} width="62" height="48" />
         <div>
           <span className="lmc-eyebrow">{section.title}</span>
-          <DialogTitle className="lmc-title">{item.name}</DialogTitle>
+          <DialogTitle className="lmc-title">{dishTitle(item)}</DialogTitle>
           {launchMenuItemDescriptor(brand, section, item) && (
             <p className="lmc-product-kind">{launchMenuItemDescriptor(brand, section, item)}</p>
           )}

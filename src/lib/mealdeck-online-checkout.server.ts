@@ -1,3 +1,5 @@
+import { verifiedScheduledSlot } from "./mealdeck-scheduled-orders";
+import { permitted } from "./trading-clock";
 import { isMealDeckLutonClosedDayAt } from "./mealdeck-launch-schedule";
 import { lutonReceiptTracking } from "./mealdeck-luton-receipt-tracking.server";
 import { createHash } from "node:crypto";
@@ -240,8 +242,15 @@ async function readBoundedBody(request: Request, limit: number) {
   return new TextDecoder("utf-8", { fatal: true }).decode(output);
 }
 
+function slotLimit(env:MealDeckRuntimeEnv) {
+  const n=Number(env["MEALDECK_SCHEDULE_CAPACITY"]);
+  return env["MEALDECK_TRADING_CONTROLS"]==="enabled" && Number.isInteger(n) && n>=1 && n<=100 ? n : 0;
+}
 export type MealDeckOnlineCheckoutStatus = {
+  scheduleEnabled?:boolean;
+  popularIds?:string[];
   available: boolean;
+  tradingControls?: boolean;
   fulfilments: ("pickup" | "curbside" | "delivery")[];
   openingOffer: MealDeckOpeningOffer;
   guestCheckout: GuestCheckoutState;
@@ -328,7 +337,7 @@ export async function readOnlineCheckoutStatus(
     // the kitchen does not trade: the database clock decides the UK date, and
     // only the dated special Mondays are exempt.
     const closedToday = isMealDeckLutonClosedDayAt(serverNow);
-    const available =
+    let available =
       Number.isFinite(serverNow) &&
       !closedToday &&
       state["channelOpen"] === true &&
@@ -350,6 +359,18 @@ export async function readOnlineCheckoutStatus(
         localDeliveryReady = false;
       }
     }
+    const controlled = env["MEALDECK_TRADING_CONTROLS"] === "enabled";
+    let methods: ("pickup"|"curbside"|"delivery")[] = localDeliveryReady ? ["pickup","curbside","delivery"] : ["pickup","curbside"];
+    if (controlled && available && clients.service) {
+      const gate = await rpc(clients.service, "md_trade_gate", scope);
+      const holds = gate["holds"];
+      const now = Date.parse(String(gate["now"]));
+      if (!holds || typeof holds !== "object" || Array.isArray(holds) || !Number.isFinite(now)) return base;
+      methods = permitted(now, !("collection" in holds), !("delivery" in holds), localDeliveryReady);
+      const capacity = Number(gate["capacity"]);
+      if (capacity > 0 && Number(gate["active"]) >= capacity) methods = [];
+      available = methods.length > 0;
+    }
     let staffVoucherEligible = false;
     if (available && verifiedCustomerId && clients.service && env["MEALDECK_STAFF_VOUCHERS_ENABLED"] === "true") {
       try {
@@ -361,7 +382,8 @@ export async function readOnlineCheckoutStatus(
       ...base,
       ...(staffVoucherEligible ? { staffVoucherEligible: true } : {}),
       ...(closedToday ? { closedToday: true } : {}),
-      fulfilments: localDeliveryReady ? ["pickup", "curbside", "delivery"] : ["pickup", "curbside"],
+      fulfilments: methods,
+      ...(controlled ? {tradingControls:true,scheduleEnabled:slotLimit(env)>0} : {}),
       openingOffer,
       available,
       kitchen,
@@ -472,6 +494,10 @@ export async function handleOnlineCheckoutRequest(
           clients,
           readGuestToken(request.headers.get("Cookie")),
         );
+      if (clients?.service && new URL(request.url).searchParams.get("popular")==="1" && status.tradingControls) {
+        const {data,error}=await clients.service.rpc("md_popular",{p_tenant:clients.config.tenantId,p_location:clients.config.locationId});
+        if(!error && Array.isArray(data))status.popularIds=data.filter(id=>typeof id==="string");
+      }
       return Response.json(status, { headers: NO_STORE });
     }
     if (request.method !== "POST")
@@ -609,6 +635,12 @@ export async function handleOnlineCheckoutRequest(
           if (marker["applied"] === true) receipt["staffVoucherApplied"] = true;
         } catch { /* Historical receipt stays readable if extension is absent. */ }
       }
+      if (receipt["orderId"]===parsed.data.orderId && env["MEALDECK_TRADING_CONTROLS"]==="enabled") {
+        try {
+          const slots=await rpc(clients.service,"md_slots",{p_tenant:clients.config.tenantId,p_location:clients.config.locationId,p_order:parsed.data.orderId});
+          if(slots[parsed.data.orderId]) receipt["scheduled"]=slots[parsed.data.orderId];
+        } catch { /* Existing receipts must remain accessible. */ }
+      }
       delete receipt["courierTracking"];
       const tracking = await lutonReceiptTracking({
         env, locationId: clients.config.locationId, orderId: parsed.data.orderId, receipt,
@@ -684,6 +716,8 @@ export async function handleOnlineCheckoutRequest(
         selectionInput = { ...rest, action: "quote" };
       }
       const selection = await normalisePublishedCheckoutSelection(selectionInput, clients.config, clients.service);
+      if (status.tradingControls && !status.fulfilments.includes(selection.fulfilment))
+        throw new CheckoutProblem("method_unavailable","This order method is paused or has closed. Choose another method.",409);
       let deliveryDistanceMetres: number | null = null;
       if (selection.fulfilment === "delivery") {
         if (!status.fulfilments.includes("delivery") || !selection.deliveryAddress)
@@ -776,7 +810,10 @@ export async function handleOnlineCheckoutRequest(
         );
       return Response.json({ quote }, { headers: NO_STORE });
     }
-    const parsed = checkoutPayInput.safeParse(input);
+    const {scheduledFor,...paymentInput}=object(input);
+    if(scheduledFor!==undefined && (whatsapp || !slotLimit(env) || typeof scheduledFor!=="string" || scheduledFor.length>40))
+      throw new CheckoutProblem("schedule_unavailable","Scheduling is unavailable for this payment.",409);
+    const parsed = checkoutPayInput.safeParse(paymentInput);
     if (!parsed.success)
       throw new CheckoutProblem("invalid_request", "Please review your order before paying.");
     if (
@@ -819,6 +856,11 @@ export async function handleOnlineCheckoutRequest(
     }
     // Inspect the actor-scoped canonical order, not browser input. A pending
     // order is not a payment: no Stripe session exists until this guard passes.
+    if (env["MEALDECK_TRADING_CONTROLS"] === "enabled" && !whatsappRecovery) {
+      const fresh = await readOnlineCheckoutStatus(env, fetcher, customerId);
+      if (!fresh.available || !fresh.fulfilments.some(method => method === order.fulfilment))
+        throw newOrderingUnavailable(fresh);
+    }
     await verifyOwnDriverPayment({
       order,
       deliveryEnabled:
@@ -833,6 +875,14 @@ export async function handleOnlineCheckoutRequest(
         }),
       fetcher,
     });
+    if (slotLimit(env) && !whatsapp) {
+      const mode=order.fulfilment;
+      const slot=typeof scheduledFor==="string" && (mode==="pickup" || mode==="curbside" || mode==="delivery")
+        ? verifiedScheduledSlot(Date.now(),mode,scheduledFor) : null;
+      if(scheduledFor!==undefined && !slot) throw new CheckoutProblem("slot_invalid","Choose a later time and review your order.",409);
+      const lock=await clients.service.rpc("md_reserve",{p_tenant:clients.config.tenantId,p_location:clients.config.locationId,p_order:order.orderId,p_due:slot?.fulfilmentAt??null,p_limit:slotLimit(env)});
+      if(lock.error || lock.data?.ok!==true) throw new CheckoutProblem("slot_conflict","Timing could not be reserved. Refresh your quote before paying.",409);
+    }
     // Bind the verified actor and original canonical order before any provider
     // session can be created. Chat messages cannot supply this authority.
     if (whatsapp)

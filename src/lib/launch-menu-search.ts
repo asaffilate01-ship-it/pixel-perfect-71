@@ -1,3 +1,4 @@
+import {dishTitle} from "./deck-discovery";
 import { isLaunchBrandPriceApproved, type LaunchMenuBrand, type LaunchMenuItem, type LaunchMenuSection } from "./launch-menu-catalogue";
 
 /**
@@ -128,7 +129,7 @@ export function findOtherBrandMenuMatches(
           brand.name,
           section.title,
           item.publication ? undefined : section.description,
-          item.name,
+          item.name, dishTitle(item),
           item.description,
           ...optionLabels,
         ])) continue;

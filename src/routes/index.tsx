@@ -151,14 +151,14 @@ function LandingPage() {
                 {hold ? "MealDeck · Luton pickup & kerbside" : "MealDeck · Luton delivery, collection & kerbside"}
               </p>
               <h1>
-                Food in Luton.
+                One basket. One payment.
                 <br />
-                <span>Every craving.</span>
+                <span>{deliveryLive ? "One delivery." : "One collection."}</span>
               </h1>
               <p className="md-hero-lead">
-                Skorch smash burgers, Tavo chicken wings and tenders, Souvano Greek and Turkish
-                food, Load’d loaded fries and mac and cheese, and Moktl mocktails. Five menus, one
-                basket for {hold ? "pickup or kerbside." : "eligible local delivery, collection or kerbside."}
+                Let everyone choose from five Luton menus. Mix Skorch burgers, Tavo chicken,
+                Souvano grills, Load’d fries and Moktl mocktails in one family order.
+                {deliveryLive ? " Check your postcode for local delivery." : " Delivery is subject to availability."}
               </p>
               <p className="md-hero-foods">
                 Smash burgers · Chicken wings · Loaded fries · Doner · Mocktails · Milk cake
