@@ -1,6 +1,5 @@
-import { scheduledDateLabel } from "@/lib/mealdeck-scheduled-orders";
 import { deliveryClosureLabel, nextKitchenOpening } from "@/lib/trading-clock";
-import { scheduledTimeLabel } from "@/lib/mealdeck-scheduled-orders";
+import { scheduledDateLabel, scheduledTimeLabel } from "@/lib/mealdeck-scheduled-orders";
 import {FamilyDeck} from "./family-deck";
 import {dishTitle} from "@/lib/deck-discovery";
 import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";

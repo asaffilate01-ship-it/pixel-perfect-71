@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -23,14 +31,22 @@ import {
   X,
 } from "lucide-react";
 import { PwaInstallCard } from "@/components/pwa-install-card";
-import { StaffAlertControls, StaffSoundUnlock, useStaffAlerts } from "./staff-alerts";
+import {
+  StaffAlertControls,
+  StaffSoundUnlock,
+  useStaffAlerts,
+} from "./staff-alerts";
 import { StaffMobileNav, StaffMobileSheet } from "./staff-mobile-navigation";
 import type { OpsPermission } from "@/lib/mealdeck-ops-access";
 import { OpsRequestError, opsRpc } from "@/lib/mealdeck-ops-browser";
 import { requestOpsAction } from "@/lib/mealdeck-ops-action";
 import { automaticCourierBookingResponseSchema } from "@/lib/mealdeck-courier-booking";
 import { parseKdsMutation, type KdsOrder } from "@/lib/mealdeck-kds";
-import { scheduledDateLabel, scheduledKdsHeadline, scheduledPrepCue } from "@/lib/mealdeck-scheduled-orders";
+import {
+  scheduledDateLabel,
+  scheduledKdsHeadline,
+  scheduledPrepCue,
+} from "@/lib/mealdeck-scheduled-orders";
 import {
   parseKdsWorkflowBoard,
   type KdsWorkflowBoard as KdsBoard,
@@ -78,7 +94,10 @@ import {
   type KdsStageFilter as StageFilter,
   type KdsView,
 } from "@/lib/mealdeck-kds-view";
-import { readKdsToolsPreference, saveKdsToolsPreference } from "@/lib/mealdeck-kds-preferences";
+import {
+  readKdsToolsPreference,
+  saveKdsToolsPreference,
+} from "@/lib/mealdeck-kds-preferences";
 import "./kds-workspace.css";
 
 const POLL_MS = 15_000;
@@ -93,14 +112,24 @@ type Props = {
   can: (permission: OpsPermission) => boolean;
   mobileNavigation?: boolean;
 };
-type FeedState = "loading" | "connected" | "stale" | "access_blocked" | "setup_required";
+type FeedState =
+  "loading" | "connected" | "stale" | "access_blocked" | "setup_required";
 
 const stageLabels = KDS_STAGE_LABELS;
 const stageStyles: Record<Stage, { badge: string; border: string }> = {
   queued: { badge: "md-ops-soft md-ops-text", border: "md-ops-stage-new" },
-  accepted: { badge: "bg-violet-100 text-violet-900", border: "md-ops-stage-new" },
-  preparing: { badge: "bg-amber-100 text-amber-900", border: "md-ops-stage-preparing" },
-  ready: { badge: "bg-emerald-100 text-emerald-900", border: "md-ops-stage-ready" },
+  accepted: {
+    badge: "bg-violet-100 text-violet-900",
+    border: "md-ops-stage-new",
+  },
+  preparing: {
+    badge: "bg-amber-100 text-amber-900",
+    border: "md-ops-stage-preparing",
+  },
+  ready: {
+    badge: "bg-emerald-100 text-emerald-900",
+    border: "md-ops-stage-ready",
+  },
   sealed: { badge: "md-ops-inverse", border: "md-ops-stage-sealed" },
   done: { badge: "md-ops-soft md-ops-text", border: "md-ops-stage-ready" },
 };
@@ -124,7 +153,10 @@ function safeMessage(reason: unknown, fallback: string): string {
 }
 
 /** Only reads have a timeout. A timed-out mutation must never be auto-retried. */
-async function readBoard(tenantId: string, locationId: string): Promise<KdsBoard> {
+async function readBoard(
+  tenantId: string,
+  locationId: string,
+): Promise<KdsBoard> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const raw = await Promise.race([
@@ -151,16 +183,20 @@ async function readBoard(tenantId: string, locationId: string): Promise<KdsBoard
       locationId !== "a0ba64ac-e268-44d3-8345-fce8d24999b6"
     )
       return current;
-    const slots = await opsRpc<Record<string, { due: string; prep: string; review: boolean }>>(
-      "md_slots",
-      { p_tenant: tenantId, p_location: locationId },
-    );
+    const slots = await opsRpc<
+      Record<string, { due: string; prep: string; review: boolean }>
+    >("md_slots", { p_tenant: tenantId, p_location: locationId });
     return {
       ...current,
       orders: current.orders.map((order) => {
         const slot = slots[order.order_id];
         return slot
-          ? { ...order, scheduledFor: slot.due, prepStartAt: slot.prep, slotReview: slot.review }
+          ? {
+              ...order,
+              scheduledFor: slot.due,
+              prepStartAt: slot.prep,
+              slotReview: slot.review,
+            }
           : order;
       }),
     };
@@ -171,10 +207,20 @@ async function readBoard(tenantId: string, locationId: string): Promise<KdsBoard
 
 /** Scope remounting also protects callers that do not supply their own React key. */
 export function OpsKdsPanel(props: Props) {
-  return <ScopedKitchenBoard key={`${props.tenantId}:${props.locationId}`} {...props} />;
+  return (
+    <ScopedKitchenBoard
+      key={`${props.tenantId}:${props.locationId}`}
+      {...props}
+    />
+  );
 }
 
-function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = false }: Props) {
+function ScopedKitchenBoard({
+  tenantId,
+  locationId,
+  can,
+  mobileNavigation = false,
+}: Props) {
   const alerts = useStaffAlerts("kds", `${tenantId}:${locationId}`);
   const { observe: observeAlerts } = alerts;
   const [board, setBoard] = useState<KdsBoard | null>(null);
@@ -186,7 +232,9 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
   const [refreshing, setRefreshing] = useState(false);
   const [lastSync, setLastSync] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now);
-  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  const [online, setOnline] = useState(
+    () => typeof navigator === "undefined" || navigator.onLine,
+  );
   const [pendingOrder, setPendingOrder] = useState<string | null>(null);
   const [filter, setFilter] = useState<StageFilter>("all");
   const [station, setStation] = useState(KDS_STATION_ALL);
@@ -240,7 +288,10 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
         setFulfilment("all");
         setStation(KDS_STATION_ALL);
         setFeedState("access_blocked");
-      } else if (reason instanceof OpsRequestError && reason.code === "unconfigured") {
+      } else if (
+        reason instanceof OpsRequestError &&
+        reason.code === "unconfigured"
+      ) {
         boardRef.current = null;
         setBoard(null);
         setLastSync(null);
@@ -290,7 +341,9 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
     const goOffline = () => {
       setOnline(false);
       setFeedState((previous) =>
-        previous === "access_blocked" || previous === "setup_required" ? previous : "stale",
+        previous === "access_blocked" || previous === "setup_required"
+          ? previous
+          : "stale",
       );
     };
     document.addEventListener("visibilitychange", resume);
@@ -309,14 +362,21 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
   }, [refresh, invalidateRead]);
 
   const fresh =
-    online && feedState === "connected" && lastSync !== null && now - lastSync < STALE_AFTER_MS;
+    online &&
+    feedState === "connected" &&
+    lastSync !== null &&
+    now - lastSync < STALE_AFTER_MS;
   useEffect(() => {
     observeAlerts(
       board?.orders.map((order) => order.order_id) ?? [],
       fresh && board?.readiness === "ready",
     );
   }, [board, fresh, observeAlerts]);
-  const canChange = can("orders.status") && fresh && board?.readiness === "ready" && !pendingOrder;
+  const canChange =
+    can("orders.status") &&
+    fresh &&
+    board?.readiness === "ready" &&
+    !pendingOrder;
   const counts = useMemo(() => {
     const result: Record<Stage, number> = {
       queued: 0,
@@ -335,7 +395,14 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
   );
   const selectedStation = stationWorkload.find((entry) => entry.id === station);
   const visibleOrders = useMemo(
-    () => selectKdsOrders(board?.orders ?? [], { query, fulfilment, sort, stage: filter, station }),
+    () =>
+      selectKdsOrders(board?.orders ?? [], {
+        query,
+        fulfilment,
+        sort,
+        stage: filter,
+        station,
+      }),
     [board, filter, query, fulfilment, sort, station],
   );
 
@@ -355,7 +422,9 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
       (candidate) => candidate.order_id === order.order_id,
     );
     if (!currentOrder || currentOrder.version !== order.version) {
-      setActionError("This order has changed. Refresh and check its current stage.");
+      setActionError(
+        "This order has changed. Refresh and check its current stage.",
+      );
       void refresh();
       return;
     }
@@ -366,7 +435,10 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
           ? order.pass?.version
           : order.version;
     if (!expectedVersion) return;
-    const orderNumber = orderDisplayNumber(order.order_number, order.display_code);
+    const orderNumber = orderDisplayNumber(
+      order.order_number,
+      order.display_code,
+    );
     const reference = `${isOrderNumber(order.order_number) ? "Order" : "Collection code"} ${orderNumber}`;
     mutating.current = true;
     invalidateRead();
@@ -391,10 +463,14 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
         p_location: locationId,
         p_order: order.order_id,
         p_expected_version: expectedVersion,
-        ...(action.target === "order" || action.target === "pass" || action.target === "driver"
+        ...(action.target === "order" ||
+        action.target === "pass" ||
+        action.target === "driver"
           ? { p_status: action.status }
           : {}),
-        ...(action.target === "item" ? { p_item: action.itemId, p_ready: action.ready } : {}),
+        ...(action.target === "item"
+          ? { p_item: action.itemId, p_ready: action.ready }
+          : {}),
         ...(action.target === "handoff" ? { p_code: action.code } : {}),
       });
       parseKdsMutation(raw, { orderId: order.order_id, status: action.status });
@@ -470,7 +546,9 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
         setFulfilment("all");
         setSealConfirmation(null);
         setFeedState("access_blocked");
-        setFeedError(safeMessage(reason, "Your kitchen access needs to be checked."));
+        setFeedError(
+          safeMessage(reason, "Your kitchen access needs to be checked."),
+        );
       } else {
         setFeedState("stale");
       }
@@ -481,7 +559,9 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
         if (mounted.current) {
           setPendingOrder(null);
           if (saved && !synced && !accessBlocked.current)
-            setNotice(`${reference} was updated. Reconnect to see its latest stage.`);
+            setNotice(
+              `${reference} was updated. Reconnect to see its latest stage.`,
+            );
           window.requestAnimationFrame(() => {
             const focusTarget =
               actionButtons.current.get(order.order_id) ??
@@ -494,7 +574,8 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
     }
   }
 
-  const showSetup = feedState === "setup_required" || board?.readiness === "setup_required";
+  const showSetup =
+    feedState === "setup_required" || board?.readiness === "setup_required";
   const stale = !!board && !showSetup && !fresh;
 
   return (
@@ -565,7 +646,10 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
           soundEnabled={alerts.enabled}
           extraTools={
             <>
-              <StaffAlertControls alerts={{ ...alerts, notice: 0, audioError: "" }} kind="kds" />
+              <StaffAlertControls
+                alerts={{ ...alerts, notice: 0, audioError: "" }}
+                kind="kds"
+              />
               <PwaInstallCard appName="MealDeck Kitchen" />
             </>
           }
@@ -577,7 +661,9 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
           onSortChange={filter === "done" ? setCompletedSort : setSort}
           view={view}
           onViewChange={setView}
-          visibleCount={filter === "done" ? completedOrders.length : visibleOrders.length}
+          visibleCount={
+            filter === "done" ? completedOrders.length : visibleOrders.length
+          }
           refreshing={refreshing}
           refreshDisabled={refreshing || !!pendingOrder}
           onRefresh={() => void refresh()}
@@ -592,7 +678,10 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
       )}
 
       {board?.readiness === "ready" && filter !== "done" && (
-        <section className="md-ops-card space-y-3 p-4" aria-label="Kitchen station view">
+        <section
+          className="md-ops-card space-y-3 p-4"
+          aria-label="Kitchen station view"
+        >
           <div className="flex flex-wrap items-end gap-3">
             <label className="min-w-0 flex-1 text-sm font-bold">
               Kitchen station
@@ -602,15 +691,20 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
                 onChange={(event) => setStation(event.target.value)}
               >
                 <option value={KDS_STATION_ALL}>All stations</option>
-                <option value={KDS_STATION_NEEDS_ROUTING}>Needs routing review</option>
+                <option value={KDS_STATION_NEEDS_ROUTING}>
+                  Needs routing review
+                </option>
                 {stationWorkload.map((entry) => (
                   <option key={entry.id} value={entry.id}>
-                    {entry.name} · {entry.orders} orders{entry.active ? "" : " · inactive"}
+                    {entry.name} · {entry.orders} orders
+                    {entry.active ? "" : " · inactive"}
                   </option>
                 ))}
                 {station !== KDS_STATION_ALL &&
                   station !== KDS_STATION_NEEDS_ROUTING &&
-                  !selectedStation && <option value={station}>Station no longer listed</option>}
+                  !selectedStation && (
+                    <option value={station}>Station no longer listed</option>
+                  )}
               </select>
             </label>
             {station !== KDS_STATION_ALL && (
@@ -624,7 +718,8 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
             )}
           </div>
           <p className="text-xs md-ops-muted">
-            Filters whole orders, not individual dishes. Stage totals are for the full loaded board.
+            Filters whole orders, not individual dishes. Stage totals are for
+            the full loaded board.
             {selectedStation &&
               ` Selected station: ${selectedStation.openTickets} open tickets in the loaded board.`}
           </p>
@@ -652,7 +747,11 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
           <strong>
             {alerts.notice} new {alerts.notice === 1 ? "order" : "orders"}
           </strong>
-          <button type="button" onClick={alerts.clearNotice} className="md-kds-clear">
+          <button
+            type="button"
+            onClick={alerts.clearNotice}
+            className="md-kds-clear"
+          >
             Dismiss alert
           </button>
         </div>
@@ -693,38 +792,47 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
           <WifiOff className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
           <span>
             <strong>Showing the last confirmed orders.</strong>{" "}
-            {feedError || "The connection needs to refresh."} Changes are paused until the latest
-            board is loaded.
+            {feedError || "The connection needs to refresh."} Changes are paused
+            until the latest board is loaded.
           </span>
         </p>
       )}
       {board?.readiness === "ready" && board.held_order_count > 0 && (
         <p className="rounded-xl border md-ops-border md-ops-paper p-3 text-sm md-ops-muted">
-          {board.held_order_count} {board.held_order_count === 1 ? "order is" : "orders are"}{" "}
-          waiting to be released to the kitchen.
+          {board.held_order_count}{" "}
+          {board.held_order_count === 1 ? "order is" : "orders are"} waiting to
+          be released to the kitchen.
         </p>
       )}
-      {board?.readiness === "ready" && filter !== "done" && board.remaining_order_count > 0 && (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-          Showing the oldest {board.orders.length} orders. {board.remaining_order_count} more will
-          appear as orders leave the kitchen.
-        </p>
-      )}
+      {board?.readiness === "ready" &&
+        filter !== "done" &&
+        board.remaining_order_count > 0 && (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+            Showing the oldest {board.orders.length} orders.{" "}
+            {board.remaining_order_count} more will appear as orders leave the
+            kitchen.
+          </p>
+        )}
       {board?.readiness === "ready" && !can("orders.status") && (
         <p className="flex items-center gap-2 text-sm md-ops-muted">
           <LockKeyhole className="size-4" aria-hidden="true" />
-          Your role can view this kitchen board. Order changes require kitchen access.
+          Your role can view this kitchen board. Order changes require kitchen
+          access.
         </p>
       )}
 
       {showSetup ? (
-        <StateCard icon={<ChefHat className="size-8" />} title="Kitchen connection needs setup">
+        <StateCard
+          icon={<ChefHat className="size-8" />}
+          title="Kitchen connection needs setup"
+        >
           <p>
             {feedError ||
               "Ask your administrator to finish connecting and verifying the approved kitchen order feed."}
           </p>
           <p className="mt-2">
-            Once connected, orders from every MealDeck brand will appear together on this screen.
+            Once connected, orders from every MealDeck brand will appear
+            together on this screen.
           </p>
           <button
             type="button"
@@ -736,7 +844,10 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
           </button>
         </StateCard>
       ) : feedState === "access_blocked" ? (
-        <StateCard icon={<LockKeyhole className="size-8" />} title="Kitchen access needs checking">
+        <StateCard
+          icon={<LockKeyhole className="size-8" />}
+          title="Kitchen access needs checking"
+        >
           <p>{feedError}</p>
           <button
             type="button"
@@ -757,11 +868,15 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
             )
           }
           title={
-            feedState === "loading" ? "Loading kitchen orders…" : "Kitchen connection unavailable"
+            feedState === "loading"
+              ? "Loading kitchen orders…"
+              : "Kitchen connection unavailable"
           }
         >
           <p role="status">
-            {feedState === "loading" ? "Checking the latest orders for this kitchen." : feedError}
+            {feedState === "loading"
+              ? "Checking the latest orders for this kitchen."
+              : feedError}
           </p>
           {feedState !== "loading" && (
             <button
@@ -777,8 +892,8 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
       ) : filter === "done" ? (
         <div className="space-y-3">
           <p className="text-sm md-ops-muted">
-            Confirmed handovers from the last 12 hours. Completed orders are read-only and are not
-            printed again.
+            Confirmed handovers from the last 12 hours. Completed orders are
+            read-only and are not printed again.
             {board.completed_remaining_order_count > 0 &&
               ` Showing the latest ${board.completed_orders.length}; ${board.completed_remaining_order_count} more are available in order history.`}
           </p>
@@ -790,7 +905,10 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
                   headingId: `kds-completed-${order.order_id}`,
                   reference: `${isOrderNumber(order.order_number) ? "Order" : "Collection code"} ${orderDisplayNumber(order.order_number, order.display_code)}`,
                   stage: "Done",
-                  quantity: order.items.reduce((total, item) => total + item.quantity, 0),
+                  quantity: order.items.reduce(
+                    (total, item) => total + item.quantity,
+                    0,
+                  ),
                 }))}
               />
               <KdsTicketGrid label="Completed kitchen orders">
@@ -824,7 +942,8 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
           renderOrder={(order) => {
             const stage = kdsOrderStage(order);
             const action = nextKdsOrderAction(order);
-            const confirmingSeal = sealConfirmation === `${order.order_id}:${order.pass?.version}`;
+            const confirmingSeal =
+              sealConfirmation === `${order.order_id}:${order.pass?.version}`;
             return (
               <KitchenOrderCard
                 tenantId={tenantId}
@@ -838,7 +957,8 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
                 saving={pendingOrder === order.order_id}
                 confirmingSeal={confirmingSeal}
                 actionRef={(element) => {
-                  if (element) actionButtons.current.set(order.order_id, element);
+                  if (element)
+                    actionButtons.current.set(order.order_id, element);
                   else actionButtons.current.delete(order.order_id);
                 }}
                 cardRef={(element) => {
@@ -849,7 +969,9 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
                   const allReady =
                     ready &&
                     order.items.every(
-                      (item) => item.order_item_id === itemId || item.status === "ready",
+                      (item) =>
+                        item.order_item_id === itemId ||
+                        item.status === "ready",
                     );
                   void updateOrder(order, {
                     target: "item",
@@ -863,7 +985,10 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
                   void updateOrder(order, {
                     target: "driver",
                     status: next,
-                    label: next === "with_driver" ? "Hand to driver" : "Mark delivered",
+                    label:
+                      next === "with_driver"
+                        ? "Hand to driver"
+                        : "Mark delivered",
                   })
                 }
                 onHandoff={(code) =>
@@ -877,11 +1002,14 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
                 onAction={() => {
                   if (!action) return;
                   if (action.status === "sealed")
-                    setSealConfirmation(`${order.order_id}:${order.pass?.version}`);
+                    setSealConfirmation(
+                      `${order.order_id}:${order.pass?.version}`,
+                    );
                   else void updateOrder(order, action);
                 }}
                 onConfirmSeal={() => {
-                  if (action?.status === "sealed") void updateOrder(order, action);
+                  if (action?.status === "sealed")
+                    void updateOrder(order, action);
                 }}
                 onCancelSeal={() => {
                   setSealConfirmation(null);
@@ -911,7 +1039,10 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
                 ? "Reconnect before checking whether new orders have arrived."
                 : "New orders will appear here after kitchen release."}
           </p>
-          {(filter !== "all" || query || fulfilment !== "all" || station !== KDS_STATION_ALL) && (
+          {(filter !== "all" ||
+            query ||
+            fulfilment !== "all" ||
+            station !== KDS_STATION_ALL) && (
             <button
               type="button"
               className={`${button} md-ops-secondary mt-5`}
@@ -931,9 +1062,19 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
         <StaffMobileNav
           label="Kitchen navigation"
           items={[
-            { id: "tickets", label: "Tickets", icon: LayoutGrid, disabled: true },
+            {
+              id: "tickets",
+              label: "Tickets",
+              icon: LayoutGrid,
+              disabled: true,
+            },
             { id: "board", label: "Board", icon: Columns3, disabled: true },
-            { id: "tools", label: "Tools", icon: SlidersHorizontal, disabled: true },
+            {
+              id: "tools",
+              label: "Tools",
+              icon: SlidersHorizontal,
+              disabled: true,
+            },
             {
               id: "refresh",
               label: "Refresh",
@@ -1027,7 +1168,9 @@ export function KdsWorkspaceControls({
       allStagesControl.current?.scrollIntoView({
         block: "start",
         inline: "nearest",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
       }),
     );
   }
@@ -1043,7 +1186,8 @@ export function KdsWorkspaceControls({
           </p>
           {history ? (
             <span className="md-kds-summary-detail">
-              <LockKeyhole className="size-3.5" aria-hidden="true" /> Done · read-only
+              <LockKeyhole className="size-3.5" aria-hidden="true" /> Done ·
+              read-only
             </span>
           ) : (
             <span className="md-kds-summary-detail">
@@ -1060,7 +1204,9 @@ export function KdsWorkspaceControls({
                 : "Newest first"}
           </span>
           {soundEnabled !== undefined && (
-            <span className="md-kds-summary-detail">Sound {soundEnabled ? "on" : "off"}</span>
+            <span className="md-kds-summary-detail">
+              Sound {soundEnabled ? "on" : "off"}
+            </span>
           )}
         </div>
         <div className="md-kds-tools-actions">
@@ -1090,11 +1236,18 @@ export function KdsWorkspaceControls({
           >
             <SlidersHorizontal className="size-4" aria-hidden="true" />
             {toolsOpen ? "Hide tools" : "Show tools"}
-            <ChevronDown className="md-kds-tools-chevron size-4" aria-hidden="true" />
+            <ChevronDown
+              className="md-kds-tools-chevron size-4"
+              aria-hidden="true"
+            />
           </button>
         </div>
       </div>
-      <div className="md-kds-stage-rail" role="group" aria-label="Filter kitchen orders by stage">
+      <div
+        className="md-kds-stage-rail"
+        role="group"
+        aria-label="Filter kitchen orders by stage"
+      >
         <button
           ref={(element) => {
             allStagesControl.current = element;
@@ -1117,7 +1270,11 @@ export function KdsWorkspaceControls({
             data-stage={stage}
             aria-pressed={filter === stage}
             onClick={() => onFilterChange(filter === stage ? "all" : stage)}
-            title={stage === "done" ? "Confirmed handovers from the last 12 hours" : undefined}
+            title={
+              stage === "done"
+                ? "Confirmed handovers from the last 12 hours"
+                : undefined
+            }
           >
             <span>
               <span className="md-kds-stage-dot" aria-hidden="true" />
@@ -1128,7 +1285,10 @@ export function KdsWorkspaceControls({
         ))}
       </div>
       {hasFilters && (
-        <div className="md-kds-applied-filters" aria-label="Applied kitchen filters">
+        <div
+          className="md-kds-applied-filters"
+          aria-label="Applied kitchen filters"
+        >
           {filter !== "all" && <span>Stage: {stageLabels[filter]}</span>}
           {fulfilment !== "all" && <span>{fulfilmentLabels[fulfilment]}</span>}
           {query.trim() && (
@@ -1196,7 +1356,9 @@ export function KdsWorkspaceControls({
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               const trigger = mobileToolsControl.current;
-              const target = trigger?.getClientRects().length ? trigger : allStagesControl.current;
+              const target = trigger?.getClientRects().length
+                ? trigger
+                : allStagesControl.current;
               target?.focus({ preventScroll: target === trigger });
             }}
           >
@@ -1266,22 +1428,30 @@ export function KdsWorkspaceTools({
           </span>
         </label>
         <label className="min-w-0">
-          <span className={mobile ? "md-kds-field-label" : "sr-only"}>Filter by fulfilment</span>
+          <span className={mobile ? "md-kds-field-label" : "sr-only"}>
+            Filter by fulfilment
+          </span>
           <select
             value={fulfilment}
-            onChange={(event) => onFulfilmentChange(event.target.value as KdsFulfilmentFilter)}
+            onChange={(event) =>
+              onFulfilmentChange(event.target.value as KdsFulfilmentFilter)
+            }
             className={`${control} w-full`}
           >
             <option value="all">All fulfilment</option>
-            {(Object.keys(fulfilmentLabels) as KdsOrder["fulfilment"][]).map((key) => (
-              <option key={key} value={key}>
-                {fulfilmentLabels[key]}
-              </option>
-            ))}
+            {(Object.keys(fulfilmentLabels) as KdsOrder["fulfilment"][]).map(
+              (key) => (
+                <option key={key} value={key}>
+                  {fulfilmentLabels[key]}
+                </option>
+              ),
+            )}
           </select>
         </label>
         <label className="min-w-0">
-          <span className={mobile ? "md-kds-field-label" : "sr-only"}>Sort kitchen orders</span>
+          <span className={mobile ? "md-kds-field-label" : "sr-only"}>
+            Sort kitchen orders
+          </span>
           <select
             value={sort}
             onChange={(event) => onSortChange(event.target.value as KdsSort)}
@@ -1290,13 +1460,19 @@ export function KdsWorkspaceTools({
             <option value="oldest">
               {filter === "done" ? "Earliest handover" : "Oldest first"}
             </option>
-            <option value="newest">{filter === "done" ? "Latest handover" : "Newest first"}</option>
+            <option value="newest">
+              {filter === "done" ? "Latest handover" : "Newest first"}
+            </option>
           </select>
         </label>
       </div>
       {!mobile && filter !== "done" && (
         <div className="md-kds-viewbar">
-          <div className="md-kds-view-switch" role="group" aria-label="Kitchen board layout">
+          <div
+            className="md-kds-view-switch"
+            role="group"
+            aria-label="Kitchen board layout"
+          >
             <button
               type="button"
               aria-pressed={view === "tickets"}
@@ -1346,11 +1522,15 @@ export function KdsOrderCollection({
     return (
       <>
         {navigator}
-        <KdsTicketGrid label="Kitchen orders">{orders.map(renderOrder)}</KdsTicketGrid>
+        <KdsTicketGrid label="Kitchen orders">
+          {orders.map(renderOrder)}
+        </KdsTicketGrid>
       </>
     );
   }
-  const stages = KDS_ACTIVE_STAGES.filter((stage) => filter === "all" || filter === stage);
+  const stages = KDS_ACTIVE_STAGES.filter(
+    (stage) => filter === "all" || filter === stage,
+  );
   return (
     <>
       {navigator}
@@ -1366,7 +1546,9 @@ export function KdsOrderCollection({
         tabIndex={0}
       >
         {stages.map((stage) => {
-          const laneOrders = orders.filter((order) => kdsOrderStage(order) === stage);
+          const laneOrders = orders.filter(
+            (order) => kdsOrderStage(order) === stage,
+          );
           return (
             <section
               key={stage}
@@ -1381,7 +1563,10 @@ export function KdsOrderCollection({
                 </h3>
                 <span>{laneOrders.length}</span>
               </header>
-              <KdsTicketGrid className="md-kds-lane-orders" label={`${stageLabels[stage]} orders`}>
+              <KdsTicketGrid
+                className="md-kds-lane-orders"
+                label={`${stageLabels[stage]} orders`}
+              >
                 {laneOrders.length ? (
                   laneOrders.map(renderOrder)
                 ) : (
@@ -1462,19 +1647,32 @@ export function KitchenOrderCard({
     if (confirmingSeal) confirmButton.current?.focus();
   }, [confirmingSeal]);
   const groups = groupKdsItems(order);
-  const routedStations = [...new Set(order.tickets.map((ticket) => ticket.station_name))];
+  const routedStations = [
+    ...new Set(order.tickets.map((ticket) => ticket.station_name)),
+  ];
   const progress = kdsTicketProgress(order);
-  const orderNumber = orderDisplayNumber(order.order_number, order.display_code);
+  const orderNumber = orderDisplayNumber(
+    order.order_number,
+    order.display_code,
+  );
   const hasOrderNumber = isOrderNumber(order.order_number);
   const referenceLabel = hasOrderNumber ? "Order" : "Collection code";
-  const collection = order.fulfilment === "pickup" || order.fulfilment === "curbside";
+  const collection =
+    order.fulfilment === "pickup" || order.fulfilment === "curbside";
   const beforePrep =
-    !order.accepted_at && !!order.prepStartAt && Date.parse(order.prepStartAt) > now;
-  const needsCall = !order.accepted_at && "slotReview" in order && order.slotReview === true;
+    !order.accepted_at &&
+    !!order.prepStartAt &&
+    Date.parse(order.prepStartAt) > now;
+  const needsCall =
+    !order.accepted_at && "slotReview" in order && order.slotReview === true;
   const scheduledHeadline =
     order.fulfilment === "dine_in"
       ? null
-      : scheduledKdsHeadline(order.fulfilment, order.scheduledFor, order.prepStartAt);
+      : scheduledKdsHeadline(
+          order.fulfilment,
+          order.scheduledFor,
+          order.prepStartAt,
+        );
   const prepCue =
     order.fulfilment === "dine_in"
       ? null
@@ -1499,7 +1697,8 @@ export function KitchenOrderCard({
       <header className="md-ops-ticket-heading md-kds-ticket-heading border-b md-ops-divider">
         {needsCall && (
           <strong role="alert">
-            Late payment · confirm timing with customer before accepting or arrange a refund
+            Late payment · confirm timing with customer before accepting or
+            arrange a refund
           </strong>
         )}
         {scheduledHeadline && (
@@ -1510,7 +1709,10 @@ export function KitchenOrderCard({
           >
             <Clock3 className="size-5 shrink-0" aria-hidden="true" />
             <span>
-              <strong className="block">{order.scheduledFor && scheduledDateLabel(order.scheduledFor)} · {scheduledHeadline}</strong>
+              <strong className="block">
+                {order.scheduledFor && scheduledDateLabel(order.scheduledFor)} ·{" "}
+                {scheduledHeadline}
+              </strong>
               {prepCue && (
                 <span className="mt-1 block text-xs normal-case tracking-normal">
                   {prepCue} · advisory
@@ -1527,7 +1729,8 @@ export function KitchenOrderCard({
           <span
             className={`md-kds-status rounded-full px-2.5 py-1 text-xs font-bold ${stageStyles[stage].badge}`}
           >
-            {order.fulfilment === "delivery" && order.driverStatus === "with_driver"
+            {order.fulfilment === "delivery" &&
+            order.driverStatus === "with_driver"
               ? "With driver"
               : stageLabels[stage]}
           </span>
@@ -1535,28 +1738,39 @@ export function KitchenOrderCard({
         <div className="md-kds-ticket-identity">
           <div className="min-w-0">
             <p className="md-kds-ticket-eyebrow">{referenceLabel}</p>
-            <h3 id={`kds-order-${order.order_id}`} className="md-kds-order-number">
+            <h3
+              id={`kds-order-${order.order_id}`}
+              className="md-kds-order-number"
+            >
               {orderNumber}
             </h3>
           </div>
-          <div className="md-kds-ticket-timer" title="Elapsed time since verified kitchen release">
+          <div
+            className="md-kds-ticket-timer"
+            title="Elapsed time since verified kitchen release"
+          >
             <span>In kitchen</span>
-            <strong aria-label={`Time in kitchen: ${elapsedLabel(order.released_at, now)}`}>
+            <strong
+              aria-label={`Time in kitchen: ${elapsedLabel(order.released_at, now)}`}
+            >
               {elapsedLabel(order.released_at, now)}
             </strong>
           </div>
         </div>
-        {hasOrderNumber && (collection || order.pass?.status === "ready_for_handoff") && (
-          <p className="md-kds-collection-code">
-            <span>Collection code</span>
-            <strong>{order.display_code}</strong>
-          </p>
-        )}
+        {hasOrderNumber &&
+          (collection || order.pass?.status === "ready_for_handoff") && (
+            <p className="md-kds-collection-code">
+              <span>Collection code</span>
+              <strong>{order.display_code}</strong>
+            </p>
+          )}
         <div className="md-kds-ticket-meta">
           <span className="inline-flex items-center gap-1">
             <Clock3 className="size-3.5" aria-hidden="true" />
             <span className="sr-only">Released at </span>
-            <time dateTime={order.released_at}>{kdsClockTime(order.released_at)}</time>
+            <time dateTime={order.released_at}>
+              {kdsClockTime(order.released_at)}
+            </time>
           </span>
           <span>
             {progress.quantity} {progress.quantity === 1 ? "item" : "items"}
@@ -1589,13 +1803,16 @@ export function KitchenOrderCard({
         />
         {tenantId &&
           locationId &&
-          (order.fulfilment === "pickup" || order.fulfilment === "curbside") && (
+          (order.fulfilment === "pickup" ||
+            order.fulfilment === "curbside") && (
             <KdsOrderComms
               tenantId={tenantId}
               locationId={locationId}
               orderId={order.order_id}
               canReply={!disabled}
-              autoPoll={stage === "ready" || order.pass?.status === "ready_for_handoff"}
+              autoPoll={
+                stage === "ready" || order.pass?.status === "ready_for_handoff"
+              }
             />
           )}
         {order.fulfilment === "delivery" && order.deliveryDeadlineAt && (
@@ -1607,8 +1824,8 @@ export function KitchenOrderCard({
                 : "mb-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-950"
             }
           >
-            Delivery target: {kdsClockTime(order.deliveryDeadlineAt)} · 60 minutes from confirmed
-            payment
+            Delivery target: {kdsClockTime(order.deliveryDeadlineAt)} · 60
+            minutes from confirmed payment
             {Date.parse(order.deliveryDeadlineAt) < now
               ? " · OVERDUE — contact driver and customer"
               : ""}
@@ -1616,10 +1833,16 @@ export function KitchenOrderCard({
         )}
         <div className="md-kds-packing-flags">
           <span
-            className={order.cutlery_requested ? "md-kds-cutlery-requested" : "md-kds-cutlery-none"}
+            className={
+              order.cutlery_requested
+                ? "md-kds-cutlery-requested"
+                : "md-kds-cutlery-none"
+            }
           >
             <Utensils className="size-3.5 shrink-0" aria-hidden="true" />
-            {order.cutlery_requested ? "Include cutlery" : "No cutlery requested"}
+            {order.cutlery_requested
+              ? "Include cutlery"
+              : "No cutlery requested"}
           </span>
         </div>
         {order.accepted_at && (
@@ -1650,8 +1873,8 @@ export function KitchenOrderCard({
               <span
                 aria-label={`${group.items.filter((item) => item.status === "ready").length} of ${group.items.length} lines ready`}
               >
-                {group.items.filter((item) => item.status === "ready").length}/{group.items.length}{" "}
-                ready
+                {group.items.filter((item) => item.status === "ready").length}/
+                {group.items.length} ready
               </span>
             </div>
             <ul className="md-kds-lines">
@@ -1676,7 +1899,9 @@ export function KitchenOrderCard({
                           stage === "sealed" ||
                           !order.routing_complete
                         }
-                        onChange={(event) => onItemReady(item.order_item_id, event.target.checked)}
+                        onChange={(event) =>
+                          onItemReady(item.order_item_id, event.target.checked)
+                        }
                       />
                     </label>
                     <div className="md-kds-line-content">
@@ -1688,8 +1913,14 @@ export function KitchenOrderCard({
                           {item.quantity}×
                         </span>
                         <p
-                          className={kdsSouvanoMainState(item) ? "md-kds-souvano-main" : undefined}
-                          data-main-state={kdsSouvanoMainState(item) ?? undefined}
+                          className={
+                            kdsSouvanoMainState(item)
+                              ? "md-kds-souvano-main"
+                              : undefined
+                          }
+                          data-main-state={
+                            kdsSouvanoMainState(item) ?? undefined
+                          }
                         >
                           {kdsSouvanoMainState(item) && (
                             <span className="md-kds-souvano-main-label">
@@ -1700,7 +1931,9 @@ export function KitchenOrderCard({
                           )}
                           <span
                             className={
-                              kdsSouvanoMainState(item) ? "md-kds-souvano-main-name" : undefined
+                              kdsSouvanoMainState(item)
+                                ? "md-kds-souvano-main-name"
+                                : undefined
                             }
                           >
                             {item.item_name}
@@ -1718,8 +1951,9 @@ export function KitchenOrderCard({
                           <p className="md-kds-flavour-review" role="status">
                             <strong>CHECK FLAVOUR</strong>
                             <span>
-                              No clear flavour selection on this ticket. Verify the saved flavour
-                              and portion before preparing this dish.
+                              No clear flavour selection on this ticket. Verify
+                              the saved flavour and portion before preparing
+                              this dish.
                             </span>
                           </p>
                         )}
@@ -1733,14 +1967,26 @@ export function KitchenOrderCard({
                               const priceVariant = detail?.kind === "variant";
                               const groupName = kdsModifierGroupLabel(
                                 item,
-                                priceVariant ? "Portion & flavour" : detail?.group_name,
+                                priceVariant
+                                  ? "Portion & flavour"
+                                  : detail?.group_name,
                               );
-                              const visibleModifier = kdsModifierChoiceText(item, modifier);
-                              const flavour = kdsFlavourHighlight(visibleModifier, detail);
+                              const visibleModifier = kdsModifierChoiceText(
+                                item,
+                                modifier,
+                              );
+                              const flavour = kdsFlavourHighlight(
+                                visibleModifier,
+                                detail,
+                              );
                               return (
                                 <li
                                   key={`${index}:${modifier}`}
-                                  className={flavour ? "md-kds-flavour-choice" : undefined}
+                                  className={
+                                    flavour
+                                      ? "md-kds-flavour-choice"
+                                      : undefined
+                                  }
                                 >
                                   {flavour ? (
                                     <div className="md-kds-flavour-main">
@@ -1753,7 +1999,10 @@ export function KitchenOrderCard({
                                     </div>
                                   ) : (
                                     <>
-                                      <span className="md-kds-choice-mark" aria-hidden="true" />
+                                      <span
+                                        className="md-kds-choice-mark"
+                                        aria-hidden="true"
+                                      />
                                       <span className="min-w-0 break-words">
                                         {groupName &&
                                           !visibleModifier
@@ -1769,7 +2018,8 @@ export function KitchenOrderCard({
                                         {detail && !priceVariant && (
                                           <span className="md-kds-choice-detail">
                                             {detail.quantity_per_parent}× each
-                                            {item.unit_pence != null && " · included in item price"}
+                                            {item.unit_pence != null &&
+                                              " · included in item price"}
                                           </span>
                                         )}
                                       </span>
@@ -1792,7 +2042,10 @@ export function KitchenOrderCard({
                           >
                             {item.bags.map((bag) => (
                               <li key={bag.number}>
-                                <ShoppingBag className="size-3 shrink-0" aria-hidden="true" />
+                                <ShoppingBag
+                                  className="size-3 shrink-0"
+                                  aria-hidden="true"
+                                />
                                 <span>{formatPackingBagName(bag)}</span>
                                 <strong>{bag.quantity}×</strong>
                               </li>
@@ -1805,19 +2058,28 @@ export function KitchenOrderCard({
                         />
                         {item.unit_pence != null && (
                           <p className="md-kds-line-price">
-                            <strong>£{(item.unit_pence / 100).toFixed(2)} each</strong>
+                            <strong>
+                              £{(item.unit_pence / 100).toFixed(2)} each
+                            </strong>
                             <span> · selected choices included</span>
                             {item.quantity > 1 && (
                               <span>
                                 {" "}
-                                · £{((item.quantity * item.unit_pence) / 100).toFixed(2)} line total
+                                · £
+                                {(
+                                  (item.quantity * item.unit_pence) /
+                                  100
+                                ).toFixed(2)}{" "}
+                                line total
                               </span>
                             )}
                           </p>
                         )}
                         {order.group_order &&
                           item.participant_name &&
-                          !item.bags?.some((bag) => bag.name === item.participant_name) && (
+                          !item.bags?.some(
+                            (bag) => bag.name === item.participant_name,
+                          ) && (
                             <p className="mt-0.5 break-words text-xs font-semibold md-ops-muted">
                               For {item.participant_name}
                             </p>
@@ -1837,7 +2099,8 @@ export function KitchenOrderCard({
         ))}
         {!order.routing_complete && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-950">
-            This order needs an operations review before preparation can continue.
+            This order needs an operations review before preparation can
+            continue.
           </p>
         )}
       </div>
@@ -1855,8 +2118,12 @@ export function KitchenOrderCard({
           </p>
         )}
         {order.fulfilment === "delivery" &&
-        (order.pass?.status === "sealed" || order.pass?.status === "ready_for_handoff") ? (
-          <div className="space-y-2" aria-label="Delivery handover and completion">
+        (order.pass?.status === "sealed" ||
+          order.pass?.status === "ready_for_handoff") ? (
+          <div
+            className="space-y-2"
+            aria-label="Delivery handover and completion"
+          >
             {order.driverStatus === "with_driver" ? (
               <button
                 type="button"
@@ -1879,9 +2146,9 @@ export function KitchenOrderCard({
               <p role="status">Delivered · confirmed</p>
             )}
             <p className="md-kds-action-hint">
-              Verify the courier’s identity, full delivery address and every sealed bag before
-              handover. External courier progress must be verified in Delivery dispatch before
-              handover or completion.
+              Verify the courier’s identity, full delivery address and every
+              sealed bag before handover. External courier progress must be
+              verified in Delivery dispatch before handover or completion.
             </p>
           </div>
         ) : order.pass?.status === "ready_for_handoff" ? (
@@ -1889,7 +2156,8 @@ export function KitchenOrderCard({
             className="md-kds-handoff-form space-y-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (/^\d{4}$/.test(handoffCode) && !disabled) onHandoff(handoffCode);
+              if (/^\d{4}$/.test(handoffCode) && !disabled)
+                onHandoff(handoffCode);
             }}
           >
             <label className="block text-sm font-semibold md-ops-text">
@@ -1897,14 +2165,18 @@ export function KitchenOrderCard({
               <input
                 className="md-ops-field mt-2 w-full text-center text-xl tracking-[.3em]"
                 aria-label={
-                  hasOrderNumber ? `Collection code for order ${orderNumber}` : "Collection code"
+                  hasOrderNumber
+                    ? `Collection code for order ${orderNumber}`
+                    : "Collection code"
                 }
                 inputMode="numeric"
                 autoComplete="off"
                 pattern="[0-9]{4}"
                 maxLength={4}
                 value={handoffCode}
-                onChange={(event) => setHandoffCode(event.target.value.replace(/\D/g, ""))}
+                onChange={(event) =>
+                  setHandoffCode(event.target.value.replace(/\D/g, ""))
+                }
                 disabled={disabled}
               />
             </label>
@@ -1926,11 +2198,15 @@ export function KitchenOrderCard({
             }}
           >
             <p className="text-sm font-semibold leading-5 md-ops-text">
-              Check every item, drink, sauce and requested cutlery. Confirm the named bags are
-              packed correctly before marking ready for handover.
+              Check every item, drink, sauce and requested cutlery. Confirm the
+              named bags are packed correctly before marking ready for handover.
             </p>
             <div className="md-kds-seal-actions">
-              <button type="button" onClick={onCancelSeal} className={`${button} md-ops-secondary`}>
+              <button
+                type="button"
+                onClick={onCancelSeal}
+                className={`${button} md-ops-secondary`}
+              >
                 Back
               </button>
               <button
@@ -1963,7 +2239,10 @@ export function KitchenOrderCard({
             aria-label={`${action.label} · ${referenceLabel} ${orderNumber}`}
           >
             {saving ? (
-              <RefreshCw className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+              <RefreshCw
+                className="size-4 motion-safe:animate-spin"
+                aria-hidden="true"
+              />
             ) : action.status === "sealed" ? (
               <PackageCheck className="size-4" aria-hidden="true" />
             ) : (
