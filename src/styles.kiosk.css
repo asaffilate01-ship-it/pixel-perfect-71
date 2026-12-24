@@ -12,7 +12,7 @@
 .mdk-cover em,.mdk-cover small{color:#ffcf68}
 .mdk-cover small{letter-spacing:.18em;font-weight:800}
 .mdk-cover button,.mdk footer button{background:#ffce55;color:#331708;font-size:clamp(1.1rem,2.4vw,1.75rem);padding:1.3rem 2rem;border-radius:1.6rem}
-.mdk-cover img{width:min(84vw,46vh,32rem);border-radius:1rem}
+.mdk-cover img{width:min(88vw,52vh,39rem);height:auto;image-rendering:pixelated}
 .mdk header,.mdk footer{padding:1rem 4vw;display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:#361018;color:#fff}
 .mdk header button{background:#ffffff20}
 .mdk-body{max-width:1320px;margin:auto;padding:3vh 4vw 10rem}

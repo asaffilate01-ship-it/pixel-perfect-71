@@ -137,3 +137,15 @@ test("pounds convert without fractional pence", () => {
   assert.equal(fromPounds("0.01"), 1);
   for (const input of ["", "-1", "0.001", "1e3", "Infinity"]) assert.equal(fromPounds(input), null);
 });
+
+test("splitting before payment preserves items, choices and quantities", async () => {
+  const { splitChoices } = await import("../src/lib/counter-service.ts");
+  const a = { key: "one", quantity: 3, choices: ["fries"] },
+    b = { key: "two", quantity: 1, choices: ["large"] };
+  assert.deepEqual(splitChoices([a, b], new Map([["one", 2]])), {
+    park: [{ ...a, quantity: 2 }],
+    keep: [{ ...a, quantity: 1 }, b],
+  });
+  for (const n of [-1, 4, 1.5, 0]) assert.equal(splitChoices([a, b], new Map([["one", n]])), null);
+  assert.equal(splitChoices([a], new Map([["one", 3]])), null);
+});

@@ -1,3 +1,5 @@
+import { splitChoices } from "@/lib/counter-service";
+import { findLaunchMenuItem, launchSelectionLabels } from "@/lib/launch-menu-picks";
 import { useState } from "react";
 import { encodeLaunchPicks, type LaunchMenuPick } from "@/lib/launch-menu-picks";
 import { normaliseOrderNotes } from "@/lib/mealdeck-order-notes";
@@ -29,7 +31,33 @@ export function CounterDrafts({
 }: Props) {
   const [table, number] = useState("");
   const [issue, warn] = useState("");
+  const [counts, assign] = useState(new Map<string, number>());
   const raw = encodeLaunchPicks(picks);
+  const split = splitChoices(picks, counts);
+  const canPark = picks.length > 0 && !notes.trim() && /^[1-9]\d{0,2}$/.test(table);
+  function park(separate: boolean) {
+    const active = tabs.filter((t) => t.until > Date.now());
+    if (!canPark || (separate && !split)) return;
+    if (active.length >= 12 || active.some((t) => t.table === table)) {
+      warn("Use another number or reopen an existing basket.");
+      return;
+    }
+    const saved = separate && split ? encodeLaunchPicks(split.park) : raw;
+    if (!rebuildKioskBasket(saved, catalogue)) {
+      warn("Recheck the selected items.");
+      return;
+    }
+    set([...active, { table, raw: saved, until: Date.now() + 900000 }]);
+    if (separate && split) restore(split.keep);
+    else clear();
+    number("");
+    assign(new Map());
+    warn(
+      separate
+        ? "Remainder ready. Reconfirm contact details and collect each ticket separately."
+        : "",
+    );
+  }
   function sms() {
     try {
       const to = normalizeCustomerPhone(phone);
@@ -37,7 +65,7 @@ export function CounterDrafts({
       if (normaliseOrderNotes(notes) || !rebuildKioskBasket(raw, catalogue)) throw new Error();
       const code = kioskCode("phone", raw, Date.now());
       const body =
-        "MealDeck Luton · Review your collection basket and pay within 5 minutes. No order placed yet. " +
+        "MealDeck Luton · Open your collection basket within 5 minutes to review and pay. No order placed yet. " +
         location.origin +
         "/kiosk#" +
         code;
@@ -76,23 +104,46 @@ export function CounterDrafts({
           onChange={(e) => number(e.target.value)}
         />
       </label>
-      <button
-        type="button"
-        disabled={!picks.length || !!notes.trim() || !/^[1-9]\d{0,2}$/.test(table)}
-        onClick={() => {
-          const active = tabs.filter((t) => t.until > Date.now());
-          if (active.length >= 12 || active.some((t) => t.table === table)) {
-            warn("Use another number or reopen an existing basket.");
-            return;
-          }
-          set([...active, { table, raw, until: Date.now() + 900000 }]);
-          number("");
-          clear();
-          warn("");
-        }}
-      >
-        Park &amp; clear customer details
+      <button type="button" disabled={!canPark} onClick={() => park(false)}>
+        Park whole basket &amp; clear contacts
       </button>
+      {picks.reduce((n, p) => n + p.quantity, 0) > 1 && (
+        <details>
+          <summary>Split into two unpaid orders</summary>
+          <p>
+            Choose quantities to park. The rest stays here. Each order gets its own price, offers,
+            receipt and collection number. Confirm both totals with customers.
+          </p>
+          {picks.map((p, i) => {
+            const entry = findLaunchMenuItem(p.brandId, p.itemId, catalogue);
+            return (
+              <label key={p.key}>
+                Line {i + 1} · {entry?.item.name}{" "}
+                {entry &&
+                  launchSelectionLabels(
+                    entry.brand,
+                    entry.item,
+                    p.selections,
+                    p.crossSelections ?? [],
+                  ).join(", ")}
+                <select
+                  value={counts.get(p.key) ?? 0}
+                  onChange={(e) => assign(new Map(counts).set(p.key, Number(e.target.value)))}
+                >
+                  {Array.from({ length: p.quantity + 1 }, (_, n) => (
+                    <option value={n} key={n}>
+                      {n} of {p.quantity}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          })}
+          <button type="button" disabled={!canPark || !split} onClick={() => park(true)}>
+            Park selected items &amp; clear contacts
+          </button>
+        </details>
+      )}
       {tabs.map((t) => (
         <button
           key={t.table}
@@ -101,6 +152,7 @@ export function CounterDrafts({
           onClick={() => {
             const rows = t.until > Date.now() ? rebuildKioskBasket(t.raw, catalogue) : null;
             if (rows) {
+              assign(new Map());
               restore(rows);
               warn("Reconfirm customer details and prices.");
             } else warn("Expired or unavailable basket. Please re-enter the order.");
@@ -114,6 +166,7 @@ export function CounterDrafts({
         <button
           type="button"
           onClick={() => {
+            assign(new Map());
             clear();
             warn("");
           }}

@@ -144,3 +144,19 @@ export function reconcile(shift: Shift, count: number) {
     variance: count - expected,
   };
 }
+
+/** Partition food choices before quotation, without dividing pennies or captured tenders. */
+export function splitChoices<T extends { key: string; quantity: number }>(
+  items: T[],
+  counts: Map<string, number>,
+) {
+  const park: T[] = [],
+    keep: T[] = [];
+  for (const item of items) {
+    const n = counts.get(item.key) ?? 0;
+    if (!Number.isSafeInteger(n) || n < 0 || n > item.quantity) return null;
+    if (n) park.push({ ...item, quantity: n });
+    if (n < item.quantity) keep.push({ ...item, quantity: item.quantity - n });
+  }
+  return park.length && keep.length ? { park, keep } : null;
+}

@@ -1,3 +1,4 @@
+import { kioskQrOptions } from "@/lib/kiosk-qr";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -185,7 +186,7 @@ function Session({
         throw new Error("Collection is unavailable. Please ask the team.");
       const code = kioskCode(destination, raw, Date.now());
       const value = destination === "phone" ? location.origin + "/kiosk#" + code : code;
-      const image = await (await import("qrcode")).toDataURL(value, { width: 640, margin: 4 });
+      const image = await (await import("qrcode")).toDataURL(value, kioskQrOptions);
       if (idleState(activity.current, Date.now()).warning) return;
       setQr(image);
       setIntent(destination);
