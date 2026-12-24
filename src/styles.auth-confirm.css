@@ -20,8 +20,11 @@
   padding: 22px 28px;
 }
 .md-auth-confirm-brand img {
-  width: 150px;
+  display: block;
+  width: min(100%, clamp(88px, 24vw, 112px));
   height: auto;
+  margin: 0 auto;
+  object-fit: contain;
 }
 .md-auth-confirm-content {
   padding: 28px;

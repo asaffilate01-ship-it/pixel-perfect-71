@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { getMealDeckPublicBackend } from "@/lib/mealdeck-backend.functions";
 import { readAuthEmailConfirmation } from "@/lib/mealdeck-auth-email-links";
 import { readCustomerTokenConfirmation } from "@/lib/mealdeck-customer-email";
-import logo from "@/assets/mealdeck-logo.png";
+import { MealDeckLogo } from "@/components/mealdeck-logo";
 
 type TokenLink = NonNullable<ReturnType<typeof readCustomerTokenConfirmation>>;
 
@@ -87,7 +87,7 @@ export function AuthEmailConfirmation() {
     <main className="md-auth-confirm">
       <section className="md-auth-confirm-card" aria-labelledby="auth-confirm-title">
         <div className="md-auth-confirm-brand">
-          <img src={logo} alt="MealDeck" />
+          <MealDeckLogo />
         </div>
         <div className="md-auth-confirm-content">
           <p className="md-auth-confirm-eyebrow">Account security</p>
@@ -160,6 +160,7 @@ export function AuthEmailConfirmation() {
           {failure && <p role="alert">{failure}</p>}
           <p className="md-auth-confirm-help">
             Only continue if you requested the email. Keep its link and code private.
+            Never enter an email code on a kiosk.
           </p>
         </div>
       </section>

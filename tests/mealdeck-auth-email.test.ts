@@ -454,6 +454,15 @@ describe("Auth email content and provider token mapping", () => {
 });
 
 describe("Confirmation interstitial redirects", () => {
+  test("sign-in codes are clearly separated from kiosk pairing", () => {
+    const message = renderMealDeckAuthEmail("magiclink", { code: "123456" });
+    expect(message.subject).toBe("Your MealDeck sign-in link and code");
+    for (const body of [message.html, message.text]) {
+      expect(body).toContain("Never enter it on a kiosk");
+      expect(body).toContain("123456");
+    }
+  });
+
   test("accepts only fixed current customer/staff destinations", () => {
     for (const path of [
       "/account",
@@ -514,6 +523,8 @@ describe("Confirmation interstitial redirects", () => {
       new URL("../src/components/auth-email-confirmation.tsx", import.meta.url),
       "utf8",
     );
+    expect(source).toContain("<MealDeckLogo />");
+    expect(source).not.toContain("mealdeck-logo.png");
     const effect = source.slice(source.indexOf("useEffect(()"), source.indexOf("return ("));
     expect(effect).not.toContain("location.assign");
     expect(source).not.toMatch(/verifyOtp|exchangeCodeForSession|signInWithOtp|fetch\(/);

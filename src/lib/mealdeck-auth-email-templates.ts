@@ -27,7 +27,7 @@ export const AUTH_EMAIL_COPY: Record<AuthEmailKind, Copy> = {
   magiclink: {
     subject: "Your MealDeck sign-in link and code",
     heading: "Sign in to MealDeck",
-    body: "Use this secure link or enter the code on the MealDeck screen where you requested it.",
+    body: "Use this link or code only to sign in to your MealDeck account. Never enter it on a kiosk or share it with staff.",
     action: "Continue to sign in",
   },
   recovery: {
