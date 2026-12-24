@@ -58,6 +58,9 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
+.lm-page-heading > .lm-eyebrow {
+  color: #a83600;
+}
 .lm-page-heading {
   display: flex;
   align-items: center;
