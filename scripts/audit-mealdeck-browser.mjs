@@ -1,3 +1,4 @@
+import { auditMenuLinks } from "./audit-menu-links.mjs";
 import { auditMobileCheckout } from "./audit-mobile-checkout.mjs";
 /** Isolated browser QA, never a production browser, customer session or payment test. */
 import assert from "node:assert/strict";
@@ -319,7 +320,13 @@ for (const [engine, browserType, matrix] of [
       const page = await context.newPage();
       page.on("pageerror", error => diagnostics.push({ engine, profile: profile.name,
         route: new URL(page.url()).pathname, kind: safeLabel(error.name), message: safeLabel(error.message) }));
-      try { for (const route of routes) await auditPage(page, route, profile, engine); }
+      try {
+        for (const route of routes) await auditPage(page, route, profile, engine);
+        if (profile.name === "mobile" || profile.name === "desktop") {
+          const count = await auditMenuLinks(context, origin);
+          console.log("PASSED", engine, profile.name, count, "previews, menu history, stock, terms and rapid location changes");
+        }
+      }
       finally { await context.close(); }
     }
   } finally { await browser.close(); }

@@ -717,6 +717,27 @@ export function LaunchMenuBrowser({
       setNotice({ message: (entry?.item.name ?? "Item") + " removed from your basket." });
     },
   };
+  // A preview link must never silently select the first launch brand.
+  const menuPreview = (
+    <section className="lm-pending-menu">
+      {pendingBrand && (
+        <img src={pendingBrand.logo} alt={pendingBrand.name} width="250" height="180" />
+      )}
+      <span className="lm-eyebrow">Coming in the next deck</span>
+      <h1>
+        {pendingBrand
+          ? pendingBrand.name + " is in the next deck."
+          : "Choose a menu to explore."}
+      </h1>
+      <p>
+        Explore Skorch, Tavo Chicken, Souvano, Load’d and Moktl while we prepare the rest.
+      </p>
+      <button type="button" className="lm-primary" onClick={() => browse("skorch-burgers")}>
+        Explore the menus
+        <ArrowRight size={18} />
+      </button>
+    </section>
+  );
   const menuStyle = { "--lm-accent": brand?.accent ?? "#951018" } as CSSProperties;
 
   return (
@@ -754,6 +775,7 @@ export function LaunchMenuBrowser({
             />}
           </span>
         </div>
+        {!brand && !menuReady ? menuPreview : <>
         <section
           id="order-options" tabIndex={-1}
           className="lm-order-gate scroll-mt-28"
@@ -824,9 +846,11 @@ export function LaunchMenuBrowser({
         {!menuReady && (publicMenu.ready || initialMenu || publicMenu.updatedAt > 0 ? <>
           <BrowseMenu key={(brand?.id ?? "") + "/" + (activeSection ?? "")}
             initialBrand={brand?.id ?? "skorch-burgers"} initialSection={activeSection}
+            availabilityConfirmed={publicMenu.ready}
             brands={catalogue} logo={logoFor}
             onBrand={id => { void navigate({ to: "/menus/$brandId", params: {brandId:id}, search:{}, resetScroll:false }); }} canChoose={timingChecked && (!collectionPaused || deliveryLive)} />
         </> : <div id="browse-menu" tabIndex={-1}>{publicMenu.message}</div>)}
+        </>}
         <div data-order-menu="progressive-v1" hidden={!menuReady} inert={!menuReady}>
         <div className="lm-group-entry" hidden={!!advanceDay}>
           <p>
@@ -1080,7 +1104,10 @@ export function LaunchMenuBrowser({
                 ) : (
                   <div className="lm-no-results">
                     <Search size={34} aria-hidden="true" />
-                    <h2>{query ? "No matching dishes in " + brand.name : "No dishes found"}</h2>
+                    <h2>{query ? "No matching dishes in " + brand.name :
+                      publicMenu.ready && activeSection === "desserts"
+                        ? "Desserts are currently unavailable on this menu."
+                        : "No dishes found"}</h2>
                     <p>{otherMatches.length > 0
                       ? "Matching dishes from other brands are shown below."
                       : "Try another dish or flavour, or view the full menu."}</p>
@@ -1216,24 +1243,7 @@ export function LaunchMenuBrowser({
             </div>
           </>
         ) : (
-          <section className="lm-pending-menu">
-            {pendingBrand && (
-              <img src={pendingBrand.logo} alt={pendingBrand.name} width="250" height="180" />
-            )}
-            <span className="lm-eyebrow">Coming in the next deck</span>
-            <h1>
-              {pendingBrand
-                ? pendingBrand.name + " is in the next deck."
-                : "Choose a menu to explore."}
-            </h1>
-            <p>
-              Explore Skorch, Tavo Chicken, Souvano, Load’d and Moktl while we prepare the rest.
-            </p>
-            <button type="button" className="lm-primary" onClick={() => browse("skorch-burgers")}>
-              Explore the menus
-              <ArrowRight size={18} />
-            </button>
-          </section>
+          menuReady ? menuPreview : null
         )}
 
         {menuPage && (

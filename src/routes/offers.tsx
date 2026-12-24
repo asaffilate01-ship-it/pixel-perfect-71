@@ -1,5 +1,7 @@
 import { FestiveBanner } from "@/components/marketing/festive";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { MEALDECK_OFFERS } from "@/lib/mealdeck-offers";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { ArrowRight, Bike, CarFront, Gift, MapPin, ShoppingBag } from "lucide-react";
 import { MunchboxCinemaBanner } from "@/components/marketing/munchbox-cinema-banner";
 import { SiteHeader } from "@/components/site-header";
@@ -17,6 +19,26 @@ export const Route = createFileRoute("/offers")({
     }),
   component: OffersPage,
 });
+
+// Only historical terms links should display this expired campaign.
+// Fragments are client-only, so keep the server and initial render identical.
+function ArchivedMilkCakeTerms() {
+  const hash = useRouterState({ select: (state) => state.location.hash });
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    if (mounted && hash === "sunday-milk-cake") document.getElementById(hash)?.scrollIntoView();
+  }, [mounted, hash]);
+  const offer = MEALDECK_OFFERS.find((entry) => entry.id === "sunday-milk-cake");
+  if (!mounted || !offer || hash !== offer.id) return null;
+  return (
+    <section id="sunday-milk-cake" className="md-offers-detail scroll-mt-28" aria-labelledby="past-cake-title">
+      <h2 id="past-cake-title">Expired milk cake offer · {offer.dateLabel}</h2>
+      <p>This offer has ended. These terms apply only to orders from that date.</p>
+      <ul>{offer.terms.map((term) => <li key={term}>{term}</li>)}</ul>
+    </section>
+  );
+}
 
 function OffersPage() {
   return (
@@ -46,6 +68,7 @@ function OffersPage() {
               </Link>
             </div>
           </header>
+          <ArchivedMilkCakeTerms />
           <div className="md-offers-details-grid">
             <section className="md-offers-detail" aria-labelledby="offers-loyalty-title">
               <p className="md-current-offers-kicker"><Gift size={16} aria-hidden="true" /> MealDeck membership</p>
