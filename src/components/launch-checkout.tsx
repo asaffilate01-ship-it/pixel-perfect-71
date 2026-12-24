@@ -1,3 +1,5 @@
+import { CheckoutGuide } from "./checkout-guide";
+import { goToCheckoutSection } from "@/lib/checkout-guide";
 import {
   readCounterAttempt,
   saveCounterAttempt,
@@ -1716,6 +1718,11 @@ function LaunchCheckoutView({
         if (counterClaim && !result.attemptId)
           throw new Error("The counter payment could not be reserved.");
         setQuote(result.quote);
+        if (!groupCheckout && !whatsAppCheckout && window.matchMedia("(max-width: 800px)").matches) {
+          requestAnimationFrame(() => {
+            if (alive.current && requestId === checkoutRequestId.current) goToCheckoutSection("basket");
+          });
+        }
         if (whatsAppCheckout) setWhatsAppBoundMode(checkoutMode);
         setReviewConfirmed(false);
         attempt.current = {
@@ -1952,6 +1959,10 @@ function LaunchCheckoutView({
       }
     }
   }
+
+  const showGuide = !orderId && !whatsAppCheckout && !groupExpected && !groupCheckout &&
+    !counterPending && !counterError && !basketIssue && !busy && basketLoaded && picks.length > 0 &&
+    statusCurrent && orderingAvailable && publicMenu.ready;
 
   return (
     <div className="md-checkout-shell">
@@ -2390,7 +2401,7 @@ function LaunchCheckoutView({
                   )}
                 </section>
               ) : (
-                <section className="md-checkout-card">
+                <section id="checkout-method" tabIndex={-1} className="md-checkout-card">
                   <h2>
                     <span className="md-checkout-step">1</span>How would you like your order?
                   </h2>
@@ -2482,7 +2493,7 @@ function LaunchCheckoutView({
                   {fulfilment && !timingAvailable && orderingAvailable && (
                     <p role="status" className="md-checkout-muted">This order method is unavailable. Choose an available method to see times.</p>
                   )}
-                  {timingAvailable && <div className="md-checkout-timing" aria-label="When would you like your order?">
+                  {timingAvailable && <div id="checkout-time" tabIndex={-1} className="md-checkout-timing" aria-label="When would you like your order?">
                     <h3>When would you like your order?</h3>
                     {(scheduling && times.length>0) || requestedSlot ? <label>Schedule for later · {status?.advanceOnly ? scheduledDateLabel(times[0]?.fulfilmentAt??"") : "Today"} · UK time
                       <select className="block min-h-11 w-full rounded-lg border p-2" value={requestedSlot} disabled={busy}
@@ -2512,7 +2523,7 @@ function LaunchCheckoutView({
                 </section>
               )}
               {fulfilment && (
-                <section className="md-checkout-card">
+                <section id="checkout-details" tabIndex={-1} className="md-checkout-card">
                   <h2>
                     <span className="md-checkout-step">2</span>Your details
                   </h2>
@@ -2750,7 +2761,7 @@ function LaunchCheckoutView({
                 </section>
               )}
               {fulfilment === "delivery" && canViewReceipt && !whatsAppDraft && (
-                <section className="md-checkout-card" aria-label="Delivery address">
+                <section id="checkout-destination" tabIndex={-1} className="md-checkout-card" aria-label="Delivery address">
                   <h2>
                     <span className="md-checkout-step">3</span>Delivery address
                   </h2>
@@ -2848,7 +2859,7 @@ function LaunchCheckoutView({
                 </section>
               )}
               {fulfilment === "curbside" && canViewReceipt && !whatsAppDraft && (
-                <section className="md-checkout-card">
+                <section id="checkout-destination" tabIndex={-1} className="md-checkout-card">
                   <h2>
                     <span className="md-checkout-step">3</span>Your car details
                   </h2>
@@ -2941,7 +2952,7 @@ function LaunchCheckoutView({
                 </section>
               )}
               {canViewReceipt && methodDetailsReady && picks.length > 0 && !whatsAppDraft && (
-                <section className="md-checkout-card md-checkout-packing">
+                <section id="checkout-packing" tabIndex={-1} className="md-checkout-card md-checkout-packing">
                   <h2>
                     <span className="md-checkout-step">
                       {fulfilment === "curbside" || fulfilment === "delivery" ? "4" : "3"}
@@ -3112,8 +3123,14 @@ function LaunchCheckoutView({
                 </section>
               )}
             </div>
-            <aside className="md-checkout-card md-checkout-summary">
+            <aside id="checkout-basket" tabIndex={-1} className="md-checkout-card md-checkout-summary">
               <h2>Your basket</h2>
+              {showGuide && methodDetailsReady && canViewReceipt && (
+                <button type="button" className="md-checkout-edit-packing"
+                  onClick={() => goToCheckoutSection("packing")}>
+                  Edit packing, cutlery &amp; notes
+                </button>
+              )}
               {!basketLoaded ? (
                 <p>Loading your basket…</p>
               ) : picks.length === 0 ? (
@@ -3425,6 +3442,19 @@ function LaunchCheckoutView({
               )}
             </aside>
           </div>
+        )}
+        {showGuide && (
+          <CheckoutGuide
+            count={picks.reduce((count, pick) => count + pick.quantity, 0)}
+            amount={quote?.totalPence ?? displayTotal}
+            quoted={!!quote}
+            method={fulfilment}
+            available={timingAvailable}
+            validTime={timingValid}
+            belowMinimum={deliveryUnderMinimum}
+            identified={!!canViewReceipt && (checkoutMode !== "guest" || guestEligible)}
+            detailsReady={methodDetailsReady}
+          />
         )}
         <p className="md-checkout-legal">
           MealDeck is a trading name of 313 Brands Ltd.{" "}

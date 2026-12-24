@@ -1163,7 +1163,15 @@ jobs:
           done
       - name: Compile an Android debug APK without production credentials
         working-directory: apps/mealdeck-terminal/android
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/terminal-gradle.log"
+          if ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee "$log"; then
+            exit 0
+          fi
+          grep -Eq 'repo[.]maven[.]apache[.]org/maven2/.*status code 429' "$log" || exit 1
+          echo "Maven Central rate limit. Retrying once with the Google-hosted Central mirror."
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace --init-script "$GITHUB_WORKSPACE/scripts/ci-maven-mirror.gradle"
       - uses: actions/upload-artifact@v4
         with:
           name: mealdeck-staff-android-debug

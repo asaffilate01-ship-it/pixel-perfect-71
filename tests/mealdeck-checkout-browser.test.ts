@@ -1,3 +1,4 @@
+import { checkoutDestination } from "../src/lib/checkout-guide";
 import { describe, expect, test } from "bun:test";
 import {
   checkoutModeForEntry,
@@ -115,4 +116,35 @@ describe("checkout identity transport", () => {
     ).rejects.toThrow("Guest checkout has closed.");
     expect(sentSignal).toBe(controller.signal);
   });
+});
+
+test("mobile checkout points to the first incomplete section without authorising payment", () => {
+  const ready = {
+    count: 1,
+    method: "pickup" as const,
+    amount: 399,
+    quoted: false,
+    available: true,
+    validTime: true,
+    belowMinimum: false,
+    identified: true,
+    detailsReady: true,
+  };
+  expect(checkoutDestination({ ...ready, method: null })[0]).toBe("method");
+  expect(checkoutDestination({ ...ready, available: false })[0]).toBe("method");
+  expect(checkoutDestination({ ...ready, validTime: false, identified: false })[0]).toBe("time");
+  expect(checkoutDestination({ ...ready, method: "delivery", belowMinimum: true })[0]).toBe(
+    "method",
+  );
+  expect(checkoutDestination({ ...ready, identified: false })[0]).toBe("details");
+  expect(checkoutDestination({ ...ready, method: "delivery", detailsReady: false })).toEqual([
+    "destination",
+    "Delivery address",
+  ]);
+  expect(checkoutDestination({ ...ready, method: "curbside", detailsReady: false })).toEqual([
+    "destination",
+    "Car details",
+  ]);
+  expect(checkoutDestination(ready)).toEqual(["basket", "Review basket"]);
+  expect(checkoutDestination({ ...ready, quoted: true })).toEqual(["basket", "Check order"]);
 });

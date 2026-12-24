@@ -555,16 +555,29 @@ export function LaunchMenuBrowser({
     }
   }
 
+  function editBasketOptions(timing = false) {
+    const target = document.getElementById(timing ? "order-timing" : "order-options");
+    returnFocusRef.current = target;
+    setPicksOpen(false);
+    if (timing) setEditingTiming(true);
+    requestAnimationFrame(() => {
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "start" });
+    });
+  }
+
   function proceedToCheckout(event: MouseEvent<HTMLAnchorElement>) {
     if (!menuReady) { event.preventDefault(); return; }
     if ((advanceDay || later) && !slots.includes(later)) {
-      event.preventDefault(); setEditingTiming(true); return;
+      event.preventDefault();
+      editBasketOptions(true);
+      return;
     }
     try {
       sessionStorage.setItem("mealdeck-checkout-fulfilment-v1", orderMethod!);
       sessionStorage.setItem("mealdeck-slot-v1", later);
     } catch {
-      if (later) { event.preventDefault(); setEditingTiming(true); setNotice({message:"Enable browser storage to carry your time to checkout.",tone:"info"}); return; }
+      if (later) { event.preventDefault(); editBasketOptions(true); setNotice({message:"Enable browser storage to carry your time to checkout.",tone:"info"}); return; }
     }
     const live = expireTimedLaunchBasket(basketRef.current);
     if (!publicMenu.ready || basketPrice.itemsSubtotalPence === null || !live.picks.length
@@ -792,7 +805,7 @@ export function LaunchMenuBrowser({
           </>}
           {methodReady && <p role="status" className="mt-2 text-sm">Final eligibility and minimum order are checked at checkout.</p>}
         </section>}
-        {!editingMethod && !editingPostcode && methodReady && <section className="lm-order-gate lm-order-step" aria-label="Choose order timing">
+        {!editingMethod && !editingPostcode && methodReady && <section id="order-timing" tabIndex={-1} className="lm-order-gate lm-order-step scroll-mt-28" aria-label="Choose order timing">
           <h2 className="text-xl font-bold">When would you like your order?</h2>
           <p className="mt-1 text-sm">Luton kitchen · subject to current availability.</p>
           {confirmedTime && !editingTiming ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{later ? scheduledDateLabel(later)+" at " + scheduledTimeLabel(later) + " UK time" : "As soon as possible"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingTiming(true)}>Edit timing</button></div> : <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -1373,7 +1386,6 @@ export function LaunchMenuBrowser({
                   Your basket <span>({quantity})</span>
                 </DialogTitle>
                 <DialogDescription className="lm-dialog-description">
-                  Mix brands and make it yours.{" "}
                   {storageStatus === "session"
                     ? "Keep this page open: this browser couldn’t save your current basket."
                     : storageStatus === "checking"
@@ -1384,6 +1396,18 @@ export function LaunchMenuBrowser({
                 </DialogDescription>
               </div>
               <div className="lm-basket-scroll">
+                {orderMethod && quantity > 0 && (
+                  <button type="button" className="lm-basket-plan" onClick={() => editBasketOptions()}>
+                    <span>
+                      <strong>{orderMethod === "pickup" ? "Collection" : orderMethod === "delivery" ? "Delivery" : "Kerbside"}</strong>
+                      {later ? slots.includes(later)
+                        ? scheduledDateLabel(later) + " · " + scheduledTimeLabel(later) + " UK time"
+                        : "Time unavailable · choose again"
+                        : advanceDay ? "Choose a time" : "As soon as possible"}
+                    </span>
+                    <u>Change</u>
+                  </button>
+                )}
                 <LaunchBasket {...pickProps} />
                 {suggestionsPanel}
               </div>

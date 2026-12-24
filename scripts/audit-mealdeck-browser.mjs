@@ -1,3 +1,4 @@
+import { auditMobileCheckout } from "./audit-mobile-checkout.mjs";
 /** Isolated browser QA, never a production browser, customer session or payment test. */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -235,6 +236,7 @@ async function auditPage(page, route, profile, engine) {
       }
       assert.equal(await page.getByRole("button",{name:/^As soon as possible/}).count(),0);
     }
+    if (route.name === "checkout" && profile.width <= 800) await auditMobileCheckout(page);
     if (route.name === "play") {
       const summary = page.locator(".md-playbook > summary");
       await summary.waitFor({state:"visible"});
@@ -288,6 +290,7 @@ async function auditPage(page, route, profile, engine) {
     entry.error = safeLabel(error instanceof Error ? error.message : error);
     try { await page.screenshot({ path: join(output, id + "-failure.png"), animations: "disabled" }); } catch {}
   }
+  if (entry.error) console.error(id, entry.error);
   results.push(entry);
   console.log(entry.structural.toUpperCase() + " " + id + " | accessibility rules: " + entry.accessibility.length + " | horizontal overflow: " + (entry.layout?.horizontalOverflow ?? "unknown"));
 }

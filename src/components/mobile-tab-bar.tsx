@@ -27,6 +27,7 @@ export function MobileTabBar() {
   if (
     pathname === "/franchise" ||
     pathname.startsWith("/franchise/") ||
+    /^\/(?:whatsapp\/)?checkout\/?$/.test(pathname) ||
     pathname === "/group-order" ||
     pathname === "/group-pay" ||
     isLaunchMenuRoute(pathname)
