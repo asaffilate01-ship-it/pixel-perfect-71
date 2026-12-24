@@ -20,9 +20,9 @@ import { Route as GroupOrderRouteImport } from './routes/group-order'
 import { Route as GroupPayRouteImport } from './routes/group-pay'
 import { Route as KdsRouteImport } from './routes/kds'
 import { Route as KioskRouteImport } from './routes/kiosk'
-import { Route as MenuBoardRouteImport } from './routes/menu-board'
 import { Route as LutonRouteImport } from './routes/luton'
 import { Route as MenuRouteImport } from './routes/menu'
+import { Route as MenuBoardRouteImport } from './routes/menu-board'
 import { Route as MenusRouteImport } from './routes/menus'
 import { Route as MetaAdRouteImport } from './routes/meta-ad'
 import { Route as OffersRouteImport } from './routes/offers'
@@ -137,11 +137,6 @@ const KioskRoute = KioskRouteImport.update({
   path: '/kiosk',
   getParentRoute: () => rootRouteImport,
 } as any)
-const MenuBoardRoute = MenuBoardRouteImport.update({
-  id: '/menu-board',
-  path: '/menu-board',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const LutonRoute = LutonRouteImport.update({
   id: '/luton',
   path: '/luton',
@@ -150,6 +145,11 @@ const LutonRoute = LutonRouteImport.update({
 const MenuRoute = MenuRouteImport.update({
   id: '/menu',
   path: '/menu',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MenuBoardRoute = MenuBoardRouteImport.update({
+  id: '/menu-board',
+  path: '/menu-board',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MenusRoute = MenusRouteImport.update({
@@ -464,9 +464,9 @@ export interface FileRoutesByFullPath {
   '/group-pay': typeof GroupPayRoute
   '/kds': typeof KdsRoute
   '/kiosk': typeof KioskRoute
-  '/menu-board': typeof MenuBoardRoute
   '/luton': typeof LutonRoute
   '/menu': typeof MenuRoute
+  '/menu-board': typeof MenuBoardRoute
   '/menus': typeof MenusRouteWithChildren
   '/meta-ad': typeof MetaAdRoute
   '/offers': typeof OffersRoute
@@ -538,9 +538,9 @@ export interface FileRoutesByTo {
   '/group-pay': typeof GroupPayRoute
   '/kds': typeof KdsRoute
   '/kiosk': typeof KioskRoute
-  '/menu-board': typeof MenuBoardRoute
   '/luton': typeof LutonRoute
   '/menu': typeof MenuRoute
+  '/menu-board': typeof MenuBoardRoute
   '/menus': typeof MenusRouteWithChildren
   '/meta-ad': typeof MetaAdRoute
   '/offers': typeof OffersRoute
@@ -613,9 +613,9 @@ export interface FileRoutesById {
   '/group-pay': typeof GroupPayRoute
   '/kds': typeof KdsRoute
   '/kiosk': typeof KioskRoute
-  '/menu-board': typeof MenuBoardRoute
   '/luton': typeof LutonRoute
   '/menu': typeof MenuRoute
+  '/menu-board': typeof MenuBoardRoute
   '/menus': typeof MenusRouteWithChildren
   '/meta-ad': typeof MetaAdRoute
   '/offers': typeof OffersRoute
@@ -689,9 +689,9 @@ export interface FileRouteTypes {
     | '/group-pay'
     | '/kds'
     | '/kiosk'
-    | '/menu-board'
     | '/luton'
     | '/menu'
+    | '/menu-board'
     | '/menus'
     | '/meta-ad'
     | '/offers'
@@ -763,9 +763,9 @@ export interface FileRouteTypes {
     | '/group-pay'
     | '/kds'
     | '/kiosk'
-    | '/menu-board'
     | '/luton'
     | '/menu'
+    | '/menu-board'
     | '/menus'
     | '/meta-ad'
     | '/offers'
@@ -837,9 +837,9 @@ export interface FileRouteTypes {
     | '/group-pay'
     | '/kds'
     | '/kiosk'
-    | '/menu-board'
     | '/luton'
     | '/menu'
+    | '/menu-board'
     | '/menus'
     | '/meta-ad'
     | '/offers'
@@ -912,9 +912,9 @@ export interface RootRouteChildren {
   GroupPayRoute: typeof GroupPayRoute
   KdsRoute: typeof KdsRoute
   KioskRoute: typeof KioskRoute
-  MenuBoardRoute: typeof MenuBoardRoute
   LutonRoute: typeof LutonRoute
   MenuRoute: typeof MenuRoute
+  MenuBoardRoute: typeof MenuBoardRoute
   MenusRoute: typeof MenusRouteWithChildren
   MetaAdRoute: typeof MetaAdRoute
   OffersRoute: typeof OffersRoute
@@ -1052,13 +1052,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof KioskRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/menu-board': {
-      id: '/menu-board'
-      path: '/menu-board'
-      fullPath: '/menu-board'
-      preLoaderRoute: typeof MenuBoardRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/luton': {
       id: '/luton'
       path: '/luton'
@@ -1071,6 +1064,13 @@ declare module '@tanstack/react-router' {
       path: '/menu'
       fullPath: '/menu'
       preLoaderRoute: typeof MenuRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/menu-board': {
+      id: '/menu-board'
+      path: '/menu-board'
+      fullPath: '/menu-board'
+      preLoaderRoute: typeof MenuBoardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/menus': {
@@ -1515,9 +1515,9 @@ const rootRouteChildren: RootRouteChildren = {
   GroupPayRoute: GroupPayRoute,
   KdsRoute: KdsRoute,
   KioskRoute: KioskRoute,
-  MenuBoardRoute: MenuBoardRoute,
   LutonRoute: LutonRoute,
   MenuRoute: MenuRoute,
+  MenuBoardRoute: MenuBoardRoute,
   MenusRoute: MenusRouteWithChildren,
   MetaAdRoute: MetaAdRoute,
   OffersRoute: OffersRoute,
