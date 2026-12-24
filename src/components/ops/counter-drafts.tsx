@@ -1,6 +1,6 @@
 import { splitChoices } from "@/lib/counter-service";
 import { findLaunchMenuItem, launchSelectionLabels } from "@/lib/launch-menu-picks";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { encodeLaunchPicks, type LaunchMenuPick } from "@/lib/launch-menu-picks";
 import { normaliseOrderNotes } from "@/lib/mealdeck-order-notes";
 import { normalizeCustomerPhone } from "@/lib/mealdeck-customer";
@@ -30,9 +30,23 @@ export function CounterDrafts({
   restore,
 }: Props) {
   const [table, number] = useState("");
+  const raw = encodeLaunchPicks(picks);
+  const [clock, tick] = useState(Date.now);
+  const [confirmed, consent] = useState("");
+  const mobile = normalizeCustomerPhone(phone);
+  const eligible = !!mobile && /^(?:\+44|0)7\d{9}$/.test(mobile);
+  useEffect(() => {
+    consent("");
+    prepare(null);
+  }, [phone, raw, notes]);
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 10000);
+    return () => clearInterval(timer);
+  }, []);
+  const live = tabs.filter((t) => t.until > clock);
   const [issue, warn] = useState("");
   const [counts, assign] = useState(new Map<string, number>());
-  const raw = encodeLaunchPicks(picks);
+
   const split = splitChoices(picks, counts);
   const canPark = picks.length > 0 && !notes.trim() && /^[1-9]\d{0,2}$/.test(table);
   function park(separate: boolean) {
@@ -70,7 +84,7 @@ export function CounterDrafts({
     prepare(null);
     try {
       const to = normalizeCustomerPhone(phone);
-      if (!to || !/^(?:\+44|0)7\d{9}$/.test(to)) throw new Error();
+      if (!to || confirmed !== to || !/^(?:\+44|0)7\d{9}$/.test(to)) throw new Error();
       if (normaliseOrderNotes(notes) || !rebuildKioskBasket(raw, catalogue)) throw new Error();
       const { token: code } = await counterRequest(
         { action: "issue", destination: "phone", basket: raw },
@@ -100,15 +114,34 @@ export function CounterDrafts({
   }
   return (
     <details className="md-counter">
-      <summary>Phone orders &amp; parked baskets ({tabs.length})</summary>
+      <summary>Phone orders &amp; parked baskets ({live.length}/12)</summary>
       <p>
         Pickup only. Enter the caller’s mobile above and confirm they want a checkout link. Review
         in your SMS app before sending. A link can span multiple texts.
       </p>
-      <button type="button" disabled={busy || !picks.length || !!notes.trim()} onClick={sms}>
+      <label>
+        <input
+          type="checkbox"
+          disabled={!eligible || busy}
+          checked={!!confirmed && confirmed === mobile}
+          onChange={(e) => {
+            consent(e.target.checked && mobile ? mobile : "");
+            prepare(null);
+          }}
+        />{" "}
+        Caller confirmed {eligible ? "mobile ending " + mobile!.slice(-4) : "a UK mobile"} and
+        requested a link
+      </label>
+      <button
+        type="button"
+        disabled={!eligible || confirmed !== mobile || busy || !picks.length || !!notes.trim()}
+        onClick={sms}
+      >
         Prepare checkout link
       </button>
       {smsLink &&
+        clock < smsLink.expires &&
+        confirmed === mobile &&
         smsLink.raw === raw &&
         !notes.trim() &&
         smsLink.to === normalizeCustomerPhone(phone) && (
@@ -126,6 +159,28 @@ export function CounterDrafts({
         Park food choices only for 15 minutes. Leaving the cash panel clears parked baskets. No
         table service or payment is recorded.
       </p>
+      <div
+        role="group"
+        aria-label="Choose a free table or queue number"
+        className="grid grid-cols-4 gap-2 sm:grid-cols-6"
+      >
+        {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((id) => {
+          const used = live.some((t) => t.table === id);
+          return (
+            <button
+              key={id}
+              type="button"
+              disabled={used}
+              aria-pressed={table === id}
+              onClick={() => number(id)}
+              className="min-h-12 rounded-xl border aria-pressed:bg-amber-100"
+            >
+              #{id}
+              {used ? " · held" : ""}
+            </button>
+          );
+        })}
+      </div>
       <label>
         Table or queue number{" "}
         <input
@@ -178,7 +233,7 @@ export function CounterDrafts({
           </button>
         </details>
       )}
-      {tabs.map((t) => (
+      {live.map((t) => (
         <button
           key={t.table}
           type="button"
@@ -193,7 +248,7 @@ export function CounterDrafts({
             set(tabs.filter((x) => x !== t));
           }}
         >
-          Recall #{t.table}
+          Recall #{t.table} · {Math.ceil((t.until - clock) / 60000)} min left
         </button>
       ))}
       {picks.length > 0 && (

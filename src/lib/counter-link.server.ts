@@ -31,7 +31,7 @@ export async function handleCounter(request: Request, env: MealDeckRuntimeEnv) {
     const data = body.safeParse(await readPaymentInput(request, 40000));
     if (!data.success || env["MEALDECK_COUNTER_ENABLED"] !== "true") return no();
     const input = data.data;
-    const clients = createPaymentClients(env);
+    const clients = createPaymentClients(env, fetch);
     if (!clients) return no();
     const staff = request.headers.has("Authorization");
     if (

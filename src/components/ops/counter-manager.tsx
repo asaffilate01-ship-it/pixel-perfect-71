@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { z } from "zod";
 import { opsRpc } from "@/lib/mealdeck-ops-browser";
 import { fromPounds } from "@/lib/counter-service";
@@ -41,6 +41,11 @@ const pounds = (n: number) =>
 const london = (stamp: string) =>
   new Date(stamp).toLocaleString("en-GB", { timeZone: "Europe/London" });
 export function CounterManager({ tenant, location }: { tenant: string; location: string }) {
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
   const [state, set] = useState<z.infer<typeof snapshot> | null>(null);
   const [invite, code] = useState("");
   const [label, name] = useState("");
@@ -198,8 +203,11 @@ export function CounterManager({ tenant, location }: { tenant: string; location:
           </p>
           {state.devices.map((d) => (
             <div key={d.id}>
-              <strong>{d.name}</strong> · {d.status} ·{" "}
-              {d.lastSeen ? london(d.lastSeen) : "No contact"}
+              <strong>{d.name}</strong> ·{" "}
+              {d.status !== 'offline' && d.lastSeen && now - Date.parse(d.lastSeen) > 75000
+                ? "Refresh to check connection"
+                : d.status}{" "}
+              · {d.lastSeen ? london(d.lastSeen) : "No contact"}
               <button
                 type="button"
                 onClick={() => (confirm === d.id ? run("revoke", { id: d.id }) : ask(d.id))}
