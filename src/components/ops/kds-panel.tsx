@@ -1,3 +1,4 @@
+import { handoffBrief } from "@/lib/handoff-brief";
 import { CollectionScreen } from "./collection-screen";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -556,6 +557,33 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
         </div>
       </header>
 
+      {fresh && board?.readiness === "ready" && (
+        <details className="rounded-xl border p-4">
+          <summary>
+            Shift brief · {board.orders.length + board.remaining_order_count} active
+          </summary>
+          <p>
+            {board.remaining_order_count > 0
+              ? "More tickets are waiting. Review the oldest first."
+              : "All current tickets fit on this board."}
+          </p>
+          {(() => {
+            const stat = handoffBrief(board.completed_orders, now);
+            return (
+              <p>
+                {stat
+                  ? "Median acceptance to collection · " +
+                    stat.minutes +
+                    " min across " +
+                    stat.count +
+                    " recent pickups. Includes customer wait."
+                  : "Waiting for five recent completed pickups."}{" "}
+                Based on loaded tickets from the last two hours.
+              </p>
+            );
+          })()}
+        </details>
+      )}
       {board?.readiness === "ready" && (
         <CollectionScreen
           orders={board.orders}

@@ -25,10 +25,11 @@ import {
   launchMenuOfferBasketDisplayPrice,
 } from "@/lib/launch-menu-display-prices";
 import { approvedBrandLogos, type ApprovedBrandId } from "@/lib/brand-logos";
-import { suggestions } from "@/lib/smart-basket";
+import { suggestions, type Insights } from "@/lib/smart-basket";
 import { scheduled } from "@/lib/trading-clock";
-import { idleState, kioskCode, pickupOpen, type Destination } from "@/lib/kiosk-code";
-import { importKioskBasket, rebuildKioskBasket } from "@/lib/kiosk-basket";
+import { idleState, pickupOpen, type Destination } from "@/lib/kiosk-code";
+import { counterRequest, claimBasket } from "@/lib/counter-link";
+import { rebuildKioskBasket } from "@/lib/kiosk-basket";
 import {
   prepareLaunchCheckout,
   CHECKOUT_GROUP_HANDOFF_KEY,
@@ -93,6 +94,71 @@ function Counter() {
   useEffect(() => {
     if (!ready) start(false);
   }, [ready]);
+  const [paired, pair] = useState<boolean | null>(null);
+  const [pairCode, setCode] = useState("");
+  const [problem, report] = useState("");
+  useEffect(() => {
+    if (phone !== "" || checking) return;
+    let alive = true;
+    const ping = async () => {
+      try {
+        const r = await counterRequest({
+          action: "heartbeat",
+          status: ready ? "online" : "closed",
+        });
+        if (alive) pair(r.ok === true);
+      } catch {
+        if (alive) {
+          pair(false);
+          start(false);
+        }
+      }
+    };
+    void ping();
+    const timer = setInterval(ping, 25000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [phone, checking, ready]);
+  if (phone === "" && !paired)
+    return (
+      <main className="mdk">
+        <div className="mdk-cover">
+          <small>MEALDECK · LUTON</small>
+          <h2>{paired === null ? "Checking kiosk…" : "Pair this kiosk"}</h2>
+          {paired === false && (
+            <>
+              <p>Staff can issue a one-use pairing code in Operations.</p>
+              <input
+                style={{ background: "white", color: "#321", padding: 14, borderRadius: 10 }}
+                type="password"
+                autoComplete="off"
+                aria-label="Pairing code"
+                value={pairCode}
+                onChange={(e) => setCode(e.target.value)}
+              />
+              <button
+                disabled={!pairCode}
+                onClick={async () => {
+                  try {
+                    const r = await counterRequest({ action: "pair", token: pairCode.trim() });
+                    setCode("");
+                    pair(r.ok === true);
+                    report("");
+                  } catch {
+                    report("Pairing unavailable. Check the device and code with a manager.");
+                  }
+                }}
+              >
+                Pair device
+              </button>
+              <p role="alert">{problem}</p>
+            </>
+          )}
+        </div>
+      </main>
+    );
   return (
     <main className="mdk">
       {ready && phone !== null && (phone || started) ? (
@@ -141,14 +207,33 @@ function Session({
 }) {
   const navigate = useNavigate();
   const [local, update] = useState<LaunchMenuPick[]>([]);
-  const picks = phone ? (importKioskBasket(phone, "phone", catalogue) ?? []) : local;
+  const [claimed, claim] = useState<string | null>(null);
+  const picks = phone ? (rebuildKioskBasket(claimed, catalogue) ?? []) : local;
   const [brandId, choose] = useState("");
   const [draft, edit] = useState<LaunchItemDraft | null>(null);
   const [error, warn] = useState("");
+  const [review, setReview] = useState(false);
+  const [insights, learn] = useState<Insights | null>(null);
+  useEffect(() => {
+    if (phone || !review) return;
+    const controller = new AbortController();
+    learn(null);
+    void fetch("/api/checkout?basket=1", {
+      credentials: "omit",
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!controller.signal.aborted && data?.insights?.rules?.enabled) learn(data.insights);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [phone, review]);
   const [qr, setQr] = useState("");
   const [busy, wait] = useState(false);
   const [intent, setIntent] = useState<Destination | null>(null);
-  const [review, setReview] = useState(false);
+
   const activity = useRef(Date.now());
   const [, refresh] = useState(0);
   const brand = catalogue.find((b) => b.id === brandId) ?? catalogue[0];
@@ -184,7 +269,8 @@ function Session({
     try {
       if (!valid || !(await service()))
         throw new Error("Collection is unavailable. Please ask the team.");
-      const code = kioskCode(destination, raw, Date.now());
+      const { token: code } = await counterRequest({ action: "issue", destination, basket: raw });
+      if (!code) throw new Error();
       const value = destination === "phone" ? location.origin + "/kiosk#" + code : code;
       const image = await (await import("qrcode")).toDataURL(value, kioskQrOptions);
       if (idleState(activity.current, Date.now()).warning) return;
@@ -202,7 +288,7 @@ function Session({
     wait(true);
     warn("");
     try {
-      if (!(await service()) || !importKioskBasket(phone, "phone", catalogue)) throw new Error();
+      if (!(await service()) || !rebuildKioskBasket(claimed, catalogue)) throw new Error();
       if (
         sessionStorage.getItem(CHECKOUT_GROUP_HANDOFF_KEY) ||
         sessionStorage.getItem(CHECKOUT_BASKET_HANDOFF_KEY)
@@ -220,6 +306,39 @@ function Session({
     }
   }
 
+  if (phone && !claimed)
+    return (
+      <div className="mdk-cover">
+        <small>MEALDECK · LUTON PICKUP</small>
+        <h2>Open your basket</h2>
+        <p>Use this link once. You can check your choices and prices before you pay.</p>
+        <button
+          disabled={busy}
+          onClick={async () => {
+            wait(true);
+            try {
+              if (
+                sessionStorage.getItem(CHECKOUT_GROUP_HANDOFF_KEY) ||
+                sessionStorage.getItem(CHECKOUT_BASKET_HANDOFF_KEY)
+              ) {
+                warn("Finish your existing checkout or open the link in another tab.");
+                return;
+              }
+              const saved = await claimBasket(phone);
+              if (!saved) throw new Error();
+              claim(saved);
+            } catch {
+              warn("This link may be used, expired or unavailable. Ask for a fresh code.");
+            } finally {
+              wait(false);
+            }
+          }}
+        >
+          Review basket
+        </button>
+        <p role="status">{error}</p>
+      </div>
+    );
   if (idle || confirmReset)
     return (
       <div className="mdk-cover">
@@ -257,14 +376,22 @@ function Session({
           {intent === "phone"
             ? "Check your items and pay on your phone."
             : "Take a photo and show it at the till to pay cash."}{" "}
-          Code valid for five minutes. No order has been placed.
+          One scan within five minutes. No order has been placed.
         </p>
         <button onClick={reset}>Done · clear screen</button>
       </div>
     );
 
   const reviewing = review || !!phone;
-  const extras = !phone && review ? suggestions(catalogue, picks, 0) : [];
+  const extras = (() => {
+    try {
+      return !phone && review && insights
+        ? suggestions(catalogue, picks, 0, insights, [], true)
+        : [];
+    } catch {
+      return [];
+    }
+  })();
   function open(entry: LaunchItemDraft) {
     warn("");
     edit(entry);
@@ -344,6 +471,9 @@ function Session({
                   {extras.map((e) => (
                     <button key={e.item.id} onClick={() => open(e)}>
                       {e.item.name} · {money(e.price)}
+                      <small>
+                        {e.brand.name} · {e.why}
+                      </small>
                     </button>
                   ))}
                 </div>

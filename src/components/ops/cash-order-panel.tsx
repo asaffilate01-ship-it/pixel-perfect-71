@@ -1,6 +1,7 @@
 import { CounterDrafts, type Parked } from "./counter-drafts";
 import { TillSession } from "./till-session";
-import { importKioskBasket } from "@/lib/kiosk-basket";
+import { claimBasket } from "@/lib/counter-link";
+import { rebuildKioskBasket } from "@/lib/kiosk-basket";
 import {
   useCallback,
   useEffect,
@@ -760,11 +761,27 @@ export function CashOrderPanel({
                     <button
                       type="button"
                       disabled={!scan}
-                      onClick={() => {
-                        const rows = importKioskBasket(scan.trim(), "cash", menu.catalogue);
-                        setScan("");
-                        setScanFailed(!rows);
-                        if (rows) setPicks(rows);
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          const rows = rebuildKioskBasket(
+                            await claimBasket(scan.trim(), true),
+                            menu.catalogue,
+                          );
+                          setScan("");
+                          setScanFailed(!rows);
+                          if (rows) {
+                            setPicks(rows);
+                            setCustomerName("");
+                            setCustomerPhone("");
+                            setNotes("");
+                            setCutlery(false);
+                          }
+                        } catch {
+                          setScanFailed(true);
+                        } finally {
+                          setBusy(false);
+                        }
                       }}
                     >
                       Review unpaid basket

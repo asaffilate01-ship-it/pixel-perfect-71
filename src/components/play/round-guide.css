@@ -70,3 +70,115 @@
     transition-duration: 0s !important;
   }
 }
+
+.md-round-picker,
+.md-round-guide,
+.md-game-break {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.md-round-picker .md-daily-trio {
+  color: white;
+  background: radial-gradient(ellipse at 100% 0, #aa2545, transparent 80%), #300f28;
+  padding: clamp(12px, 2vw, 24px);
+  border-radius: 18px;
+  margin-bottom: 22px;
+}
+.md-daily-trio > div:first-child {
+  justify-content: space-between;
+}
+.md-daily-trio > div:first-child > div {
+  display: block;
+}
+.md-daily-trio small {
+  display: block;
+  color: #ffdf85;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+}
+.md-daily-trio h2 {
+  color: white;
+  margin: 0.25rem 0;
+}
+.md-daily-trio strong {
+  color: #ffdf85;
+  font:
+    900 1.65rem Outfit,
+    sans-serif;
+}
+.md-round-picker .md-daily-trio button {
+  background: #ffffff14;
+  color: white;
+  border: 1px solid #ffffff47;
+  flex: 1 1 180px;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 12px;
+  min-height: 72px;
+}
+.md-round-picker .md-round-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.md-round-tiles button {
+  background: white;
+  border: 1px solid #eadac3;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  height: 100%;
+  padding: 16px;
+}
+.md-round-tiles span,
+.md-round-tiles small {
+  display: block;
+  min-width: 0;
+}
+.md-round-tiles strong {
+  font:
+    800 1.15rem Outfit,
+    sans-serif;
+}
+.md-round-tiles small {
+  margin: 4px 0 8px;
+  font-size: 0.78rem;
+}
+.md-round-tiles span span {
+  font:
+    500 0.92rem/1.4 "DM Sans",
+    sans-serif;
+  color: #473438;
+}
+.md-round-picker img {
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.md-round-picker button:hover {
+  box-shadow: 0 0 0 2px #e09b45;
+}
+.md-game-break {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.md-game-break button {
+  cursor: pointer;
+  background: #431529;
+  color: #fff6ed;
+  border-radius: 100px;
+  font-weight: 800;
+  padding: 12px 20px;
+  min-height: 46px;
+}
+.md-game-break button[aria-pressed="true"] {
+  background: #ffcd60;
+  color: #351426;
+}
+.md-arcade-shell .md-play-game-region[hidden] {
+  display: none !important;
+}

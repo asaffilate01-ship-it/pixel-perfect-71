@@ -84,3 +84,33 @@
 .md-wait-grid button:disabled {
   opacity: 1;
 }
+
+.md-wait .md-duel {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  background: #331530;
+  border-radius: 1rem;
+  padding: 0.7rem 1rem;
+  color: #ffdc81;
+  font-variant-numeric: tabular-nums;
+}
+.md-wait .md-wait-links {
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.md-wait-links a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .md-wait-grid button {
+    transition:
+      background-color 0.16s,
+      transform 0.16s;
+  }
+  .md-wait-grid button:active {
+    transform: scale(0.94);
+  }
+}

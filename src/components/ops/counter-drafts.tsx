@@ -4,7 +4,7 @@ import { useState } from "react";
 import { encodeLaunchPicks, type LaunchMenuPick } from "@/lib/launch-menu-picks";
 import { normaliseOrderNotes } from "@/lib/mealdeck-order-notes";
 import { normalizeCustomerPhone } from "@/lib/mealdeck-customer";
-import { kioskCode } from "@/lib/kiosk-code";
+import { counterRequest } from "@/lib/counter-link";
 import { rebuildKioskBasket } from "@/lib/kiosk-basket";
 import type { LaunchMenuBrand } from "@/lib/launch-menu-catalogue";
 
@@ -58,24 +58,44 @@ export function CounterDrafts({
         : "",
     );
   }
-  function sms() {
+  const [smsLink, prepare] = useState<{
+    to: string;
+    raw: string;
+    href: string;
+    expires: number;
+  } | null>(null);
+  const [busy, wait] = useState(false);
+  async function sms() {
+    wait(true);
+    prepare(null);
     try {
       const to = normalizeCustomerPhone(phone);
       if (!to || !/^(?:\+44|0)7\d{9}$/.test(to)) throw new Error();
       if (normaliseOrderNotes(notes) || !rebuildKioskBasket(raw, catalogue)) throw new Error();
-      const code = kioskCode("phone", raw, Date.now());
+      const { token: code } = await counterRequest(
+        { action: "issue", destination: "phone", basket: raw },
+        true,
+      );
+      if (!code) throw new Error();
       const body =
         "MealDeck Luton · Open your collection basket within 5 minutes to review and pay. No order placed yet. " +
         location.origin +
         "/kiosk#" +
         code;
       if (body.length > 1300) throw new Error();
-      window.location.href = "sms:" + to + "?body=" + encodeURIComponent(body);
+      prepare({
+        raw,
+        to,
+        href: "sms:" + to + "?body=" + encodeURIComponent(body),
+        expires: Date.now() + 285000,
+      });
       warn(
         "Check the recipient and link in your messaging app. If sent, clear this draft and check order history before collecting any cash.",
       );
     } catch {
       warn("Check the UK mobile, basket size and availability. Notes cannot be transferred.");
+    } finally {
+      wait(false);
     }
   }
   return (
@@ -85,9 +105,23 @@ export function CounterDrafts({
         Pickup only. Enter the caller’s mobile above and confirm they want a checkout link. Review
         in your SMS app before sending. A link can span multiple texts.
       </p>
-      <button type="button" disabled={!picks.length || !!notes.trim()} onClick={sms}>
-        Open SMS draft
+      <button type="button" disabled={busy || !picks.length || !!notes.trim()} onClick={sms}>
+        Prepare checkout link
       </button>
+      {smsLink &&
+        smsLink.raw === raw &&
+        !notes.trim() &&
+        smsLink.to === normalizeCustomerPhone(phone) && (
+          <button
+            type="button"
+            onClick={() => {
+              if (Date.now() >= smsLink.expires) warn("Prepare a new link.");
+              else window.location.href = smsLink.href;
+            }}
+          >
+            Open SMS draft
+          </button>
+        )}
       <p>
         Park food choices only for 15 minutes. Leaving the cash panel clears parked baskets. No
         table service or payment is recorded.

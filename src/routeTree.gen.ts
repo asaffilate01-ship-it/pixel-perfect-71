@@ -20,6 +20,7 @@ import { Route as GroupOrderRouteImport } from './routes/group-order'
 import { Route as GroupPayRouteImport } from './routes/group-pay'
 import { Route as KdsRouteImport } from './routes/kds'
 import { Route as KioskRouteImport } from './routes/kiosk'
+import { Route as MenuBoardRouteImport } from './routes/menu-board'
 import { Route as LutonRouteImport } from './routes/luton'
 import { Route as MenuRouteImport } from './routes/menu'
 import { Route as MenusRouteImport } from './routes/menus'
@@ -35,6 +36,7 @@ import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as StAlbansRouteImport } from './routes/st-albans'
 import { Route as TrackRouteImport } from './routes/track'
 import { Route as ApiCheckoutRouteImport } from './routes/api.checkout'
+import { Route as ApiCounterRouteImport } from './routes/api.counter'
 import { Route as ApiFranchiseRouteImport } from './routes/api.franchise'
 import { Route as ApiGroupOrdersRouteImport } from './routes/api.group-orders'
 import { Route as ApiGroupPaymentsRouteImport } from './routes/api.group-payments'
@@ -135,6 +137,11 @@ const KioskRoute = KioskRouteImport.update({
   path: '/kiosk',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MenuBoardRoute = MenuBoardRouteImport.update({
+  id: '/menu-board',
+  path: '/menu-board',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LutonRoute = LutonRouteImport.update({
   id: '/luton',
   path: '/luton',
@@ -208,6 +215,11 @@ const TrackRoute = TrackRouteImport.update({
 const ApiCheckoutRoute = ApiCheckoutRouteImport.update({
   id: '/api/checkout',
   path: '/api/checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCounterRoute = ApiCounterRouteImport.update({
+  id: '/api/counter',
+  path: '/api/counter',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiFranchiseRoute = ApiFranchiseRouteImport.update({
@@ -452,6 +464,7 @@ export interface FileRoutesByFullPath {
   '/group-pay': typeof GroupPayRoute
   '/kds': typeof KdsRoute
   '/kiosk': typeof KioskRoute
+  '/menu-board': typeof MenuBoardRoute
   '/luton': typeof LutonRoute
   '/menu': typeof MenuRoute
   '/menus': typeof MenusRouteWithChildren
@@ -467,6 +480,7 @@ export interface FileRoutesByFullPath {
   '/st-albans': typeof StAlbansRoute
   '/track': typeof TrackRoute
   '/api/checkout': typeof ApiCheckoutRoute
+  '/api/counter': typeof ApiCounterRoute
   '/api/franchise': typeof ApiFranchiseRoute
   '/api/group-orders': typeof ApiGroupOrdersRoute
   '/api/group-payments': typeof ApiGroupPaymentsRoute
@@ -524,6 +538,7 @@ export interface FileRoutesByTo {
   '/group-pay': typeof GroupPayRoute
   '/kds': typeof KdsRoute
   '/kiosk': typeof KioskRoute
+  '/menu-board': typeof MenuBoardRoute
   '/luton': typeof LutonRoute
   '/menu': typeof MenuRoute
   '/menus': typeof MenusRouteWithChildren
@@ -539,6 +554,7 @@ export interface FileRoutesByTo {
   '/st-albans': typeof StAlbansRoute
   '/track': typeof TrackRoute
   '/api/checkout': typeof ApiCheckoutRoute
+  '/api/counter': typeof ApiCounterRoute
   '/api/franchise': typeof ApiFranchiseRoute
   '/api/group-orders': typeof ApiGroupOrdersRoute
   '/api/group-payments': typeof ApiGroupPaymentsRoute
@@ -597,6 +613,7 @@ export interface FileRoutesById {
   '/group-pay': typeof GroupPayRoute
   '/kds': typeof KdsRoute
   '/kiosk': typeof KioskRoute
+  '/menu-board': typeof MenuBoardRoute
   '/luton': typeof LutonRoute
   '/menu': typeof MenuRoute
   '/menus': typeof MenusRouteWithChildren
@@ -612,6 +629,7 @@ export interface FileRoutesById {
   '/st-albans': typeof StAlbansRoute
   '/track': typeof TrackRoute
   '/api/checkout': typeof ApiCheckoutRoute
+  '/api/counter': typeof ApiCounterRoute
   '/api/franchise': typeof ApiFranchiseRoute
   '/api/group-orders': typeof ApiGroupOrdersRoute
   '/api/group-payments': typeof ApiGroupPaymentsRoute
@@ -671,6 +689,7 @@ export interface FileRouteTypes {
     | '/group-pay'
     | '/kds'
     | '/kiosk'
+    | '/menu-board'
     | '/luton'
     | '/menu'
     | '/menus'
@@ -686,6 +705,7 @@ export interface FileRouteTypes {
     | '/st-albans'
     | '/track'
     | '/api/checkout'
+    | '/api/counter'
     | '/api/franchise'
     | '/api/group-orders'
     | '/api/group-payments'
@@ -743,6 +763,7 @@ export interface FileRouteTypes {
     | '/group-pay'
     | '/kds'
     | '/kiosk'
+    | '/menu-board'
     | '/luton'
     | '/menu'
     | '/menus'
@@ -758,6 +779,7 @@ export interface FileRouteTypes {
     | '/st-albans'
     | '/track'
     | '/api/checkout'
+    | '/api/counter'
     | '/api/franchise'
     | '/api/group-orders'
     | '/api/group-payments'
@@ -815,6 +837,7 @@ export interface FileRouteTypes {
     | '/group-pay'
     | '/kds'
     | '/kiosk'
+    | '/menu-board'
     | '/luton'
     | '/menu'
     | '/menus'
@@ -830,6 +853,7 @@ export interface FileRouteTypes {
     | '/st-albans'
     | '/track'
     | '/api/checkout'
+    | '/api/counter'
     | '/api/franchise'
     | '/api/group-orders'
     | '/api/group-payments'
@@ -888,6 +912,7 @@ export interface RootRouteChildren {
   GroupPayRoute: typeof GroupPayRoute
   KdsRoute: typeof KdsRoute
   KioskRoute: typeof KioskRoute
+  MenuBoardRoute: typeof MenuBoardRoute
   LutonRoute: typeof LutonRoute
   MenuRoute: typeof MenuRoute
   MenusRoute: typeof MenusRouteWithChildren
@@ -903,6 +928,7 @@ export interface RootRouteChildren {
   StAlbansRoute: typeof StAlbansRoute
   TrackRoute: typeof TrackRoute
   ApiCheckoutRoute: typeof ApiCheckoutRoute
+  ApiCounterRoute: typeof ApiCounterRoute
   ApiFranchiseRoute: typeof ApiFranchiseRoute
   ApiGroupOrdersRoute: typeof ApiGroupOrdersRoute
   ApiGroupPaymentsRoute: typeof ApiGroupPaymentsRoute
@@ -1026,6 +1052,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof KioskRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/menu-board': {
+      id: '/menu-board'
+      path: '/menu-board'
+      fullPath: '/menu-board'
+      preLoaderRoute: typeof MenuBoardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/luton': {
       id: '/luton'
       path: '/luton'
@@ -1129,6 +1162,13 @@ declare module '@tanstack/react-router' {
       path: '/api/checkout'
       fullPath: '/api/checkout'
       preLoaderRoute: typeof ApiCheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/counter': {
+      id: '/api/counter'
+      path: '/api/counter'
+      fullPath: '/api/counter'
+      preLoaderRoute: typeof ApiCounterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/franchise': {
@@ -1475,6 +1515,7 @@ const rootRouteChildren: RootRouteChildren = {
   GroupPayRoute: GroupPayRoute,
   KdsRoute: KdsRoute,
   KioskRoute: KioskRoute,
+  MenuBoardRoute: MenuBoardRoute,
   LutonRoute: LutonRoute,
   MenuRoute: MenuRoute,
   MenusRoute: MenusRouteWithChildren,
@@ -1490,6 +1531,7 @@ const rootRouteChildren: RootRouteChildren = {
   StAlbansRoute: StAlbansRoute,
   TrackRoute: TrackRoute,
   ApiCheckoutRoute: ApiCheckoutRoute,
+  ApiCounterRoute: ApiCounterRoute,
   ApiFranchiseRoute: ApiFranchiseRoute,
   ApiGroupOrdersRoute: ApiGroupOrdersRoute,
   ApiGroupPaymentsRoute: ApiGroupPaymentsRoute,
