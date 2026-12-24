@@ -136,6 +136,8 @@ export function mealDeckLutonHoursOn(date: string): MealDeckLutonDayHours | null
   const iso = utc.getUTCDay() === 0 ? 7 : utc.getUTCDay();
   const weekday = WEEKDAY_NAMES[iso - 1];
   if (!weekday) return null;
+  // Single-date closure takes precedence over the normal Friday service.
+  if (date === "2026-12-25") return { weekday, open: null, special: false };
   const row = MEALDECK_LUTON_WEEKLY_HOURS.find((item) =>
     (item.isoWeekdays as readonly number[]).includes(iso),
   );

@@ -128,6 +128,13 @@ export const lutonBusiness = {
   })),
   // Each entry is bound to its own single date, so none of them can outlive it.
   specialOpeningHoursSpecification: [
+    {
+      "@type": "OpeningHoursSpecification",
+      validFrom: "2026-12-25",
+      validThrough: "2026-12-25",
+      opens: "00:00:00",
+      closes: "00:00:00",
+    },
     ...MEALDECK_LAUNCH_DAYS.map((day) => ({
       "@type": "OpeningHoursSpecification",
       validFrom: day.date,

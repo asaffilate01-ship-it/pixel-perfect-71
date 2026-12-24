@@ -199,6 +199,12 @@ describe("structured data reflects confirmed launch facts", () => {
       ),
     ).toEqual([
       {
+        validFrom: "2026-12-25",
+        validThrough: "2026-12-25",
+        opens: "00:00:00",
+        closes: "00:00:00",
+      },
+      {
         validFrom: "2026-11-06",
         validThrough: "2026-11-06",
         opens: "15:00:00",
