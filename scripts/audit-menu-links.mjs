@@ -23,9 +23,9 @@ export async function auditMenuLinks(context, origin) {
   await page.route(origin + "/api/public/menu", route => {
     reads++;
     return route.fulfill({ json: {
-    available: true, checkedAt: "2026-12-23T18:00:00Z",
-    items: [row("moktl-mocktail-lounge-virgin-mojito", "Virgin Mojito"),
-      ...(stocked ? [row("moktl-desserts-oreo-milkcake", "Oreo Milkcake")] : [])],
+      available: true, checkedAt: "2026-12-23T18:00:00Z",
+      items: [row("moktl-mocktail-lounge-virgin-mojito", "Virgin Mojito"),
+        ...(stocked ? [row("moktl-desserts-oreo-milkcake", "Oreo Milkcake")] : [])],
     } });
   });
   // Watch for transient error screens as well as failed final destinations.
@@ -37,7 +37,12 @@ export async function auditMenuLinks(context, origin) {
     }).observe(document, { childList: true, subtree: true });
   });
   try {
-    await page.goto(origin);
+    // The historical section appears only after hydration. Navigate home
+    // from here so taps exercise the router, even on slow WebKit runners.
+    await page.goto(origin + "/offers#sunday-milk-cake");
+    await visible(page.getByRole("heading", { name: /Expired milk cake offer/ }));
+    const brandsLink = page.locator('.md-site-footer a[href$="#brands"]');
+    await brandsLink.click();
     await visible(home);
     const tiles = home.locator('.md-next-deck a');
     const names = await tiles.locator("strong").allTextContents();
@@ -75,21 +80,21 @@ export async function auditMenuLinks(context, origin) {
     assert.equal(await unavailable.count(), 0);
     assert.equal(await browse.getByText("Virgin Mojito").count(), 0);
 
-    await page.goto(origin + "/offers#sunday-milk-cake");
-    await visible(page.getByRole("heading", { name: /Expired milk cake offer/ }));
-    await page.goto(origin + "/offers");
+    await page.locator('.md-site-footer a[href="/offers"]').click();
     await visible(page.locator("#offers-loyalty-title"));
     assert.equal(await page.locator("#sunday-milk-cake").count(), 0);
 
-    await page.goto(origin);
+    await brandsLink.click();
     await visible(home);
     // Three selections in the same task, while the first route is loading.
     await page.locator("#locations").evaluate(el => {
       for (const path of ["/luton", "/st-albans", "/bedford"])
         el.querySelector('a[href="' + path + '"]').click();
     });
-    await page.waitForURL(url => url.pathname === "/bedford");
+    // The first two requests can be cancelled. Assert the final page and
+    // address together instead of subscribing to an intermediate load event.
     await visible(page.locator(".md-location-hero h1").filter({ hasText: "Bedford" }));
+    assert.equal(new URL(page.url()).pathname, "/bedford");
     assert.equal(await page.evaluate(() => sessionStorage.getItem("qa:route-error")), null);
     assert.deepEqual(errors, []);
     return names.length;
