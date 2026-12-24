@@ -127,6 +127,13 @@
       "when": 1798106400000,
       "tag": "0017_service_brief",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798114000707,
+      "tag": "0018_verify_counter_and_service_brief",
+      "breakpoints": true
     }
   ]
 }

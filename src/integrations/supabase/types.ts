@@ -2796,6 +2796,20 @@ export type Database = {
         }
         Returns: undefined
       }
+      md_counter_link: {
+        Args: {
+          p_actor: string
+          p_data: Json
+          p_key: string
+          p_location: string
+          p_tenant: string
+        }
+        Returns: Json
+      }
+      md_counter_manage: {
+        Args: { p_data: Json; p_location: string; p_tenant: string }
+        Returns: Json
+      }
       md_overnight: {
         Args: { p_action: string; p_due?: string; p_input: Json }
         Returns: Json
@@ -2812,6 +2826,10 @@ export type Database = {
           p_order: string
           p_tenant: string
         }
+        Returns: Json
+      }
+      md_service_brief: {
+        Args: { p_location: string; p_tenant: string }
         Returns: Json
       }
       md_slots: {
