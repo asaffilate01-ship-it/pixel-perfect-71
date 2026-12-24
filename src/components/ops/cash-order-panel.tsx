@@ -1,3 +1,4 @@
+import { importKioskBasket } from "@/lib/kiosk-basket";
 import {
   useCallback,
   useEffect,
@@ -127,6 +128,7 @@ function CashQuoteReview({ quote }: { quote: CashQuote }) {
 }
 
 export function CashOrderPanel({
+  kioskImport = false,
   tenantId,
   locationId,
   staffUserId,
@@ -138,6 +140,7 @@ export function CashOrderPanel({
   staffUserId: string;
   onRecorded: (order: CashOrder) => void;
   initiallyExpanded?: boolean;
+  kioskImport?: boolean;
 }) {
   const scope = useMemo(() => ({ tenantId, locationId }), [tenantId, locationId]);
   const storageKey = useMemo(() => cashAttemptKey(scope, staffUserId), [scope, staffUserId]);
@@ -146,6 +149,8 @@ export function CashOrderPanel({
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const [booted, setBooted] = useState(false);
   const [storageIssue, setStorageIssue] = useState("");
+  const [scan, setScan] = useState("");
+  const [scanFailed, setScanFailed] = useState(false);
   const [picks, setPicks] = useState<LaunchMenuPick[]>([]);
   const [draft, setDraft] = useState<LaunchItemDraft | null>(null);
   const [draftError, setDraftError] = useState("");
@@ -715,6 +720,23 @@ export function CashOrderPanel({
                 <h3 ref={menuHeading} tabIndex={-1}>
                   Choose food
                 </h3>
+                {kioskImport && !picks.length && !busy && menu.ready && (
+                  <div>
+                    <label>
+                      Kiosk cash basket · scan or paste
+                      <input className="md-ops-field" autoComplete="off" maxLength={1850}
+                        value={scan} onChange={event => {setScan(event.target.value); setScanFailed(false);}}
+                        onKeyDown={event => {if (event.key === "Enter") event.preventDefault();}} />
+                    </label>
+                    <button type="button" disabled={!scan} onClick={() => {
+                      const rows = importKioskBasket(scan.trim(), "cash", menu.catalogue);
+                      setScan("");
+                      setScanFailed(!rows);
+                      if (rows) setPicks(rows);
+                    }}>Review unpaid basket</button>
+                    <p role="status">{scanFailed ? "Invalid or expired cash code. Check availability or enter manually." : "Check for previous payment before taking cash. Scanning does not create an order."}</p>
+                  </div>
+                )}
                 <div className="md-cash-brands" aria-label="Menu brand">
                   {menu.catalogue.map((entry) => (
                     <button

@@ -1,0 +1,29 @@
+.mdk{background:#f9f5ec;color:#261811;min-height:100dvh;font:500 clamp(1rem,1.4vw,1.25rem)/1.45 "DM Sans",sans-serif;overflow-wrap:anywhere}
+.mdk h1,.mdk h2,.mdk strong,.mdk button{font-family:Outfit,sans-serif;font-weight:800;line-height:1.1}
+.mdk h1{letter-spacing:-.045em;font-size:clamp(2.1rem,5vw,5rem);margin:0 0 1rem}
+.mdk h2{font-size:clamp(1.4rem,2.8vw,2.3rem);margin:1.6rem 0 .85rem}
+.mdk p{margin:.65rem 0 1rem;max-width:52ch}
+.mdk button{cursor:pointer;min-height:56px;padding:1rem 1.35rem;border-radius:1rem;color:#fff;background:#322119;touch-action:manipulation;transition:transform .14s}
+.mdk button:focus-visible{outline:4px solid #008b86;outline-offset:3px}
+.mdk button:active{transform:scale(.98)}
+.mdk button:disabled{cursor:default;opacity:.64}
+.mdk-cover{min-height:100dvh;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;gap:1rem;padding:2rem 1rem;background:radial-gradient(ellipse at 95% 0,#a51c21,transparent 64%),#340e14;color:#fff9ed}
+.mdk-cover h1{font-size:clamp(2.7rem,9vw,9rem);line-height:.96}
+.mdk-cover em,.mdk-cover small{color:#ffcf68}
+.mdk-cover small{letter-spacing:.18em;font-weight:800}
+.mdk-cover button,.mdk footer button{background:#ffce55;color:#331708;font-size:clamp(1.1rem,2.4vw,1.75rem);padding:1.3rem 2rem;border-radius:1.6rem}
+.mdk-cover img{width:min(84vw,46vh,32rem);border-radius:1rem}
+.mdk header,.mdk footer{padding:1rem 4vw;display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:#361018;color:#fff}
+.mdk header button{background:#ffffff20}
+.mdk-body{max-width:1320px;margin:auto;padding:3vh 4vw 10rem}
+.mdk nav,.mdk-actions{display:flex;flex-wrap:wrap;gap:.55rem}
+.mdk nav{padding:.85rem 0;background:#f9f5ec}
+.mdk nav [aria-pressed=true],.mdk-actions button:last-child{background:#a61821}
+.mdk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:1rem}
+.mdk-grid button,.mdk article{background:white;color:#281812;border:1px solid #e7dac8;border-radius:1.3rem;box-shadow:0 5px 15px #4a210908;text-align:left;padding:1.4rem;display:flex;flex-direction:column;gap:.85rem;font-size:1.28rem}
+.mdk-grid span{font:500 1rem/1.4 "DM Sans",sans-serif;color:#654d43}
+.mdk-grid b{color:#a61821;margin-top:auto}
+.mdk article{display:block;margin-bottom:.75rem}
+.mdk article button{margin:.25rem .5rem .25rem 0;font-size:1rem}
+.mdk footer{position:fixed;bottom:0;inset-inline:0;justify-content:center;padding-bottom:max(1rem,env(safe-area-inset-bottom))}
+@media(prefers-reduced-motion:reduce){.mdk button{transition:none}}

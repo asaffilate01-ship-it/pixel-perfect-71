@@ -1,0 +1,205 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { LaunchItemCustomiser, type LaunchItemDraft } from "@/components/menus/launch-item-customiser";
+import { usePublicMenu } from "@/components/menus/use-public-menu";
+import { addLaunchPick, updateLaunchPick, launchPickCount, encodeLaunchPicks, findLaunchMenuItem, launchSelectionLabels, setLaunchPickQuantity, type LaunchMenuPick } from "@/lib/launch-menu-picks";
+import { launchCrossSelectionSummaries } from "@/lib/launch-menu-upsells";
+import { formatLaunchMenuItemPrice, formatLaunchMenuPrice as money, launchMenuOfferBasketDisplayPrice } from "@/lib/launch-menu-display-prices";
+import { suggestions } from "@/lib/smart-basket";
+import { scheduled } from "@/lib/trading-clock";
+import { IDLE_MS, kioskCode, pickupOpen, type Destination } from "@/lib/kiosk-code";
+import { importKioskBasket, rebuildKioskBasket } from "@/lib/kiosk-basket";
+import { prepareLaunchCheckout, CHECKOUT_GROUP_HANDOFF_KEY, CHECKOUT_BASKET_HANDOFF_KEY } from "@/lib/launch-basket-transfer";
+import { emptyTimedLaunchBasket, updateTimedLaunchBasket } from "@/lib/launch-basket-expiration";
+import { encodeOrderContext, ORDER_CONTEXT_KEY } from "@/lib/mealdeck-order-session";
+import "@/styles.launch-prices.css";
+import "@/styles.kiosk.css";
+
+export const Route = createFileRoute("/kiosk")({
+  head: () => ({ meta: [{ title: "MealDeck · Luton counter" }, { name: "robots", content: "noindex,nofollow" }] }),
+  component: Counter,
+});
+
+async function service() {
+  const response = await fetch("/api/checkout", { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(8000) });
+  if (!response.ok) return false;
+  const status = await response.json();
+  const time = Date.parse(status?.openingOffer?.serverNow);
+  return pickupOpen(status) && Number.isFinite(time) && scheduled("collection", time);
+}
+
+function Counter() {
+  const menu = usePublicMenu();
+  const gate = useQuery({ queryKey: ["luton-kiosk-service"], queryFn: service, retry: false, refetchInterval: 15000, networkMode: "always" });
+  const [phone, setPhone] = useState<string | null>(null);
+  const [started, start] = useState(false);
+  const [clock, tick] = useState(0);
+  useEffect(() => {
+    const fragment = location.hash.slice(1);
+    setPhone(previous => previous ?? fragment);
+    if (location.hash) history.replaceState(history.state, "", location.pathname);
+    const refresh = () => tick(Date.now());
+    refresh();
+    const interval = setInterval(refresh, 1000);
+    window.addEventListener("pageshow", refresh);
+    return () => { clearInterval(interval); window.removeEventListener("pageshow", refresh); };
+  }, []);
+  const ready = menu.ready && gate.data === true && !gate.isError && clock - gate.dataUpdatedAt < 30000 && scheduled("collection", clock);
+  const checking = phone === null || menu.loading || gate.isPending || !clock;
+  useEffect(() => { if (!ready) start(false); }, [ready]);
+  return <main className="mdk">
+    {ready && phone !== null && (phone || started)
+      ? <Session catalogue={menu.catalogue} phone={phone} now={clock} reset={() => start(false)} />
+      : <div className="mdk-cover">
+          <small>MEALDECK · LUTON</small>
+          <h1>One order.<br/><em>Every craving.</em></h1>
+          <p>{checking ? "Checking the kitchen…" : ready ? "Mix your favourites across our menus. Collect at the counter." : "Counter ordering is unavailable. Please ask the team."}</p>
+          {ready && !checking && <button onClick={() => start(true)}>Touch to order →</button>}
+          {!ready && !checking && <button onClick={() => { void gate.refetch(); menu.retry(); }}>Check again</button>}
+        </div>}
+  </main>;
+}
+
+type Menu = ReturnType<typeof usePublicMenu>["catalogue"];
+function Session({ catalogue, phone, now, reset }: { catalogue: Menu; phone: string; now: number; reset: () => void }) {
+  const navigate = useNavigate();
+  const [local, update] = useState<LaunchMenuPick[]>([]);
+  const picks = phone ? importKioskBasket(phone, "phone", catalogue) ?? [] : local;
+  const [brandId, choose] = useState("");
+  const [draft, edit] = useState<LaunchItemDraft | null>(null);
+  const [error, warn] = useState("");
+  const [qr, setQr] = useState("");
+  const [busy, wait] = useState(false);
+  const [intent, setIntent] = useState<Destination | null>(null);
+  const [review, setReview] = useState(false);
+  const activity = useRef(Date.now());
+  const [, refresh] = useState(0);
+  const brand = catalogue.find(b => b.id === brandId) ?? catalogue[0];
+  const price = launchMenuOfferBasketDisplayPrice(picks, catalogue);
+  const raw = encodeLaunchPicks(picks);
+  const valid = !!rebuildKioskBasket(raw, catalogue);
+  const remaining = Math.ceil((activity.current + IDLE_MS - now) / 1000);
+  const [confirmReset, setConfirm] = useState(false);
+  const idle = !phone && remaining <= 15;
+  useEffect(() => {
+    if (phone) return;
+    function touch() {
+      if (Date.now() - activity.current < IDLE_MS - 15000 && !intent) activity.current = Date.now();
+    }
+    window.addEventListener("pointerdown", touch);
+    window.addEventListener("keydown", touch);
+    window.addEventListener("scroll", touch, true);
+    return () => {
+      window.removeEventListener("pointerdown", touch);
+      window.removeEventListener("keydown", touch);
+      window.removeEventListener("scroll", touch, true);
+    };
+  }, [phone, intent]);
+  useEffect(() => { if (!phone && remaining <= 0) reset(); }, [remaining, phone, reset]);
+
+  async function handoff(destination: Destination) {
+    wait(true); warn("");
+    try {
+      if (!valid || !await service()) throw new Error("Collection is unavailable. Please ask the team.");
+      const code = kioskCode(destination, raw, Date.now());
+      const value = destination === "phone" ? location.origin + "/kiosk#" + code : code;
+      const image = await (await import("qrcode")).toDataURL(value, { width: 640, margin: 4 });
+      setQr(image); setIntent(destination); activity.current = Date.now();
+    } catch { warn("Cannot create this code. Check availability or ask the team to take your order."); }
+    finally { wait(false); }
+  }
+
+  async function checkout() {
+    wait(true); warn("");
+    try {
+      if (!await service() || !importKioskBasket(phone, "phone", catalogue)) throw new Error();
+      if (sessionStorage.getItem(CHECKOUT_GROUP_HANDOFF_KEY) || sessionStorage.getItem(CHECKOUT_BASKET_HANDOFF_KEY)) {
+        warn("You already have a checkout in this tab. Finish it first or scan in a fresh tab."); return;
+      }
+      sessionStorage.setItem(ORDER_CONTEXT_KEY, encodeOrderContext("pickup", true));
+      prepareLaunchCheckout(picks, updateTimedLaunchBasket(emptyTimedLaunchBasket(), picks));
+      await navigate({ to: "/checkout" });
+    } catch { warn("Unable to continue. Check your connection and rescan at the kiosk."); }
+    finally { wait(false); }
+  }
+
+  if (idle || confirmReset) return <div className="mdk-cover">
+    <h1>{idle ? "Still there?" : "Start over?"}</h1>
+    <p>{idle ? "Clearing this screen in " + Math.max(0, remaining) + " seconds." : "Your selections will be cleared from this screen."}</p>
+    <button onClick={() => {activity.current = Date.now(); setConfirm(false); refresh(n => n + 1);}}>Keep going</button>
+    <button onClick={reset}>Clear &amp; finish</button>
+  </div>;
+
+  if (intent) return <div className="mdk-cover">
+    <small>UNPAID · LUTON PICKUP</small>
+    <h2>{intent === "phone" ? "Scan with your phone" : "Show this code to the cashier"}</h2>
+    {valid ? <img src={qr} alt="Basket transfer QR code" /> : <p>Availability changed. Please ask staff.</p>}
+    <p>{intent === "phone" ? "Check your items and pay on your phone." : "Take a photo and show it at the till to pay cash."} Code valid for five minutes. No order has been placed.</p>
+    <button onClick={reset}>Done · clear screen</button>
+  </div>;
+
+  const reviewing = review || !!phone;
+  const extras = !phone && review ? suggestions(catalogue, picks, 0) : [];
+  function open(entry: LaunchItemDraft) { warn(""); edit(entry); }
+  return <>
+    <header><strong>MealDeck / Luton</strong>{!phone && <button disabled={busy} onClick={() => setConfirm(true)}>Start over</button>}</header>
+    <div className="mdk-body">
+    {reviewing ? <>
+      <h1>Check your basket</h1>
+      <p>Counter pickup · No payment taken</p>
+      {!valid && <p role="alert">{phone ? "Code expired or items unavailable. Please scan a fresh basket." : "Remove any unavailable choices before continuing."}</p>}
+      {picks.map((p, i) => {
+        const entry = findLaunchMenuItem(p.brandId, p.itemId, catalogue);
+        return <article key={p.key}>
+          <strong>{p.quantity} × {entry?.item.name ?? "Unavailable"} · {money(price.lines[i]?.displayedItemsSubtotalPence ?? null)}</strong>
+          {entry && <p>{[entry.brand.name, ...launchSelectionLabels(entry.brand, entry.item, p.selections, p.crossSelections ?? []), ...launchCrossSelectionSummaries(entry.brand, entry.item, p.selections, p.crossSelections ?? [], catalogue).map(x => x.label)].join(" · ")}</p>}
+          {!phone && !busy && <>
+            {entry && entry.item.available && <button onClick={() => open({...entry, existing:p})}>Edit</button>}
+            <button onClick={() => {update(setLaunchPickQuantity(picks, p.key, 0)); if (picks.length === 1) setReview(false);}}>Remove</button>
+          </>}
+        </article>;
+      })}
+      {!!extras.length && !busy && <><h2>Complete your order</h2><div className="mdk-grid">{extras.map(e =>
+        <button key={e.item.id} onClick={() => open(e)}>{e.item.name} · {money(e.price)}</button>)}</div></>}
+      {valid && <h2>Estimated total · {money(price.itemsSubtotalPence)}</h2>}
+      <p>Final price and stock checked at checkout. For allergies, speak to the team before ordering.</p>
+      <div className="mdk-actions">
+        {phone ? <button disabled={!valid || busy} onClick={checkout}>Continue to checkout →</button> : <>
+          <button disabled={busy} onClick={() => setReview(false)}>Back to menu</button>
+          <button disabled={!valid || busy} onClick={() => handoff("cash")}>Cash at counter</button>
+          <button disabled={!valid || busy} onClick={() => handoff("phone")}>Pay on phone →</button>
+        </>}
+      </div>
+      <p role="status">{busy ? "Checking availability…" : error}</p>
+    </> : <>
+      <h1>What do you fancy?</h1>
+      <p>Mix brands in one basket. Please speak to staff about allergies.</p>
+      <nav aria-label="Choose a menu">{catalogue.map(b => <button key={b.id} aria-pressed={brand === b} onClick={() => choose(b.id)}>{b.name}</button>)}</nav>
+      {brand?.sections.map(section => <section key={section.id}>
+        <h2>{section.title}</h2>
+        <div className="mdk-grid">{section.items.map(item =>
+          <button key={item.id} disabled={item.available !== true || (item.pricePence === null && !item.priceVariants?.length)}
+            onClick={() => open({brand, section, item})}>
+            <strong>{item.name}</strong><span>{item.description}</span>
+            <b>{item.available && (item.pricePence !== null || item.priceVariants?.length) ? (item.priceVariants?.length ? "From " : "") + (item.pricePence === null ? "Choose portion" : formatLaunchMenuItemPrice(item)) + "  +" : "Unavailable"}</b>
+          </button>)}</div>
+      </section>)}
+      {!!picks.length && <footer><button onClick={() => {setReview(true); window.scrollTo(0,0);}}>Review basket ({launchPickCount(picks)}) · {money(price.itemsSubtotalPence)} →</button></footer>}
+    </>}
+    </div>
+    <Dialog open={!!draft} onOpenChange={v => {if (!v) edit(null);}}>
+      <DialogContent className="lm-dialog lm-customise-dialog" overlayClassName="lm-dialog-overlay" data-menu-brand={draft?.brand.id} style={{"--lm-accent": draft?.brand.accent} as CSSProperties}>
+        {draft && <LaunchItemCustomiser draft={draft} basketPicks={picks} error={error} onBack={() => edit(null)}
+          onSave={(choices, qty, cross) => {
+            const next = draft.existing
+              ? updateLaunchPick(picks, draft.existing.key, choices, qty, cross, catalogue)
+              : addLaunchPick(picks, draft.brand.id, draft.item.id, choices, qty, cross, catalogue);
+            if (next === picks) {warn("Check stock, choices and quantity."); return;}
+            update(next); edit(null); warn("");
+          }} />}
+      </DialogContent>
+    </Dialog>
+  </>;
+}

@@ -1337,6 +1337,7 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                     </section>
                     {!!location && can("payments.collect") && (
                       <CashOrderPanel
+                        kioskImport={/\bluton\b/i.test(activeLocation?.location_name ?? "")}
                         key={tenant + ":" + location + ":" + user.id}
                         tenantId={tenant}
                         locationId={location}
