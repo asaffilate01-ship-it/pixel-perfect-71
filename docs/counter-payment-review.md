@@ -30,7 +30,18 @@ bun test tests/counter-recovery.test.ts tests/mealdeck-payment-http-postgres.tes
 node --test tests/kiosk*.mjs tests/counter-service.test.mjs tools/receipt-bridge/test/*.test.mjs
 ```
 
-The embedded database serialises connections. The native staff cash suite also exercises the phone and cashier race in both commit orders using separate PostgreSQL connections and checks for a real lock wait. Run the existing PostgreSQL 17 staff-cash-orders job on an empty disposable database. A serial replay test alone cannot verify this race.
+The embedded database serialises connections. The native staff cash suite also exercises the phone and cashier race in both commit orders using separate PostgreSQL connections and checks for a real lock wait. Two cashiers also compete for the same linked reservation. The fixture commits or rolls back the first transaction, then races confirmation twice and checks the order, audit and number. In CI, use the PostgreSQL 17 staff-cash-orders and printer-acceptance jobs. For a local run, set MEALDECK_KDS_TEST_DATABASE_URL to a different empty disposable localhost mealdeck_kds_test_* database before each command.
+
+```sh
+node tests/postgres/staff-cash-orders-behavior.mjs --native
+node tests/postgres/printer-acceptance-behavior.mjs --native
+```
+
+## Mobile checks
+
+The basket shows the selected method and time. Change returns to order options. Checkout shortcuts point to the first incomplete section. A subtotal is provisional until the reviewed kitchen total arrives. The shortcuts never submit checkout. The customer still reviews the items, chosen time, packing and final total and acknowledges the order before payment.
+
+The responsive browser workflow runs scripts/audit-mobile-checkout.mjs with local fixtures. It checks guest details, keyboard focus, basket navigation and explicit order review. It also reloads with a saved counter attempt, verifies recovery uses the same identifiers and checks that fresh payment actions are absent. Only guest, quote and recovery requests are expected. A real provider, installed mobile app and physical printer remain outside this rehearsal.
 
 ## Release and withdrawal
 

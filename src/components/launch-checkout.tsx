@@ -1742,6 +1742,7 @@ function LaunchCheckoutView({
     const requestId = ++checkoutRequestId.current;
     const current = () => alive.current && requestId === checkoutRequestId.current;
     const { mode, quoteId, attemptId, scheduledFor } = counterPending;
+    setIssue(null);
     setBusy(true);
     setCounterError("");
     try {
@@ -1960,6 +1961,11 @@ function LaunchCheckoutView({
     }
   }
 
+  const recoveringCounter = !orderId && !!(counterPending || counterError);
+  useEffect(() => {
+    if (recoveringCounter) goToCheckoutSection("recovery");
+  }, [recoveringCounter]);
+
   const showGuide = !orderId && !whatsAppCheckout && !groupExpected && !groupCheckout &&
     !counterPending && !counterError && !basketIssue && !busy && basketLoaded && picks.length > 0 &&
     statusCurrent && orderingAvailable && publicMenu.ready;
@@ -1968,16 +1974,17 @@ function LaunchCheckoutView({
     <div className="md-checkout-shell">
       <SiteHeader />
       <main className="md-checkout" id="main-content">
-        <Link to="/menus" className="md-checkout-back">
+        {!recoveringCounter && <Link to="/menus" className="md-checkout-back">
           <ArrowLeft size={18} />
           Back to menus
-        </Link>
+        </Link>}
         <header className="md-checkout-heading">
           <div>
             <p className="md-checkout-eyebrow">ONE ORDER. EVERY CRAVING.</p>
             <h1 ref={checkoutHeading} tabIndex={whatsAppDraft ? -1 : undefined}>
               {orderId
                 ? "Your MealDeck order"
+                : recoveringCounter ? "Payment check"
                 : whatsAppDraft
                   ? "Your WhatsApp checkout."
                   : "Let's make it yours."}
@@ -1987,6 +1994,7 @@ function LaunchCheckoutView({
                 ? receipt?.fulfilment === "delivery"
                   ? "Your food is prepared and delivered by the MealDeck team."
                   : "One kitchen. All your favourites. One collection."
+                : recoveringCounter ? "Keep this tab open while you check your order."
                 : whatsAppDraft
                   ? "Confirm your checkout details, review the total and pay securely."
                   : hold ? deliveryHoldNotice : "Choose delivery, collection or kerbside and pay securely without registering."}
@@ -2039,11 +2047,12 @@ function LaunchCheckoutView({
             </button>
           </section>
         )}
-        {!orderId && (counterPending || counterError) && (
-          <section className="md-checkout-notice" aria-label="Counter payment recovery">
+        {recoveringCounter && (
+          <section id="checkout-recovery" tabIndex={-1} className="md-checkout-notice" aria-label="Counter payment recovery">
             <h2>Check your original payment</h2>
-            <p>Keep this tab open. Do not pay at the till while this payment is unresolved.</p>
-            {counterError && <p role="alert">{counterError}</p>}
+            <p>Do not pay at the till or start a new order while this payment is unresolved.</p>
+            {busy && <p role="status">{paymentPending ? "Opening secure payment…" : "Checking your payment…"}</p>}
+            {!busy && (counterError || issue) && <p role="alert">{counterError || issue}</p>}
             {counterPending && <>
               <button type="button" className="md-checkout-primary" disabled={busy}
                 onClick={()=>void recoverCounter(false)}>Check original order</button>
@@ -2360,7 +2369,7 @@ function LaunchCheckoutView({
               </div>
             )}
           </>
-        ) : (
+        ) : recoveringCounter ? null : (
           <div className="md-checkout-columns">
             <div className="md-checkout-steps">
               {whatsAppDraft ? (

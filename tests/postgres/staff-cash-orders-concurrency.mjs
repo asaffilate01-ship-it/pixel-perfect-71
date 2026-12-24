@@ -300,4 +300,68 @@ export async function staffCashConcurrencyTests(db, f, check) {
       }
     },
   );
+
+  await check(
+    "native: one linked cash prompt after competing reservations and one tender after repeated confirmation",
+    async () => {
+      const payment = (client, command) =>
+        client.query("select public.md_counter_payment($1,$2,$3,null,null,$4) result", [
+          f.tenantId,
+          f.locationId,
+          f.owner,
+          command,
+        ]);
+      for (const commit of [true, false]) {
+        await f.ageQuotes();
+        const q = await f.cashQuote();
+        const draftId = f.next();
+        const attached = await f.service(() =>
+          payment(db, { action: "attach", draftId, quoteId: q.quoteId }),
+        );
+        const { attemptId } = attached.rows[0].result;
+        const reserve = { action: "reserve", quoteId: q.quoteId, attemptId };
+        const c = await pair();
+        try {
+          await c.begin(c.first);
+          await c.begin(c.second);
+          assert.deepEqual((await payment(c.first, reserve)).rows[0].result, { reserved: true });
+          const competing = settle(payment(c.second, reserve));
+          await blocked(c.secondPid, c.firstPid);
+          await c.first.query(commit ? "commit" : "rollback");
+          const result = await competing;
+          if (commit) {
+            assert.equal(result.ok, false);
+            assert.match(result.error.message, /counter_in_progress/);
+            await c.second.query("rollback");
+          } else {
+            assert.equal(result.ok, true, result.error?.message);
+            assert.deepEqual(result.value.rows[0].result, { reserved: true });
+            await c.second.query("commit");
+          }
+          await c.begin(c.first);
+          await c.begin(c.second);
+          const first = (await rpc(c.first, "confirm", q, attemptId)).rows[0].result;
+          const replay = settle(rpc(c.second, "confirm", q, attemptId));
+          await blocked(c.secondPid, c.firstPid);
+          await c.first.query("commit");
+          const second = await replay;
+          assert.equal(second.ok, true, second.error?.message);
+          assert.equal(second.value.rows[0].result.order.orderId, first.order.orderId);
+          assert.equal(second.value.rows[0].result.replayed, true);
+          await c.second.query("commit");
+          await noDuplicate(q, first.order.orderId);
+          assert.equal(
+            (
+              await db.query("select order_id from mealdeck_private.counter_sales where id=$1", [
+                draftId,
+              ])
+            ).rows[0].order_id,
+            first.order.orderId,
+          );
+        } finally {
+          await c.close();
+        }
+      }
+    },
+  );
 }

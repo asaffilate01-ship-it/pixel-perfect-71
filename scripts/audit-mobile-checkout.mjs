@@ -7,6 +7,9 @@ export async function auditMobileCheckout(page) {
   const brandId = "skorch-burgers";
   const itemId = "skorch-burgers-beef-smash-deck-the-ace";
   const actions = [];
+  const claimKey = "00000000-0000-4000-8000-000000000003";
+  const attemptId = "00000000-0000-4000-8000-000000000004";
+  const quoteId = "00000000-0000-4000-8000-000000000002";
   const guest = {
     id: "00000000-0000-4000-8000-000000000001",
     name: "Test Guest",
@@ -45,6 +48,10 @@ export async function auditMobileCheckout(page) {
     if (request.method() === "GET") return route.fulfill({ json: status });
     const { action } = request.postDataJSON();
     actions.push(action);
+    if (action === "counter_recover") {
+      assert.deepEqual(request.postDataJSON(), { action, claimKey, quoteId, attemptId });
+      return route.fulfill({ json: { state: "retry" } });
+    }
     if (action === "guest") {
       status.guestCheckout.session = guest;
       return route.fulfill({ json: { guestCheckout: status.guestCheckout } });
@@ -136,6 +143,33 @@ export async function auditMobileCheckout(page) {
     assert.equal(await nav.isVisible(), false);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(actions, ["guest", "quote"]);
+
+    // Simulate a new page after a lost response with a saved claim and
+    // attempt. Recovery may check that attempt, never start a second sale.
+    await page.evaluate(
+      ({ claimKey, attemptId, quoteId }) => {
+        const key = "mealdeck-checkout-basket-timed-v2";
+        sessionStorage.setItem(
+          key,
+          JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key)), claimKey }),
+        );
+        sessionStorage.setItem(
+          "md-counter-payment:" + claimKey,
+          JSON.stringify({ mode: "guest", quoteId, attemptId }),
+        );
+      },
+      { claimKey, attemptId, quoteId },
+    );
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const recovery = page.getByRole("region", { name: "Counter payment recovery" });
+    await recovery.getByRole("button", { name: "Check original order" }).click({ timeout: 12000 });
+    await recovery.getByText(/No order was found yet/).waitFor({ timeout: 6000 });
+    assert.equal(await nav.count(), 0);
+    assert.equal(
+      await page.getByRole("button", { name: /Review final total|Confirm & pay/ }).count(),
+      0,
+    );
+    assert.deepEqual(actions, ["guest", "quote", "counter_recover"]);
   } finally {
     await page.unroute(menuUrl, menu);
     await page.unroute(checkoutUrl, checkout);
