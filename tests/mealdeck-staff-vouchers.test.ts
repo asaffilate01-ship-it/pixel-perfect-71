@@ -73,6 +73,10 @@ test("a rejected voucher does not erase the previous reviewed quote or confirm p
  expect(reset).not.toContain("setQuote(null)");
  expect(reset).not.toContain("attempt.current = null");
  expect(review).toContain("if (!result.quote) throw new Error");
- expect(review.indexOf('result.quote.staffVoucherApplied !== true')).toBeLessThan(review.indexOf("setQuote(result.quote)"));
- expect(review.indexOf("setQuote(result.quote)")).toBeLessThan(review.indexOf("attempt.current = { quoteId: result.quote.quoteId"));
+ const voucherCheck = review.indexOf("result.quote.staffVoucherApplied !== true");
+ const accepted = review.indexOf("setQuote(result.quote)");
+ const bind = review.search(/attempt\.current\s*=\s*\{\s*quoteId:\s*result\.quote\.quoteId/);
+ expect(voucherCheck).toBeGreaterThanOrEqual(0);
+ expect(voucherCheck).toBeLessThan(accepted);
+ expect(accepted).toBeLessThan(bind);
 });

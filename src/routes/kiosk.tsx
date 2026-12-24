@@ -104,8 +104,9 @@ function Counter() {
   }, [ready]);
   const [pairCode, setCode] = useState("");
   const [problem, report] = useState("");
+  const unpaired = paired === false;
   useEffect(() => {
-    if (phone !== "" || paired === false) return;
+    if (phone !== "" || unpaired) return;
     let alive = true;
     const ping = async () => {
       try {
@@ -127,7 +128,7 @@ function Counter() {
       alive = false;
       clearInterval(timer);
     };
-  }, [phone, paired === false, ready]);
+  }, [phone, unpaired, ready]);
   if (phone === "" && !paired)
     return (
       <main className="mdk">

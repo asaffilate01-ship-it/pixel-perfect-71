@@ -1144,7 +1144,9 @@ function LaunchCheckoutView({
   }, [
     checkoutModeKey,
     receiptMode,
-    whatsAppCheckout?.checkoutMode,
+    orderId,
+    groupExpected,
+    whatsAppCheckout,
     whatsAppDraft,
     whatsAppPaymentAttempt,
   ]);
@@ -1730,6 +1732,8 @@ function LaunchCheckoutView({
   }
   async function recoverCounter(resume: boolean) {
     if (busy || !counterClaim || !counterPending) return;
+    const requestId = ++checkoutRequestId.current;
+    const current = () => alive.current && requestId === checkoutRequestId.current;
     const { mode, quoteId, attemptId, scheduledFor } = counterPending;
     setBusy(true);
     setCounterError("");
@@ -1740,7 +1744,7 @@ function LaunchCheckoutView({
         quoteId,
         attemptId,
       });
-      if (!alive.current) return;
+      if (!current()) return;
       if (check.state === "review" && !check.orderId) {
         forgetCounterAttempt(sessionStorage, counterClaim, counterPending);
         setCounterPending(null);
@@ -1768,16 +1772,18 @@ function LaunchCheckoutView({
         reviewConfirmed: true,
         ...(scheduledFor ? { scheduledFor } : {}),
       });
+      if (!current()) return;
       const url = result.checkoutUrl && safeMealDeckCheckoutRedirect(result.checkoutUrl);
       if (!url || !result.orderId || (check.orderId && result.orderId !== check.orderId))
         throw new Error();
       window.location.assign(url);
     } catch {
+      if (!current()) return;
       setCounterError(
         "Payment remains unconfirmed. Check the original order in this browser or ask staff. Do not pay again.",
       );
     } finally {
-      if (alive.current) setBusy(false);
+      if (current()) setBusy(false);
     }
   }
 
@@ -2446,7 +2452,7 @@ function LaunchCheckoutView({
                     </p>
                   )}
                   {fulfilment && publicMenu.ready && !busy && !orderId && !quote && !receipt &&
-                    !counterPending && !whatsAppCheckout && !whatsAppPaymentAttempt && !groupExpected && !groupCheckout &&
+                    !counterClaim && !counterPending && !whatsAppCheckout && !whatsAppPaymentAttempt && !groupExpected && !groupCheckout &&
                     !basketIssue && !separateBags && paymentChoice === "host" && (
                     <SmartBasket key={customerIdentity} checkout scheduledFor={timingValid ? requestedSlot : ""}
                       memberToken={registered && checkoutMode === "member" ? getMealDeckCustomerAccessToken : undefined}

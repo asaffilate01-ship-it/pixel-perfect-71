@@ -601,6 +601,12 @@ jobs:
       - name: Staff cash collection, immutable tender and safe attempt closure
         run: node tests/postgres/staff-cash-orders-behavior.mjs
 
+      - name: Counter transfer, reservation and interrupted checkout recovery
+        run: |
+          bun test tests/counter-recovery.test.ts
+          node tests/postgres/counter-sessions.mjs
+          node tests/postgres/counter-payments.mjs
+
       - name: Frozen meal inclusions, replacements and cash receipt composition
         run: node tests/postgres/meal-components-behavior.mjs
 
