@@ -58,8 +58,8 @@ test("immediate collection respects holiday and closing time",()=>{
 });
 
 test("all five menus survive timed checkout transfer with custom choices",async()=>{
-  const { emptyTimedLaunchBasket, updateTimedLaunchBasket, encodeTimedLaunchBasket, decodeTimedLaunchBasket } = await import("./src/lib/launch-basket-expiration.ts");
-  const {launchItemGroups,}=await import("./src/lib/launch-menu-picks.ts");
+  const { emptyTimedLaunchBasket, updateTimedLaunchBasket, encodeTimedLaunchBasket, decodeTimedLaunchBasket } = await import("../src/lib/launch-basket-expiration.ts");
+  const {launchItemGroups,}=await import("../src/lib/launch-menu-picks.ts");
   const byBrand={};
   let count=0,custom=0;
   for(const brand of catalogue){
