@@ -251,8 +251,9 @@ function Session({
 }) {
   const navigate = useNavigate();
   const [local, update] = useState<LaunchMenuPick[]>([]);
-  const [claimed, claim] = useState<string | null>(null);
-  const picks = phone ? (rebuildKioskBasket(claimed, catalogue) ?? []) : local;
+  const [claimed, claim] = useState<Awaited<ReturnType<typeof claimBasket>> | null>(null);
+  const [draftId] = useState(() => crypto.randomUUID());
+  const picks = phone ? (rebuildKioskBasket(claimed?.basket ?? null, catalogue) ?? []) : local;
   const [brandId, choose] = useState("");
   const [draft, edit] = useState<LaunchItemDraft | null>(null);
   const [error, warn] = useState("");
@@ -313,7 +314,12 @@ function Session({
     try {
       if (!valid || !(await service()))
         throw new Error("Collection is unavailable. Please ask the team.");
-      const { token: code } = await counterRequest({ action: "issue", destination, basket: raw });
+      const { token: code } = await counterRequest({
+        action: "issue",
+        draftId,
+        destination,
+        basket: raw,
+      });
       if (!code) throw new Error();
       const value = destination === "phone" ? location.origin + "/kiosk#" + code : code;
       const image = await (await import("qrcode")).toDataURL(value, kioskQrOptions);
@@ -332,7 +338,8 @@ function Session({
     wait(true);
     warn("");
     try {
-      if (!(await service()) || !rebuildKioskBasket(claimed, catalogue)) throw new Error();
+      if (!(await service()) || !claimed || !rebuildKioskBasket(claimed.basket, catalogue))
+        throw new Error();
       if (
         sessionStorage.getItem(CHECKOUT_GROUP_HANDOFF_KEY) ||
         sessionStorage.getItem(CHECKOUT_BASKET_HANDOFF_KEY)
@@ -341,10 +348,14 @@ function Session({
         return;
       }
       sessionStorage.setItem(ORDER_CONTEXT_KEY, encodeOrderContext("pickup", true));
-      prepareLaunchCheckout(picks, updateTimedLaunchBasket(emptyTimedLaunchBasket(), picks));
+      prepareLaunchCheckout(
+        picks,
+        updateTimedLaunchBasket(emptyTimedLaunchBasket(), picks),
+        claimed.claimKey,
+      );
       await navigate({ to: "/checkout" });
     } catch {
-      warn("Unable to continue. Check your connection and rescan at the kiosk.");
+      warn("Unable to continue. Stay in this tab and retry the same basket.");
     } finally {
       wait(false);
     }
@@ -372,7 +383,9 @@ function Session({
               if (!saved) throw new Error();
               claim(saved);
             } catch {
-              warn("This link may be used, expired or unavailable. Ask for a fresh code.");
+              warn(
+                "This link may be used, expired or unavailable. Check any previous payment with staff first.",
+              );
             } finally {
               wait(false);
             }

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import pg from "pg";
 
@@ -221,6 +222,81 @@ export async function staffCashConcurrencyTests(db, f, check) {
           "delete from public.mealdeck_ops_staff_access where tenant_id=$1 and location_id=$2 and user_id=$3",
           [f.tenantId, f.locationId, f.owner],
         );
+      }
+    },
+  );
+
+  await check(
+    "native: phone claim and till takeover serialize on the same sale in both directions",
+    async () => {
+      for (const name of ["0016_counter_sessions", "0019_counter_payments"]) {
+        await db.exec(
+          readFileSync(
+            new URL("../../drizzle/migrations/" + name + ".sql", import.meta.url),
+            "utf8",
+          ),
+        );
+      }
+      const transfer = "select public.md_counter_transfer($1,$2,$3,null,$4) result";
+      for (const phoneFirst of [true, false]) {
+        await f.ageQuotes();
+        const q = await f.cashQuote();
+        const draftId = f.next(),
+          scope = [f.tenantId, f.locationId];
+        const issued = await f.service(() =>
+          db.query(transfer, [
+            ...scope,
+            f.owner,
+            {
+              action: "issue",
+              draftId,
+              destination: "phone",
+              basket: '{"picks":[]}',
+            },
+          ]),
+        );
+        const phone = (client) =>
+          client.query(transfer, [
+            ...scope,
+            null,
+            {
+              action: "claim",
+              token: issued.rows[0].result.token,
+              claimKey: f.next(),
+              destination: "phone",
+            },
+          ]);
+        const till = (client) =>
+          client.query("select public.md_counter_payment($1,$2,$3,null,null,$4) result", [
+            ...scope,
+            f.owner,
+            { action: "attach", draftId, quoteId: q.quoteId },
+          ]);
+        const c = await pair();
+        try {
+          await c.begin(c.first);
+          await c.begin(c.second);
+          await (phoneFirst ? phone : till)(c.first);
+          const waiting = settle((phoneFirst ? till : phone)(c.second));
+          await blocked(c.secondPid, c.firstPid);
+          await c.first.query("commit");
+          const rejected = await waiting;
+          assert.equal(rejected.ok, false);
+          assert.equal(rejected.error.code, "P0002");
+          const state = (
+            await db.query(
+              "select destination,current_quote,order_id from mealdeck_private.counter_sales where id=$1",
+              [draftId],
+            )
+          ).rows[0];
+          assert.deepEqual(state, {
+            destination: phoneFirst ? "phone" : "cash",
+            current_quote: phoneFirst ? null : q.quoteId,
+            order_id: null,
+          });
+        } finally {
+          await c.close();
+        }
       }
     },
   );

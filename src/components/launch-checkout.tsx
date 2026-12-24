@@ -1,3 +1,9 @@
+import {
+  readCounterAttempt,
+  saveCounterAttempt,
+  forgetCounterAttempt,
+  type CounterAttempt,
+} from "@/lib/counter-recovery";
 import { WaitingGame } from "@/components/play/waiting-game";
 import { canPlayWhileWaiting } from "@/lib/counter-service";
 import { nextKitchenOpening } from "@/lib/trading-clock";
@@ -235,6 +241,8 @@ type CheckoutStatus = {
   kitchen: KitchenAvailability | null;
 };
 type ApiResult = {
+  attemptId?: string;
+  state?: "review" | "receipt" | "retry";
   quote?: Quote;
   receipt?: Receipt;
   checkoutUrl?: string;
@@ -861,6 +869,9 @@ function LaunchCheckoutView({
     status?.guestCheckout.eligible,
   ]);
   const [guestIssue, setGuestIssue] = useState<string | null>(null);
+  const [counterClaim, setCounterClaim] = useState<string | null>(null);
+  const [counterPending, setCounterPending] = useState<CounterAttempt | null>(null);
+  const [counterError, setCounterError] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [staffVoucherCode, setStaffVoucherCode] = useState("");
   const [showStaffVoucher, setShowStaffVoucher] = useState(false);
@@ -1030,6 +1041,17 @@ function LaunchCheckoutView({
       return;
     }
     const transfer = readLaunchCheckoutTransfer(groupExpected);
+    setCounterClaim(transfer.claimKey ?? null);
+    try {
+      setCounterPending(
+        transfer.claimKey ? readCounterAttempt(sessionStorage, transfer.claimKey) : null,
+      );
+      setCounterError("");
+    } catch {
+      setCounterError(
+        "Cannot verify the saved counter payment. Ask the team to check before paying again.",
+      );
+    }
     const savedPicks = transfer.picks;
     const savedGroup = transfer.group;
     setPicks(savedPicks);
@@ -1327,6 +1349,11 @@ function LaunchCheckoutView({
         basket?: string;
         preserveSavedBasket?: boolean;
       } | null;
+      if (counterClaim && counterPending?.quoteId === receipt.quoteId) {
+        forgetCounterAttempt(sessionStorage, counterClaim, counterPending);
+        setCounterPending(null);
+        if (readLaunchCheckoutTransfer().claimKey === counterClaim) clearLaunchCheckoutTransfer();
+      }
       if (saved?.orderId === receipt.orderId && saved.basket) {
         // An older paid order must not remove a newer basket prepared on this
         // device while payment was in progress.
@@ -1343,7 +1370,8 @@ function LaunchCheckoutView({
         if (sessionStorage.getItem(CHECKOUT_BASKET_HANDOFF_KEY) === saved.basket)
           sessionStorage.removeItem(CHECKOUT_BASKET_HANDOFF_KEY);
         sessionStorage.removeItem(ATTEMPT_KEY);
-        sessionStorage.removeItem(FULFILMENT_KEY); sessionStorage.removeItem("mealdeck-slot-v1");
+        sessionStorage.removeItem(FULFILMENT_KEY);
+        sessionStorage.removeItem("mealdeck-slot-v1");
         if (clearTransfer) {
           if (!saved.preserveSavedBasket) {
             sessionStorage.removeItem(ORDER_CONTEXT_KEY);
@@ -1356,7 +1384,7 @@ function LaunchCheckoutView({
     } catch {
       /* Never lose the confirmed receipt because local storage is unavailable. */
     }
-  }, [receipt, whatsAppCheckout]);
+  }, [receipt, whatsAppCheckout, counterClaim, counterPending]);
 
   function chooseCheckoutMode(next: MealDeckCheckoutMode) {
     if (whatsAppBoundMode && next !== whatsAppBoundMode) return;
@@ -1584,7 +1612,15 @@ function LaunchCheckoutView({
   }
 
   async function reviewTotal(voucherCode?: string) {
-    if (!fulfilment || busy || !canCheckout || !browserBasketStillValid()) return;
+    if (
+      counterPending ||
+      counterError ||
+      !fulfilment ||
+      busy ||
+      !canCheckout ||
+      !browserBasketStillValid()
+    )
+      return;
     if (voucherCode && (!quote || quote.staffVoucherApplied === true || !statusCurrent || checkoutMode !== "member" || status?.staffVoucherEligible !== true || groupCheckout || whatsAppCheckout || paymentChoice !== "host")) {
       setStaffVoucherCode("");
       setIssue("Staff vouchers are available only for verified staff direct website orders.");
@@ -1635,7 +1671,8 @@ function LaunchCheckoutView({
           ? whatsAppQuoteInput(whatsAppDraft)
           : {
               action: voucherCode ? "staff_voucher_quote" : "quote",
-              ...(status?.advanceOnly ? { scheduledFor:requestedSlot } : {}),
+              ...(counterClaim ? { counterClaim } : {}),
+              ...(status?.advanceOnly ? { scheduledFor: requestedSlot } : {}),
               ...(voucherCode ? { staffVoucherCode: voucherCode } : {}),
               ...(!groupExpected && !groupCheckout ? suggestedIds(picks) : {}),
               fulfilment,
@@ -1674,10 +1711,15 @@ function LaunchCheckoutView({
             "Your special requests could not be confirmed. Review them and try the final total again.",
           );
         if (voucherCode && result.quote.staffVoucherApplied !== true) throw new Error("The voucher could not be applied. Review your total again.");
+        if (counterClaim && !result.attemptId)
+          throw new Error("The counter payment could not be reserved.");
         setQuote(result.quote);
         if (whatsAppCheckout) setWhatsAppBoundMode(checkoutMode);
         setReviewConfirmed(false);
-        attempt.current = { quoteId: result.quote.quoteId, attemptId: crypto.randomUUID() };
+        attempt.current = {
+          quoteId: result.quote.quoteId,
+          attemptId: result.attemptId ?? crypto.randomUUID(),
+        };
       }
     } catch (error) {
       if (alive.current && requestId === checkoutRequestId.current)
@@ -1686,7 +1728,67 @@ function LaunchCheckoutView({
       if (alive.current && requestId === checkoutRequestId.current) setBusy(false);
     }
   }
+  async function recoverCounter(resume: boolean) {
+    if (busy || !counterClaim || !counterPending) return;
+    const { mode, quoteId, attemptId, scheduledFor } = counterPending;
+    setBusy(true);
+    setCounterError("");
+    try {
+      const check = await checkoutRequest(mode, {
+        action: "counter_recover",
+        claimKey: counterClaim,
+        quoteId,
+        attemptId,
+      });
+      if (!alive.current) return;
+      if (check.state === "review" && !check.orderId) {
+        forgetCounterAttempt(sessionStorage, counterClaim, counterPending);
+        setCounterPending(null);
+        setQuote(null);
+        setReviewConfirmed(false);
+        setIssue("No order was prepared. Review the current total again.");
+        return;
+      }
+      if (check.state !== "retry" && check.state !== "receipt") throw new Error();
+      sessionStorage.setItem(checkoutModeKey, mode);
+      if (check.orderId && (!resume || check.state === "receipt")) {
+        window.location.assign("/checkout?order=" + encodeURIComponent(check.orderId));
+        return;
+      }
+      if (!resume || check.state !== "retry") {
+        setCounterError("No order was found yet. Resume only this payment or check again.");
+        return;
+      }
+      // Same canonical quote, original schedule and actor. Normal trading,
+      // stock, expiry and provider checks still run on the server.
+      const result = await checkoutRequest(mode, {
+        action: "pay",
+        quoteId,
+        attemptId,
+        reviewConfirmed: true,
+        ...(scheduledFor ? { scheduledFor } : {}),
+      });
+      const url = result.checkoutUrl && safeMealDeckCheckoutRedirect(result.checkoutUrl);
+      if (!url || !result.orderId || (check.orderId && result.orderId !== check.orderId))
+        throw new Error();
+      window.location.assign(url);
+    } catch {
+      setCounterError(
+        "Payment remains unconfirmed. Check the original order in this browser or ask staff. Do not pay again.",
+      );
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+
   async function pay(quoteId: string) {
+    if (counterPending && counterPending.quoteId === quoteId) return recoverCounter(true);
+    if (
+      !orderId &&
+      counterClaim &&
+      (counterError || counterPending || attempt.current?.quoteId !== quoteId)
+    )
+      return;
     if (busy || !canCheckout || !browserBasketStillValid()) return;
     const requestId = ++checkoutRequestId.current;
     setBusy(true);
@@ -1711,6 +1813,16 @@ function LaunchCheckoutView({
       if (attempt.current?.quoteId !== quoteId)
         attempt.current = { quoteId, attemptId: crypto.randomUUID() };
       const selected = attempt.current!;
+      if (!orderId && counterClaim) {
+        const saved: CounterAttempt = {
+          ...selected,
+          mode: checkoutMode,
+          ...(requestedSlot ? { scheduledFor: requestedSlot } : {}),
+        };
+        saveCounterAttempt(sessionStorage, counterClaim, saved);
+        setCounterPending(saved);
+        sessionStorage.setItem(checkoutModeKey, checkoutMode);
+      }
       if (whatsAppCheckout) {
         const recoverable = {
           ...selected,
@@ -1910,11 +2022,24 @@ function LaunchCheckoutView({
             </button>
           </section>
         )}
-        {!orderId && basketIssue && (
+        {!orderId && (counterPending || counterError) && (
+          <section className="md-checkout-notice" aria-label="Counter payment recovery">
+            <h2>Check your original payment</h2>
+            <p>Keep this tab open. Do not pay at the till while this payment is unresolved.</p>
+            {counterError && <p role="alert">{counterError}</p>}
+            {counterPending && <>
+              <button type="button" className="md-checkout-primary" disabled={busy}
+                onClick={()=>void recoverCounter(false)}>Check original order</button>
+              <button type="button" className="md-checkout-refresh" disabled={busy}
+                onClick={()=>void recoverCounter(true)}>Resume same payment</button>
+            </>}
+          </section>
+        )}
+        {!orderId && basketIssue && !counterPending && (
           <section className="md-checkout-notice md-checkout-error" role="alert">
-            <h2>Review the complete group again</h2>
+            <h2>{groupExpected ? "Review the complete group again" : "Review your basket"}</h2>
             <p>{basketIssue}</p>
-            <Link to="/group-order">Return to your group draft</Link>
+            {groupExpected && <Link to="/group-order">Return to your group draft</Link>}
           </section>
         )}
         {!orderId && groupCheckout && (
@@ -2118,11 +2243,11 @@ function LaunchCheckoutView({
                           No unpaid order is released to the kitchen display.
                         </p>
                         <p>
-                          {whatsAppCheckout
+                          {counterPending?.quoteId===receipt.quoteId ? "Contact the team to reconcile this counter payment before placing another order." : whatsAppCheckout
                             ? "Return to your MealDeck WhatsApp conversation for help with this order."
                             : "The original payment link cannot be reused. Start a fresh basket and review current prices before paying."}
                         </p>
-                        {!whatsAppCheckout && (
+                        {!whatsAppCheckout && counterPending?.quoteId!==receipt.quoteId && (
                           <Link to="/menus" className="md-checkout-primary">
                             <ShoppingBag size={18} aria-hidden="true" /> Start a new order
                           </Link>
@@ -2321,7 +2446,7 @@ function LaunchCheckoutView({
                     </p>
                   )}
                   {fulfilment && publicMenu.ready && !busy && !orderId && !quote && !receipt &&
-                    !whatsAppCheckout && !whatsAppPaymentAttempt && !groupExpected && !groupCheckout &&
+                    !counterPending && !whatsAppCheckout && !whatsAppPaymentAttempt && !groupExpected && !groupCheckout &&
                     !basketIssue && !separateBags && paymentChoice === "host" && (
                     <SmartBasket key={customerIdentity} checkout scheduledFor={timingValid ? requestedSlot : ""}
                       memberToken={registered && checkoutMode === "member" ? getMealDeckCustomerAccessToken : undefined}
@@ -2335,7 +2460,7 @@ function LaunchCheckoutView({
                           if (next === picks) return false;
                           const timed = updateTimedLaunchBasket(live, next);
                           localStorage.setItem(LAUNCH_PICKS_STORAGE_KEY, encodeTimedLaunchBasket(timed));
-                          prepareLaunchCheckout(next, timed);
+                          prepareLaunchCheckout(next, timed, counterClaim ?? undefined);
                           setPicks(next);
                           setBagCount(1);
                           setBagQuantities(Object.fromEntries(next.map((pick,index) =>
@@ -3222,7 +3347,7 @@ function LaunchCheckoutView({
                           type="button"
                           className="md-checkout-primary"
                           disabled={
-                            busy || !timingValid || !reviewConfirmed || (paymentChoice !== "host" && !sharedReady)
+                            busy || !!counterPending || !!counterError || !timingValid || !reviewConfirmed || (paymentChoice !== "host" && !sharedReady)
                           }
                           onClick={() => {
                             if (reviewConfirmed) {
@@ -3245,7 +3370,7 @@ function LaunchCheckoutView({
                         <button
                           type="button"
                           className="md-checkout-refresh"
-                          disabled={busy || !!whatsAppPaymentAttempt}
+                          disabled={busy || !!counterPending || !!counterError || !!whatsAppPaymentAttempt}
                           onClick={() => {
                             void reviewTotal();
                           }}
@@ -3259,6 +3384,7 @@ function LaunchCheckoutView({
                         className="md-checkout-primary"
                         disabled={
                           busy ||
+                          !!counterPending || !!counterError ||
                           !!whatsAppPaymentAttempt ||
                           !publicMenu.ready ||
                           displayTotal === null

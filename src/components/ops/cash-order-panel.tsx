@@ -1,6 +1,6 @@
 import { CounterDrafts, type Parked } from "./counter-drafts";
 import { TillSession } from "./till-session";
-import { claimBasket } from "@/lib/counter-link";
+import { claimBasket, inspectCounterCode } from "@/lib/counter-link";
 import { rebuildKioskBasket } from "@/lib/kiosk-basket";
 import {
   useCallback,
@@ -153,6 +153,10 @@ export function CashOrderPanel({
   const [booted, setBooted] = useState(false);
   const [storageIssue, setStorageIssue] = useState("");
   const [scan, setScan] = useState("");
+  const [draftId, setDraftId] = useState(() => crypto.randomUUID());
+  const [inspection, setInspection] = useState("");
+  const [source, setSource] = useState<{ claimKey: string } | { draftId: string } | null>(null);
+  const [reservation, setReservation] = useState<CashAttempt | null>(null);
   const [scanFailed, setScanFailed] = useState(false);
   const [picks, setPicks] = useState<LaunchMenuPick[]>([]);
   const [draft, setDraft] = useState<LaunchItemDraft | null>(null);
@@ -213,6 +217,7 @@ export function CashOrderPanel({
           502,
           true,
         );
+      setReservation(null);
       setResult(order);
       clearCashAttempt(window.sessionStorage, storageKey, attempt);
       setPending(null);
@@ -226,6 +231,7 @@ export function CashOrderPanel({
 
   const finishUnused = useCallback(
     (attempt: CashAttempt) => {
+      setReservation(null);
       clearCashAttempt(window.sessionStorage, storageKey, attempt);
       setPending(null);
       setQuote(null);
@@ -380,6 +386,7 @@ export function CashOrderPanel({
         scope,
         {
           action: "quote",
+          ...(source ? { counter: source } : kioskImport ? { walkInId: draftId } : {}),
           fulfilment: "pickup",
           customerName: name,
           customerPhone: phone,
@@ -406,6 +413,33 @@ export function CashOrderPanel({
         response.quote.packingPlan.cutleryRequested !== cutlery
       )
         throw new Error("The customer details could not be confirmed. Review them and try again.");
+      // Persist before requesting the exclusive right to ask for cash.
+      // A lost acknowledgement is status/closure only, never an attestation.
+      if (source || response.attemptId) {
+        if (!response.attemptId)
+          throw new Error("Do not collect cash. Check the original payment.");
+        if (!source) setSource({ draftId });
+        const saved: CashAttempt = {
+          version: 1,
+          quoteId: response.quote.quoteId,
+          attemptId: response.attemptId,
+          reservationOnly: true,
+          createdAt: new Date().toISOString(),
+        };
+        saveCashAttempt(window.sessionStorage, storageKey, saved);
+        setRecoveryChecked(false);
+        setPending(saved);
+        const locked = await requestCashOrder(
+          scope,
+          { action: "reserve", quoteId: saved.quoteId, attemptId: saved.attemptId },
+          request.signal,
+        );
+        if (!current(request.sequence)) return;
+        if (!locked.reserved)
+          throw new Error("Check the saved reservation before collecting cash.");
+        setReservation(saved);
+        setPending(null);
+      }
       setQuote(response.quote);
       setTendered("");
       setCashReceived(false);
@@ -420,11 +454,17 @@ export function CashOrderPanel({
   }
 
   async function confirm(saved?: CashAttempt) {
+    if (
+      saved?.reservationOnly ||
+      (!saved && source && (!reservation || reservation.quoteId !== quote?.quoteId))
+    )
+      return;
     if (!saved && (!quote || !cashReceived || tenderBlocked || pending || storageIssue || !booted))
       return;
     if (!saved && quote && Date.parse(quote.expiresAt) <= Date.now()) {
       setQuote(null);
       setCashReceived(false);
+      if (reservation) setPending(reservation);
       setIssue("The reviewed total expired. Check the current total before collecting cash.");
       return;
     }
@@ -433,7 +473,7 @@ export function CashOrderPanel({
     const attempt = saved ?? {
       version: 1 as const,
       quoteId: quote!.quoteId,
-      attemptId: crypto.randomUUID(),
+      attemptId: reservation?.attemptId ?? crypto.randomUUID(),
       createdAt: new Date().toISOString(),
     };
     let submitted = false;
@@ -475,7 +515,7 @@ export function CashOrderPanel({
       }
       // Only a definite rejection of this first request allows another quote.
       // A later recovery error never proves that an earlier request did not commit.
-      if (!saved && error instanceof CashOrderError && !error.outcomeUnknown) {
+      if (!saved && !reservation && error instanceof CashOrderError && !error.outcomeUnknown) {
         try {
           clearCashAttempt(window.sessionStorage, storageKey, attempt);
           setPending(null);
@@ -511,7 +551,9 @@ export function CashOrderPanel({
       else {
         setRecoveryChecked(true);
         setIssue(
-          "No cash order is recorded for this attempt yet. Retry this same confirmation once the cash has been received.",
+          pending.reservationOnly
+            ? "No confirmation is recorded. Check cash in hand before closing this reservation. Do not collect again."
+            : "No cash order is recorded for this attempt yet. Retry this same confirmation once the cash has been received.",
         );
       }
     } catch (error) {
@@ -558,6 +600,10 @@ export function CashOrderPanel({
 
   function startNext() {
     if (pending || busy) return;
+    setDraftId(crypto.randomUUID());
+    setSource(null);
+    setInspection("");
+    setReservation(null);
     setResult(null);
     setPicks([]);
     setCustomerName("");
@@ -646,7 +692,9 @@ export function CashOrderPanel({
               <p>
                 {busy
                   ? "Checking the original confirmation…"
-                  : "Keep this attempt while its result is checked. A retry uses the same order and will not record another cash payment."}
+                  : pending.reservationOnly
+                    ? "No cash receipt was attested here. Check the reservation and return any cash in hand before closing it."
+                    : "Keep this attempt while its result is checked. A retry uses the same order and will not record another cash payment."}
               </p>
               {recoveryChecked && (
                 <p className="md-cash-muted">
@@ -672,14 +720,16 @@ export function CashOrderPanel({
                 >
                   <RefreshCcw size={18} /> Check original attempt
                 </button>
-                <button
-                  type="button"
-                  className="md-ops-button md-ops-primary"
-                  disabled={busy || !!storageIssue}
-                  onClick={() => void confirm(pending)}
-                >
-                  Retry same cash confirmation
-                </button>
+                {!pending.reservationOnly && (
+                  <button
+                    type="button"
+                    className="md-ops-button md-ops-primary"
+                    disabled={busy || !!storageIssue}
+                    onClick={() => void confirm(pending)}
+                  >
+                    Retry same cash confirmation
+                  </button>
+                )}
               </div>
             </div>
           ) : quote ? (
@@ -731,12 +781,13 @@ export function CashOrderPanel({
                   className="md-ops-button md-ops-secondary"
                   disabled={busy}
                   onClick={() => {
+                    if (reservation) setPending(reservation);
                     setQuote(null);
                     setCashReceived(false);
                     setIssue("");
                   }}
                 >
-                  Edit order
+                  {reservation ? "Check or close reservation" : "Edit order"}
                 </button>
                 <button
                   type="button"
@@ -755,7 +806,7 @@ export function CashOrderPanel({
                 <h3 ref={menuHeading} tabIndex={-1}>
                   Choose food
                 </h3>
-                {kioskImport && !picks.length && !busy && menu.ready && (
+                {kioskImport && !source && !picks.length && !busy && menu.ready && (
                   <div>
                     <label>
                       Kiosk cash basket · scan or paste
@@ -765,6 +816,7 @@ export function CashOrderPanel({
                         maxLength={1850}
                         value={scan}
                         onChange={(event) => {
+                          setInspection("");
                           setScan(event.target.value);
                           setScanFailed(false);
                         }}
@@ -779,13 +831,12 @@ export function CashOrderPanel({
                       onClick={async () => {
                         setBusy(true);
                         try {
-                          const rows = rebuildKioskBasket(
-                            await claimBasket(scan.trim(), true),
-                            menu.catalogue,
-                          );
+                          const claimed = await claimBasket(scan.trim(), true);
+                          const rows = rebuildKioskBasket(claimed.basket, menu.catalogue);
                           setScan("");
                           setScanFailed(!rows);
                           if (rows) {
+                            setSource({ claimKey: claimed.claimKey });
                             setPicks(rows);
                             setCustomerName("");
                             setCustomerPhone("");
@@ -794,6 +845,11 @@ export function CashOrderPanel({
                           }
                         } catch {
                           setScanFailed(true);
+                          try {
+                            setInspection(await inspectCounterCode(scan.trim()));
+                          } catch {
+                            setInspection("");
+                          }
                         } finally {
                           setBusy(false);
                         }
@@ -803,7 +859,8 @@ export function CashOrderPanel({
                     </button>
                     <p role="status">
                       {scanFailed
-                        ? "Invalid or expired cash code. Check availability or enter manually."
+                        ? inspection ||
+                          "Unavailable or already claimed. Check the original payment before collecting cash."
                         : "Check for previous payment before taking cash. Scanning does not create an order."}
                     </p>
                   </div>
@@ -1073,31 +1130,55 @@ export function CashOrderPanel({
                   Collection · One bag. Current prices, stock and any applicable discount are
                   checked before cash is recorded.
                 </p>
-                {kioskImport && menu.ready && !busy && !pending && !draft && (
-                  <CounterDrafts
-                    tabs={parked}
-                    set={park}
-                    catalogue={menu.catalogue}
-                    picks={picks}
-                    phone={customerPhone}
-                    notes={notes}
-                    clear={() => {
-                      setPicks([]);
-                      setCustomerName("");
-                      setCustomerPhone("");
-                      setNotes("");
-                      setCutlery(false);
-                      setScan("");
-                    }}
-                    restore={(rows) => {
-                      setPicks(rows);
-                      setCustomerName("");
-                      setCustomerPhone("");
-                      setNotes("");
-                      setCutlery(false);
-                      setScan("");
-                    }}
-                  />
+                {kioskImport &&
+                  (!source || "draftId" in source) &&
+                  menu.ready &&
+                  !busy &&
+                  !pending &&
+                  !draft && (
+                    <CounterDrafts
+                      linked={!!source}
+                      beginPhone={() => {
+                        if (source) return source.draftId;
+                        setSource({ draftId });
+                        return draftId;
+                      }}
+                      tabs={parked}
+                      set={park}
+                      catalogue={menu.catalogue}
+                      picks={picks}
+                      phone={customerPhone}
+                      notes={notes}
+                      clear={() => {
+                        setDraftId(crypto.randomUUID());
+                        setSource(null);
+                        setPicks([]);
+                        setCustomerName("");
+                        setCustomerPhone("");
+                        setNotes("");
+                        setCutlery(false);
+                        setScan("");
+                      }}
+                      restore={(rows) => {
+                        setDraftId(crypto.randomUUID());
+                        setPicks(rows);
+                        setCustomerName("");
+                        setCustomerPhone("");
+                        setNotes("");
+                        setCutlery(false);
+                        setScan("");
+                      }}
+                    />
+                  )}
+                {source && (
+                  <button
+                    type="button"
+                    className="md-ops-button md-ops-secondary"
+                    disabled={busy}
+                    onClick={startNext}
+                  >
+                    Leave this draft · check earlier payments before starting another
+                  </button>
                 )}
                 <button
                   type="submit"

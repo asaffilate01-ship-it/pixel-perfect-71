@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { handleCounter } from "../src/lib/counter-link.server";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { expect, test } from "bun:test";
@@ -65,6 +67,7 @@ async function integrationFixture(
         checkoutHostname === "pay.mealdeck.co.uk" ? checkoutHostname : "",
       MEALDECK_CHECKOUT_INTEGRATION_APPROVED: "signed-off",
       MEALDECK_ONLINE_CHECKOUT_ENABLED: "true",
+      MEALDECK_COUNTER_ENABLED: "false",
       MEALDECK_SHARED_PAYMENTS_ENABLED: "true",
       MEALDECK_GROUP_LINK_SECRET: "g".repeat(43),
       MEALDECK_TERMINAL_ENABLED: "true",
@@ -175,7 +178,7 @@ async function integrationFixture(
       return session;
     };
     const bridgeRpc = async (name: string, args: Record<string, unknown>, headers: Headers) => {
-      assert.match(name, /^mealdeck_[a-z_]+$/);
+      assert.match(name, /^(?:mealdeck_[a-z_]+|md_counter_(?:transfer|payment))$/);
       const role =
         headers.get("apikey") === env.MEALDECK_CHECKOUT_SERVER_KEY ? "service_role" : "anon";
       assert.ok(
@@ -377,21 +380,24 @@ async function integrationFixture(
       );
     }) as typeof fetch;
     const post = async (
-      endpoint: "checkout" | "group-payments" | "terminal" | "group-orders" | "ops/cash",
+      endpoint:
+        "counter" | "checkout" | "group-payments" | "terminal" | "group-orders" | "ops/cash",
       body: unknown,
       actor?: keyof typeof tokens,
       cookie?: string,
     ) => {
       const handler =
-        endpoint === "ops/cash"
-          ? handleCashOrdersRequest
-          : endpoint === "checkout"
-            ? handleOnlineCheckoutRequest
-            : endpoint === "group-orders"
-              ? handleGroupOrdersRequest
-              : endpoint === "terminal"
-                ? handleTerminalRequest
-                : handleSharedPaymentsRequest;
+        endpoint === "counter"
+          ? handleCounter
+          : endpoint === "ops/cash"
+            ? handleCashOrdersRequest
+            : endpoint === "checkout"
+              ? handleOnlineCheckoutRequest
+              : endpoint === "group-orders"
+                ? handleGroupOrdersRequest
+                : endpoint === "terminal"
+                  ? handleTerminalRequest
+                  : handleSharedPaymentsRequest;
       const response = await handler(
         new Request("https://mealdeck.co.uk/api/" + endpoint, {
           method: "POST",
@@ -1642,3 +1648,150 @@ test.each(["separate", "organiser"])(
   },
   30_000,
 );
+
+test("counter transfer to phone or cashier holds one payment through interruption and webhook replay", async () => {
+  const h = await integrationFixture("pay.mealdeck.co.uk", false, "c", true);
+  const { db, f, env, post } = h;
+  try {
+    for (const name of ["0016_counter_sessions", "0019_counter_payments"]) {
+      await db.exec(
+        readFileSync(new URL("../drizzle/migrations/" + name + ".sql", import.meta.url), "utf8"),
+      );
+    }
+    // Fix the synthetic public clock within a Luton pickup window, even on closed CI days.
+    await db.exec(`alter function public.mealdeck_online_checkout_status(uuid,uuid) rename to fixture_original_status;
+    create function public.mealdeck_online_checkout_status(p_tenant uuid,p_location uuid) returns jsonb
+    language sql stable as $$select jsonb_set(public.fixture_original_status($1,$2),'{openingOffer,serverNow}',to_jsonb('2026-12-24T17:00:00Z'::text))$$;`);
+    const scope = { tenantId: f.tenantId, locationId: f.locationId };
+    const key = f.next(),
+      cookie = "__Host-md-counter=" + key;
+    await db.query(
+      "insert into mealdeck_private.counter_devices(tenant,location,label,actor,key_hash) values($1,$2,'Fixture',$3,sha256(convert_to($4,'UTF8')))",
+      [scope.tenantId, scope.locationId, f.owner, key],
+    );
+    const picks = [{ brandId: "skorch-burgers", itemId: f.ace.id, quantity: 1, selections: {} }];
+    const basket = JSON.stringify({ version: 1, picks });
+    const base = {
+      action: "quote",
+      fulfilment: "pickup",
+      picks,
+      packing: { cutleryRequested: false, separateBags: false, bagCount: 1, allocations: [] },
+    };
+    const transfer = async (destination: string) => {
+      const issued = await post(
+        "counter",
+        { action: "issue", destination, draftId: f.next(), basket },
+        undefined,
+        cookie,
+      );
+      successful(issued);
+      const claimKey = f.next();
+      const claim = { action: "claim", destination, token: issued.body.token, claimKey };
+      const claimed = await post("counter", claim, destination === "cash" ? "staff" : undefined);
+      successful(claimed);
+      expect(claimed.body).toEqual({ basket, bound: true });
+      expect(
+        (
+          await post(
+            "counter",
+            { ...claim, claimKey: f.next() },
+            destination === "cash" ? "staff" : undefined,
+          )
+        ).response.ok,
+      ).toBe(false);
+      expect(
+        (await post("counter", { action: "inspect", token: issued.body.token })).response.ok,
+      ).toBe(false);
+      expect(
+        (await post("counter", { action: "inspect", token: issued.body.token }, "staff")).body,
+      ).toEqual({ check: "claimed" });
+      return claimKey;
+    };
+    env.MEALDECK_COUNTER_ENABLED = "true";
+    const counterClaim = await transfer("phone");
+    const phone = await post("checkout", { ...base, counterClaim }, "organiser");
+    successful(phone);
+    const binding = { quoteId: phone.body.quote.quoteId, attemptId: phone.body.attemptId };
+    const pay = { action: "pay", ...binding, reviewConfirmed: true };
+    const check = { action: "counter_recover", claimKey: counterClaim, ...binding };
+    env.MEALDECK_STRIPE_CHECKOUT_HOST = "";
+    const lost = await post("checkout", pay, "organiser");
+    expect(lost.body.error).toBe("invalid_payment_session");
+    expect(h.sessions.size).toBe(1);
+    const interrupted = await post("checkout", check, "organiser");
+    successful(interrupted);
+    expect(interrupted.body.state).toBe("retry");
+    expect((await post("checkout", check, "participant")).response.ok).toBe(false);
+    expect((await post("checkout", { ...base, counterClaim }, "organiser")).response.ok).toBe(
+      false,
+    );
+    env.MEALDECK_STRIPE_CHECKOUT_HOST = "pay.mealdeck.co.uk";
+    const resumed = await post("checkout", pay, "organiser");
+    successful(resumed);
+    expect(resumed.body.orderId).toBe(interrupted.body.orderId);
+    expect(h.sessions.size).toBe(1);
+    expect(h.creations.size).toBe(1);
+    const session = h.captureSession(resumed.body.checkoutUrl);
+    expect((await post("checkout", pay, "organiser")).body.error).toBe(
+      "payment_confirmation_pending",
+    );
+    for (let n = 0; n < 2; n++) expect((await h.webhook(session)).status).toBe(200);
+    const cashKey = await transfer("cash");
+    const till = {
+      ...base,
+      ...scope,
+      customerName: "Synthetic Customer",
+      customerPhone: "+447700900123",
+      counter: { claimKey: cashKey },
+    };
+    const cash = await post("ops/cash", till, "staff");
+    successful(cash);
+    const pair = { ...scope, quoteId: cash.body.quote.quoteId, attemptId: cash.body.attemptId };
+    const confirm = { action: "confirm", ...pair, cashReceived: true };
+    expect((await post("ops/cash", confirm, "staff")).response.ok).toBe(false);
+    const reserve = { action: "reserve", ...pair };
+    successful(await post("ops/cash", reserve, "staff"));
+    expect((await post("ops/cash", reserve, "staff")).response.ok).toBe(false);
+    const recorded = await post("ops/cash", confirm, "staff");
+    successful(recorded);
+    const walkIn = {
+      ...base,
+      ...scope,
+      walkInId: f.next(),
+      customerName: "Synthetic Customer",
+      customerPhone: "+447700900123",
+    };
+    const manual = await post("ops/cash", walkIn, "staff");
+    successful(manual);
+    expect(manual.body.attemptId).toBeTruthy();
+    successful(
+      await post(
+        "ops/cash",
+        {
+          action: "reserve",
+          ...scope,
+          quoteId: manual.body.quote.quoteId,
+          attemptId: manual.body.attemptId,
+        },
+        "staff",
+      ),
+    );
+    expect((await post("ops/cash", walkIn, "staff")).response.ok).toBe(false);
+    env.MEALDECK_ONLINE_CHECKOUT_ENABLED = "false";
+    env.MEALDECK_COUNTER_ENABLED = "false";
+    expect((await post("ops/cash", confirm, "staff")).body.order.orderId).toBe(
+      recorded.body.order.orderId,
+    );
+    expect((await post("checkout", check, "organiser")).body).toEqual({
+      state: "receipt",
+      orderId: resumed.body.orderId,
+    });
+    expect((await db.query("select count(*)::int n from public.kds_tickets")).rows[0].n).toBe(2);
+    expect(
+      (await db.query("select count(*)::int n from mealdeck_private.receipt_jobs")).rows[0].n,
+    ).toBe(0);
+    expect(h.unexpectedRequests).toEqual([]);
+  } finally {
+    await db.close();
+  }
+}, 30000);

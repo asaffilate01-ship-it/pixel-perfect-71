@@ -10,6 +10,8 @@ import type { LaunchMenuBrand } from "@/lib/launch-menu-catalogue";
 
 export type Parked = { table: string; raw: string; until: number };
 type Props = {
+  beginPhone: () => string;
+  linked: boolean;
   tabs: Parked[];
   set: (tabs: Parked[]) => void;
   picks: LaunchMenuPick[];
@@ -20,6 +22,8 @@ type Props = {
   restore: (rows: LaunchMenuPick[]) => void;
 };
 export function CounterDrafts({
+  beginPhone,
+  linked,
   tabs,
   set,
   picks,
@@ -48,7 +52,7 @@ export function CounterDrafts({
   const [counts, assign] = useState(new Map<string, number>());
 
   const split = splitChoices(picks, counts);
-  const canPark = picks.length > 0 && !notes.trim() && /^[1-9]\d{0,2}$/.test(table);
+  const canPark = !linked && picks.length > 0 && !notes.trim() && /^[1-9]\d{0,2}$/.test(table);
   function park(separate: boolean) {
     const active = tabs.filter((t) => t.until > Date.now());
     if (!canPark || (separate && !split)) return;
@@ -87,7 +91,7 @@ export function CounterDrafts({
       if (!to || confirmed !== to || !/^(?:\+44|0)7\d{9}$/.test(to)) throw new Error();
       if (normaliseOrderNotes(notes) || !rebuildKioskBasket(raw, catalogue)) throw new Error();
       const { token: code } = await counterRequest(
-        { action: "issue", destination: "phone", basket: raw },
+        { action: "issue", draftId: beginPhone(), destination: "phone", basket: raw },
         true,
       );
       if (!code) throw new Error();
@@ -171,6 +175,12 @@ export function CounterDrafts({
             Open SMS draft &amp; clear till basket
           </button>
         )}
+      {linked && (
+        <p role="status">
+          Reviewing cash withdraws any unclaimed phone link. If already claimed, do not collect
+          cash.
+        </p>
+      )}
       <p>
         Park food choices only for 15 minutes. Leaving the cash panel clears parked baskets. No
         table service or payment is recorded.
@@ -253,7 +263,7 @@ export function CounterDrafts({
         <button
           key={t.table}
           type="button"
-          disabled={!!picks.length}
+          disabled={linked || !!picks.length}
           onClick={() => {
             const rows = t.until > Date.now() ? rebuildKioskBasket(t.raw, catalogue) : null;
             if (rows) {

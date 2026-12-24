@@ -5,6 +5,7 @@ export type CashAttempt = {
   quoteId: string;
   attemptId: string;
   createdAt: string;
+  reservationOnly?: true;
 };
 type AttemptStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -34,8 +35,10 @@ export function readCashAttempt(storage: AttemptStorage, key: string): CashAttem
       Array.isArray(value) ||
       value.version !== 1 ||
       Object.keys(value).some(
-        (name) => !["version", "quoteId", "attemptId", "createdAt"].includes(name),
+        (name) =>
+          !["version", "quoteId", "attemptId", "createdAt", "reservationOnly"].includes(name),
       ) ||
+      (value.reservationOnly !== undefined && value.reservationOnly !== true) ||
       !uuid.test(value.quoteId) ||
       !uuid.test(value.attemptId) ||
       typeof value.createdAt !== "string" ||

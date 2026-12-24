@@ -18,24 +18,44 @@ import { scheduled } from "./trading-clock";
 const cookie = "__Host-md-counter";
 const destination = z.enum(["cash", "phone"]);
 const body = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("inspect"), token: z.uuid() }).strict(),
   z.object({ action: z.literal("pair"), token: z.uuid() }).strict(),
   z.object({ action: z.literal("heartbeat"), status: z.enum(["online", "closed"]) }).strict(),
-  z.object({ action: z.literal("issue"), destination, basket: z.string().max(32000) }).strict(),
-  z.object({ action: z.literal("claim"), destination, token: z.uuid() }).strict(),
+  z
+    .object({
+      action: z.literal("issue"),
+      draftId: z.uuid(),
+      destination,
+      basket: z.string().max(32000),
+    })
+    .strict(),
+  z
+    .object({ action: z.literal("claim"), claimKey: z.uuid(), destination, token: z.uuid() })
+    .strict(),
 ]);
-export async function handleCounter(request: Request, env: MealDeckRuntimeEnv) {
+export async function handleCounter(
+  request: Request,
+  env: MealDeckRuntimeEnv,
+  fetcher: typeof fetch = fetch,
+) {
   const no = () =>
     Response.json({ error: "unavailable" }, { status: 409, headers: PAYMENT_NO_STORE });
   try {
     requirePaymentOrigin(request);
     const data = body.safeParse(await readPaymentInput(request, 40000));
-    if (!data.success || env["MEALDECK_COUNTER_ENABLED"] !== "true") return no();
+    if (
+      !data.success ||
+      (data.data.action !== "inspect" && env["MEALDECK_COUNTER_ENABLED"] !== "true")
+    )
+      return no();
     const input = data.data;
-    const clients = createPaymentClients(env, fetch);
+    const clients = createPaymentClients(env, fetcher);
     if (!clients) return no();
     const staff = request.headers.has("Authorization");
+    if (input.action === "inspect" && !staff) return no();
     if (
       staff &&
+      input.action !== "inspect" &&
       !(
         (input.action === "issue" && input.destination === "phone") ||
         (input.action === "claim" && input.destination === "cash")
@@ -57,19 +77,19 @@ export async function handleCounter(request: Request, env: MealDeckRuntimeEnv) {
       return no();
     if (input.action === "issue" || input.action === "claim") {
       if (input.action === "claim" && (input.destination === "cash") !== staff) return no();
-      const gate = await readOnlineCheckoutStatus(env);
+      const gate = await readOnlineCheckoutStatus(env, fetcher);
       const now = Date.parse(gate.openingOffer.serverNow);
       if (!pickupOpen(gate) || !Number.isFinite(now) || !scheduled("collection", now)) return no();
       if (
         input.action === "issue" &&
         !rebuildKioskBasket(
           input.basket,
-          hydrateMealDeckPublicMenu(await readPublicMenuSnapshot(env, fetch)),
+          hydrateMealDeckPublicMenu(await readPublicMenuSnapshot(env, fetcher)),
         )
       )
         return no();
     }
-    const { data: out, error } = await clients.service.rpc("md_counter_link", {
+    const { data: out, error } = await clients.service.rpc("md_counter_transfer", {
       p_tenant: clients.config.tenantId,
       p_location: clients.config.locationId,
       p_actor: actor,
@@ -94,11 +114,13 @@ export async function handleCounter(request: Request, env: MealDeckRuntimeEnv) {
       );
     }
     const response =
-      input.action === "claim"
-        ? z.object({ basket: z.string().max(32000) })
-        : input.action === "issue"
-          ? z.object({ token: z.uuid() })
-          : z.object({ ok: z.literal(true) });
+      input.action === "inspect"
+        ? z.object({ check: z.enum(["order", "reserved", "claimed"]) })
+        : input.action === "claim"
+          ? z.object({ bound: z.literal(true), basket: z.string().max(32000) })
+          : input.action === "issue"
+            ? z.object({ token: z.uuid() })
+            : z.object({ ok: z.literal(true) });
     return Response.json(response.parse(out), { headers: PAYMENT_NO_STORE });
   } catch (e) {
     return paymentErrorResponse(e);
