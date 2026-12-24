@@ -1,3 +1,7 @@
+import { CounterDrafts, type Parked } from "./counter-drafts";
+import { TillSession } from "./till-session";
+import { claimBasket } from "@/lib/counter-link";
+import { rebuildKioskBasket } from "@/lib/kiosk-basket";
 import {
   useCallback,
   useEffect,
@@ -127,6 +131,7 @@ function CashQuoteReview({ quote }: { quote: CashQuote }) {
 }
 
 export function CashOrderPanel({
+  kioskImport = false,
   tenantId,
   locationId,
   staffUserId,
@@ -138,6 +143,7 @@ export function CashOrderPanel({
   staffUserId: string;
   onRecorded: (order: CashOrder) => void;
   initiallyExpanded?: boolean;
+  kioskImport?: boolean;
 }) {
   const scope = useMemo(() => ({ tenantId, locationId }), [tenantId, locationId]);
   const storageKey = useMemo(() => cashAttemptKey(scope, staffUserId), [scope, staffUserId]);
@@ -146,6 +152,8 @@ export function CashOrderPanel({
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const [booted, setBooted] = useState(false);
   const [storageIssue, setStorageIssue] = useState("");
+  const [scan, setScan] = useState("");
+  const [scanFailed, setScanFailed] = useState(false);
   const [picks, setPicks] = useState<LaunchMenuPick[]>([]);
   const [draft, setDraft] = useState<LaunchItemDraft | null>(null);
   const [draftError, setDraftError] = useState("");
@@ -154,6 +162,7 @@ export function CashOrderPanel({
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [notes, setNotes] = useState("");
+  const [parked, park] = useState<Parked[]>([]);
   const [cutlery, setCutlery] = useState(false);
   const [quote, setQuote] = useState<CashQuote | null>(null);
   const [cashReceived, setCashReceived] = useState(false);
@@ -179,6 +188,21 @@ export function CashOrderPanel({
   recorded.current = onRecorded;
   const brand = menu.catalogue.find((entry) => entry.id === brandId) ?? menu.catalogue[0];
   const count = launchPickCount(picks);
+  const searchTerms = search.toLocaleLowerCase("en-GB").trim().split(/\s+/).filter(Boolean);
+  const sections = (searchTerms.length ? menu.catalogue : brand ? [brand] : []).flatMap((source) =>
+    source.sections
+      .map((section) => ({
+        source,
+        section,
+        items: section.items.filter((item) => {
+          const label = [source.name, section.title, item.name]
+            .join(" ")
+            .toLocaleLowerCase("en-GB");
+          return searchTerms.every((term) => label.includes(term));
+        }),
+      }))
+      .filter((group) => group.items.length),
+  );
 
   const finish = useCallback(
     (order: CashOrder, attempt: CashAttempt) => {
@@ -314,7 +338,15 @@ export function CashOrderPanel({
     if (!draft || !menu.ready) return;
     const next = draft.existing
       ? updateLaunchPick(picks, draft.existing.key, selections, quantity, cross, menu.catalogue)
-      : addLaunchPick(picks, draft.brand.id, draft.item.id, selections, quantity, cross, menu.catalogue);
+      : addLaunchPick(
+          picks,
+          draft.brand.id,
+          draft.item.id,
+          selections,
+          quantity,
+          cross,
+          menu.catalogue,
+        );
     if (next === picks) {
       setDraftError("Check the choices and quantity. An order can contain up to 60 items.");
       return;
@@ -540,6 +572,14 @@ export function CashOrderPanel({
 
   return (
     <section className="md-ops-card md-cash" aria-labelledby={id + "-title"}>
+      {kioskImport && (
+        <TillSession
+          key={storageKey}
+          scope={storageKey}
+          result={result}
+          blocked={busy || !!pending || !!quote || !booted}
+        />
+      )}
       <div className="md-cash-heading">
         <div>
           <h2 id={id + "-title"}>
@@ -715,13 +755,69 @@ export function CashOrderPanel({
                 <h3 ref={menuHeading} tabIndex={-1}>
                   Choose food
                 </h3>
+                {kioskImport && !picks.length && !busy && menu.ready && (
+                  <div>
+                    <label>
+                      Kiosk cash basket · scan or paste
+                      <input
+                        className="md-ops-field"
+                        autoComplete="off"
+                        maxLength={1850}
+                        value={scan}
+                        onChange={(event) => {
+                          setScan(event.target.value);
+                          setScanFailed(false);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") event.preventDefault();
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={!scan}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          const rows = rebuildKioskBasket(
+                            await claimBasket(scan.trim(), true),
+                            menu.catalogue,
+                          );
+                          setScan("");
+                          setScanFailed(!rows);
+                          if (rows) {
+                            setPicks(rows);
+                            setCustomerName("");
+                            setCustomerPhone("");
+                            setNotes("");
+                            setCutlery(false);
+                          }
+                        } catch {
+                          setScanFailed(true);
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      Review unpaid basket
+                    </button>
+                    <p role="status">
+                      {scanFailed
+                        ? "Invalid or expired cash code. Check availability or enter manually."
+                        : "Check for previous payment before taking cash. Scanning does not create an order."}
+                    </p>
+                  </div>
+                )}
                 <div className="md-cash-brands" aria-label="Menu brand">
                   {menu.catalogue.map((entry) => (
                     <button
                       type="button"
                       key={entry.id}
-                      aria-pressed={brand?.id === entry.id}
-                      onClick={() => setBrandId(entry.id)}
+                      aria-pressed={!searchTerms.length && brand?.id === entry.id}
+                      onClick={() => {
+                        setSearch("");
+                        setBrandId(entry.id);
+                      }}
                     >
                       {entry.name}
                     </button>
@@ -734,7 +830,11 @@ export function CashOrderPanel({
                     className="md-ops-field"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Find an item"
+                    placeholder="Search every brand"
+                    maxLength={90}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.preventDefault();
+                    }}
                     type="search"
                   />
                 </label>
@@ -755,18 +855,21 @@ export function CashOrderPanel({
                   </div>
                 )}
                 <div className="md-cash-menu-scroll">
-                  {brand?.sections.map((section) => {
-                    const items = section.items.filter(
-                      (item) =>
-                        !search.trim() ||
-                        `${item.name} ${section.title}`
-                          .toLocaleLowerCase()
-                          .includes(search.trim().toLocaleLowerCase()),
-                    );
-                    if (!items.length) return null;
+                  {!!searchTerms.length && (
+                    <p role="status">
+                      {sections.length
+                        ? sections.reduce((n, g) => n + g.items.length, 0) +
+                          " results across all menus"
+                        : "No matches. Try a dish or brand name."}
+                    </p>
+                  )}
+                  {sections.map(({ section, items, source: brand }) => {
                     return (
-                      <section key={section.id}>
-                        <h4>{section.title}</h4>
+                      <section key={brand.id + ":" + section.id}>
+                        <h4>
+                          {searchTerms.length ? brand.name + " · " : ""}
+                          {section.title}
+                        </h4>
                         <div className="md-cash-menu-items">
                           {items.map((item) => (
                             <button
@@ -970,6 +1073,32 @@ export function CashOrderPanel({
                   Collection · One bag. Current prices, stock and any applicable discount are
                   checked before cash is recorded.
                 </p>
+                {kioskImport && menu.ready && !busy && !pending && !draft && (
+                  <CounterDrafts
+                    tabs={parked}
+                    set={park}
+                    catalogue={menu.catalogue}
+                    picks={picks}
+                    phone={customerPhone}
+                    notes={notes}
+                    clear={() => {
+                      setPicks([]);
+                      setCustomerName("");
+                      setCustomerPhone("");
+                      setNotes("");
+                      setCutlery(false);
+                      setScan("");
+                    }}
+                    restore={(rows) => {
+                      setPicks(rows);
+                      setCustomerName("");
+                      setCustomerPhone("");
+                      setNotes("");
+                      setCutlery(false);
+                      setScan("");
+                    }}
+                  />
+                )}
                 <button
                   type="submit"
                   className="md-ops-button md-ops-primary md-cash-review-button"

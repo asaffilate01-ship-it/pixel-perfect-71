@@ -32,6 +32,12 @@
   ],
   "shortcuts": [
     {
+      "name": "MealDeck Play",
+      "short_name": "Play",
+      "url": "/play",
+      "description": "Pick a quick game or try today's three."
+    },
+    {
       "name": "Explore the menus",
       "short_name": "Menus",
       "url": "/menus",

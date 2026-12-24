@@ -1,3 +1,4 @@
+import { RoundGuide, RoundPicker } from "./round-guide";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   useCallback,
@@ -781,7 +782,10 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
     document.addEventListener("visibilitychange", syncVisibility);
     return () => document.removeEventListener("visibilitychange", syncVisibility);
   }, []);
-  const gameInterrupted = pageHidden || pickerOpen || shareRequest !== null;
+  const [breakGame, setBreakGame] = useState<ArcadeGameId | null>(null);
+  const paused = breakGame === game && game !== "food-ludo";
+  const gameInterrupted = pageHidden || pickerOpen || shareRequest !== null || paused;
+  useEffect(() => { setBreakGame(null); }, [game]);
   const suggestions = getArcadeSuggestions(
     page === "library" ? null : game,
     progress.rounds.map((round) => round.game),
@@ -1017,6 +1021,7 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
             </div>
           </header>}
           {page === "library" && <SavedGameShelf />}
+          {page === "library" && <RoundPicker choose={selectGame} rounds={progress.rounds} today={today ?? ""} />}
           {page === "library" && (
             <section className="md-play-recommendations md-play-recommendations--library" aria-label="Quick game picks">
               <div className="md-play-recommendations-heading">
@@ -1162,7 +1167,17 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
                   <span>Changing the deck deals a new round.</span>
                 </div>
               )}
+              {!focusMode && <RoundGuide key={game} game={game} choose={selectGame} rounds={progress.rounds} />}
+              {game !== "food-ludo" && <div className="md-game-break">
+                <button type="button" aria-pressed={paused} onClick={() => {
+                  setBreakGame(paused ? null : game);
+                  if (paused) requestAnimationFrame(focusGame);
+                }}>{paused ? "Resume game" : "Take a break"}</button>
+                {paused && <span role="status">Your board is still here. Keep this page open.</span>}
+              </div>}
               <div
+                hidden={paused}
+                inert={paused}
                 id="arcade-active-game"
                 className="md-play-game-region"
                 ref={gamePanelRef}
