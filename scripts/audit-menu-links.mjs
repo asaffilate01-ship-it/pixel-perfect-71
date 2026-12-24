@@ -7,22 +7,27 @@ export async function auditMenuLinks(context, origin) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   const errors = [];
-  page.on("pageerror", error => errors.push(error.name));
+  let reads = 0;
+  page.on("pageerror", error => errors.push(error.name + " " + error.message.slice(0, 110)));
   const visible = locator => locator.waitFor({ state: "visible" });
   const home = page.locator("#brands");
   const preview = page.locator(".lm-pending-menu:visible h1");
   const browse = page.locator("#browse-menu");
+  const selected = name => browse.locator('button[aria-pressed="true"]').filter({ hasText: name });
   const dessert = page.locator('.md-local-menu-links a[href*="section=desserts"]').first();
   const unavailable = browse.getByText(/Desserts are currently unavailable/);
   const row = (sku, name) => ({
     sku, name, description: null, pricePence: 399, options: {}, replacementPricePence: null,
   });
   let stocked = false;
-  await page.route(origin + "/api/public/menu", route => route.fulfill({ json: {
+  await page.route(origin + "/api/public/menu", route => {
+    reads++;
+    return route.fulfill({ json: {
     available: true, checkedAt: "2026-12-23T18:00:00Z",
     items: [row("moktl-mocktail-lounge-virgin-mojito", "Virgin Mojito"),
       ...(stocked ? [row("moktl-desserts-oreo-milkcake", "Oreo Milkcake")] : [])],
-  } }));
+    } });
+  });
   // Watch for transient error screens as well as failed final destinations.
   await page.addInitScript(() => {
     new MutationObserver(() => {
@@ -47,18 +52,20 @@ export async function auditMenuLinks(context, origin) {
     }
     await page.goForward();
     await visible(preview);
-    await page.locator(".lm-pending-menu:visible button").click();
-    await visible(browse.getByRole("button", {name: /Skorch/i, pressed: true}));
+    await page.locator(".lm-pending-menu:visible a").click();
+    await page.waitForURL(url => url.pathname === "/menus" && !url.searchParams.has("brand"));
+    await visible(page.locator('[data-menu-brand="skorch-burgers"]'));
+    await visible(selected(/Skorch/i));
     await page.goBack();
     await visible(preview);
     await page.goBack();
     await visible(home);
     await dessert.click();
     await visible(unavailable);
-    await visible(browse.getByRole("button", {name: /Moktl/i, pressed: true}));
+    await visible(selected(/Moktl/i));
     await browse.getByRole("button", {name: /Skorch/i}).click();
     await page.waitForURL(url => url.pathname === "/menus/skorch-burgers");
-    await visible(browse.getByRole("button", {name: /Skorch/i, pressed: true}));
+    await visible(selected(/Skorch/i));
     await page.goBack();
     await visible(unavailable);
     stocked = true;
@@ -86,6 +93,16 @@ export async function auditMenuLinks(context, origin) {
     assert.equal(await page.evaluate(() => sessionStorage.getItem("qa:route-error")), null);
     assert.deepEqual(errors, []);
     return names.length;
+  } catch (error) {
+    // Local synthetic page only. Omit query strings, input values and storage.
+    console.error("Menu QA", { reads, errors, view: await page.evaluate(() => ({
+      path: location.pathname,
+      brand: document.querySelector("[data-menu-brand]")?.getAttribute("data-menu-brand"),
+      headings: Array.from(document.querySelectorAll("h1")).map(el => el.textContent.slice(0, 80)),
+      status: document.querySelector(".lm-public-menu-status")?.textContent,
+      browse: document.querySelector("#browse-menu")?.textContent.slice(0, 280),
+    })).catch(() => null) });
+    throw error;
   } finally {
     await page.close();
   }

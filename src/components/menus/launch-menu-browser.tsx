@@ -732,10 +732,10 @@ export function LaunchMenuBrowser({
       <p>
         Explore Skorch, Tavo Chicken, Souvano, Load’d and Moktl while we prepare the rest.
       </p>
-      <button type="button" className="lm-primary" onClick={() => browse("skorch-burgers")}>
+      <Link className="lm-primary" to="/menus" search={{}}>
         Explore the menus
         <ArrowRight size={18} />
-      </button>
+      </Link>
     </section>
   );
   const menuStyle = { "--lm-accent": brand?.accent ?? "#951018" } as CSSProperties;
