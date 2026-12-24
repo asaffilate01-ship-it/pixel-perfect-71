@@ -322,7 +322,15 @@ export function CashOrderPanel({
     if (!draft || !menu.ready) return;
     const next = draft.existing
       ? updateLaunchPick(picks, draft.existing.key, selections, quantity, cross, menu.catalogue)
-      : addLaunchPick(picks, draft.brand.id, draft.item.id, selections, quantity, cross, menu.catalogue);
+      : addLaunchPick(
+          picks,
+          draft.brand.id,
+          draft.item.id,
+          selections,
+          quantity,
+          cross,
+          menu.catalogue,
+        );
     if (next === picks) {
       setDraftError("Check the choices and quantity. An order can contain up to 60 items.");
       return;
@@ -548,7 +556,14 @@ export function CashOrderPanel({
 
   return (
     <section className="md-ops-card md-cash" aria-labelledby={id + "-title"}>
-      {kioskImport && <TillSession key={storageKey} scope={storageKey} result={result} blocked={busy || !!pending || !!quote || !booted} />}
+      {kioskImport && (
+        <TillSession
+          key={storageKey}
+          scope={storageKey}
+          result={result}
+          blocked={busy || !!pending || !!quote || !booted}
+        />
+      )}
       <div className="md-cash-heading">
         <div>
           <h2 id={id + "-title"}>
@@ -728,17 +743,37 @@ export function CashOrderPanel({
                   <div>
                     <label>
                       Kiosk cash basket · scan or paste
-                      <input className="md-ops-field" autoComplete="off" maxLength={1850}
-                        value={scan} onChange={event => {setScan(event.target.value); setScanFailed(false);}}
-                        onKeyDown={event => {if (event.key === "Enter") event.preventDefault();}} />
+                      <input
+                        className="md-ops-field"
+                        autoComplete="off"
+                        maxLength={1850}
+                        value={scan}
+                        onChange={(event) => {
+                          setScan(event.target.value);
+                          setScanFailed(false);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") event.preventDefault();
+                        }}
+                      />
                     </label>
-                    <button type="button" disabled={!scan} onClick={() => {
-                      const rows = importKioskBasket(scan.trim(), "cash", menu.catalogue);
-                      setScan("");
-                      setScanFailed(!rows);
-                      if (rows) setPicks(rows);
-                    }}>Review unpaid basket</button>
-                    <p role="status">{scanFailed ? "Invalid or expired cash code. Check availability or enter manually." : "Check for previous payment before taking cash. Scanning does not create an order."}</p>
+                    <button
+                      type="button"
+                      disabled={!scan}
+                      onClick={() => {
+                        const rows = importKioskBasket(scan.trim(), "cash", menu.catalogue);
+                        setScan("");
+                        setScanFailed(!rows);
+                        if (rows) setPicks(rows);
+                      }}
+                    >
+                      Review unpaid basket
+                    </button>
+                    <p role="status">
+                      {scanFailed
+                        ? "Invalid or expired cash code. Check availability or enter manually."
+                        : "Check for previous payment before taking cash. Scanning does not create an order."}
+                    </p>
                   </div>
                 )}
                 <div className="md-cash-brands" aria-label="Menu brand">
@@ -996,10 +1031,32 @@ export function CashOrderPanel({
                   Collection · One bag. Current prices, stock and any applicable discount are
                   checked before cash is recorded.
                 </p>
-                {kioskImport && menu.ready && !busy && !pending && !draft && <CounterDrafts tabs={parked} set={park}
-                  catalogue={menu.catalogue} picks={picks} phone={customerPhone} notes={notes}
-                  clear={()=>{setPicks([]);setCustomerName("");setCustomerPhone("");setNotes("");setCutlery(false);setScan("");}}
-                  restore={rows=>{setPicks(rows);setCustomerName("");setCustomerPhone("");setNotes("");setCutlery(false);setScan("");}} />}
+                {kioskImport && menu.ready && !busy && !pending && !draft && (
+                  <CounterDrafts
+                    tabs={parked}
+                    set={park}
+                    catalogue={menu.catalogue}
+                    picks={picks}
+                    phone={customerPhone}
+                    notes={notes}
+                    clear={() => {
+                      setPicks([]);
+                      setCustomerName("");
+                      setCustomerPhone("");
+                      setNotes("");
+                      setCutlery(false);
+                      setScan("");
+                    }}
+                    restore={(rows) => {
+                      setPicks(rows);
+                      setCustomerName("");
+                      setCustomerPhone("");
+                      setNotes("");
+                      setCutlery(false);
+                      setScan("");
+                    }}
+                  />
+                )}
                 <button
                   type="submit"
                   className="md-ops-button md-ops-primary md-cash-review-button"

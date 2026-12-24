@@ -556,8 +556,14 @@ function ScopedKitchenBoard({ tenantId, locationId, can, mobileNavigation = fals
         </div>
       </header>
 
-      {board?.readiness === "ready" && <CollectionScreen orders={board.orders} fresh={fresh}
-        lastSync={lastSync} canPrint={can("orders.status")} />}
+      {board?.readiness === "ready" && (
+        <CollectionScreen
+          orders={board.orders}
+          fresh={fresh}
+          lastSync={lastSync}
+          canPrint={can("orders.status")}
+        />
+      )}
       {board?.readiness === "ready" && (
         <KdsWorkspaceControls
           mobileNavigation={mobileNavigation}

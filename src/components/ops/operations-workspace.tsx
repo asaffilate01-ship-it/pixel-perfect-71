@@ -1,3 +1,4 @@
+import { ClosingReport } from "./closing-report";
 import { PromoPanel } from "./promo-panel";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -1451,6 +1452,21 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                           <IntegrationStatusPanel tenantId={tenant} locationId={location} />
         <details className="my-4 min-w-0 rounded-xl border p-4"><summary className="cursor-pointer py-2 text-sm font-semibold">Collection notices</summary><p className="my-2 max-w-prose text-sm leading-6">Prepare a general collection reminder for a separate customer display. Orders, payments and kitchen tickets stay in MealDeck. Choose the workspace and audience in Omniqora. A second reviewer must approve the notice.</p><a className="inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2" href="https://omniqora.itechlounge.co.uk/app/connected-operations#screens/collection" target="_blank" rel="noopener noreferrer">Prepare notice in Omniqora ↗</a></details>
                         </div>
+                      )}
+                    {can("finance.read") &&
+                      data.finance?.kind === "current" &&
+                      data.finance.report.tenantId === tenant &&
+                      data.finance.report.locationId === location &&
+                      data.finance.report.periodFrom === fromDate &&
+                      data.finance.report.periodTo === toDate && (
+                        <ClosingReport
+                          report={data.finance.report}
+                          today={() => {
+                            const date = londonBusinessDate();
+                            setFromDate(date);
+                            setToDate(date);
+                          }}
+                        />
                       )}
                     <OpsFinancePanel {...common} staffUserId={user.id} finance={data.finance} />
                   </>

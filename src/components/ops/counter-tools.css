@@ -1,11 +1,72 @@
-.md-counter{border:1px solid #93a19f70;border-radius:18px;background:var(--md-ops-card,transparent);padding:12px 16px;margin:12px 0;min-width:0;overflow-wrap:anywhere}
-.md-counter summary{cursor:pointer;min-height:44px;align-content:center;font-size:1rem;font-weight:850}
-.md-counter p{max-width:68ch;font-size:.94rem;margin:10px 0;line-height:1.5}
-.md-counter input,.md-counter select,.md-counter button{border:1px solid #84918f;min-height:46px;max-width:100%;border-radius:12px;padding:9px 12px;margin:5px 6px 5px 0;font:inherit}
-.md-counter button{background:#183d34;color:#fff;cursor:pointer;font-weight:750;white-space:normal}
-.md-counter input,.md-counter select{background:#fff;color:#18291e;min-width:0}
-.md-counter button:disabled{opacity:.58;cursor:default}
-.md-counter label{font-weight:700;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.md-counter dl>div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #8f9d932e;padding:6px;font-variant-numeric:tabular-nums}
-.md-counter dl>div:last-child{font-weight:900}
-.md-counter :focus-visible{outline:3px solid #d78423;outline-offset:2px}
+.md-counter {
+  border: 1px solid #93a19f70;
+  border-radius: 18px;
+  background: var(--md-ops-card, transparent);
+  padding: 12px 16px;
+  margin: 12px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.md-counter summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+  font-size: 1rem;
+  font-weight: 850;
+}
+.md-counter p {
+  max-width: 68ch;
+  font-size: 0.94rem;
+  margin: 10px 0;
+  line-height: 1.5;
+}
+.md-counter input,
+.md-counter select,
+.md-counter button {
+  border: 1px solid #84918f;
+  min-height: 46px;
+  max-width: 100%;
+  border-radius: 12px;
+  padding: 9px 12px;
+  margin: 5px 6px 5px 0;
+  font: inherit;
+}
+.md-counter button {
+  background: #183d34;
+  color: #fff;
+  cursor: pointer;
+  font-weight: 750;
+  white-space: normal;
+}
+.md-counter input,
+.md-counter select {
+  background: #fff;
+  color: #18291e;
+  min-width: 0;
+}
+.md-counter button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.md-counter label {
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.md-counter dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #8f9d932e;
+  padding: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.md-counter dl > div:last-child {
+  font-weight: 900;
+}
+.md-counter :focus-visible {
+  outline: 3px solid #d78423;
+  outline-offset: 2px;
+}

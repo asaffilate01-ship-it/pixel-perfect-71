@@ -19,6 +19,7 @@ import { Route as FranchiseRouteImport } from './routes/franchise'
 import { Route as GroupOrderRouteImport } from './routes/group-order'
 import { Route as GroupPayRouteImport } from './routes/group-pay'
 import { Route as KdsRouteImport } from './routes/kds'
+import { Route as KioskRouteImport } from './routes/kiosk'
 import { Route as LutonRouteImport } from './routes/luton'
 import { Route as MenuRouteImport } from './routes/menu'
 import { Route as MenusRouteImport } from './routes/menus'
@@ -127,6 +128,11 @@ const GroupPayRoute = GroupPayRouteImport.update({
 const KdsRoute = KdsRouteImport.update({
   id: '/kds',
   path: '/kds',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KioskRoute = KioskRouteImport.update({
+  id: '/kiosk',
+  path: '/kiosk',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LutonRoute = LutonRouteImport.update({
@@ -445,6 +451,7 @@ export interface FileRoutesByFullPath {
   '/group-order': typeof GroupOrderRoute
   '/group-pay': typeof GroupPayRoute
   '/kds': typeof KdsRoute
+  '/kiosk': typeof KioskRoute
   '/luton': typeof LutonRoute
   '/menu': typeof MenuRoute
   '/menus': typeof MenusRouteWithChildren
@@ -516,6 +523,7 @@ export interface FileRoutesByTo {
   '/group-order': typeof GroupOrderRoute
   '/group-pay': typeof GroupPayRoute
   '/kds': typeof KdsRoute
+  '/kiosk': typeof KioskRoute
   '/luton': typeof LutonRoute
   '/menu': typeof MenuRoute
   '/menus': typeof MenusRouteWithChildren
@@ -588,6 +596,7 @@ export interface FileRoutesById {
   '/group-order': typeof GroupOrderRoute
   '/group-pay': typeof GroupPayRoute
   '/kds': typeof KdsRoute
+  '/kiosk': typeof KioskRoute
   '/luton': typeof LutonRoute
   '/menu': typeof MenuRoute
   '/menus': typeof MenusRouteWithChildren
@@ -661,6 +670,7 @@ export interface FileRouteTypes {
     | '/group-order'
     | '/group-pay'
     | '/kds'
+    | '/kiosk'
     | '/luton'
     | '/menu'
     | '/menus'
@@ -732,6 +742,7 @@ export interface FileRouteTypes {
     | '/group-order'
     | '/group-pay'
     | '/kds'
+    | '/kiosk'
     | '/luton'
     | '/menu'
     | '/menus'
@@ -803,6 +814,7 @@ export interface FileRouteTypes {
     | '/group-order'
     | '/group-pay'
     | '/kds'
+    | '/kiosk'
     | '/luton'
     | '/menu'
     | '/menus'
@@ -875,6 +887,7 @@ export interface RootRouteChildren {
   GroupOrderRoute: typeof GroupOrderRoute
   GroupPayRoute: typeof GroupPayRoute
   KdsRoute: typeof KdsRoute
+  KioskRoute: typeof KioskRoute
   LutonRoute: typeof LutonRoute
   MenuRoute: typeof MenuRoute
   MenusRoute: typeof MenusRouteWithChildren
@@ -1004,6 +1017,13 @@ declare module '@tanstack/react-router' {
       path: '/kds'
       fullPath: '/kds'
       preLoaderRoute: typeof KdsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/kiosk': {
+      id: '/kiosk'
+      path: '/kiosk'
+      fullPath: '/kiosk'
+      preLoaderRoute: typeof KioskRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/luton': {
@@ -1454,6 +1474,7 @@ const rootRouteChildren: RootRouteChildren = {
   GroupOrderRoute: GroupOrderRoute,
   GroupPayRoute: GroupPayRoute,
   KdsRoute: KdsRoute,
+  KioskRoute: KioskRoute,
   LutonRoute: LutonRoute,
   MenuRoute: MenuRoute,
   MenusRoute: MenusRouteWithChildren,
