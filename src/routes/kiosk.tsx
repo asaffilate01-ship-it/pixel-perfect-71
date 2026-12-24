@@ -7,9 +7,10 @@ import { usePublicMenu } from "@/components/menus/use-public-menu";
 import { addLaunchPick, updateLaunchPick, launchPickCount, encodeLaunchPicks, findLaunchMenuItem, launchSelectionLabels, setLaunchPickQuantity, type LaunchMenuPick } from "@/lib/launch-menu-picks";
 import { launchCrossSelectionSummaries } from "@/lib/launch-menu-upsells";
 import { formatLaunchMenuItemPrice, formatLaunchMenuPrice as money, launchMenuOfferBasketDisplayPrice } from "@/lib/launch-menu-display-prices";
+import { approvedBrandLogos, type ApprovedBrandId } from "@/lib/brand-logos";
 import { suggestions } from "@/lib/smart-basket";
 import { scheduled } from "@/lib/trading-clock";
-import { IDLE_MS, kioskCode, pickupOpen, type Destination } from "@/lib/kiosk-code";
+import { idleState, kioskCode, pickupOpen, type Destination } from "@/lib/kiosk-code";
 import { importKioskBasket, rebuildKioskBasket } from "@/lib/kiosk-basket";
 import { prepareLaunchCheckout, CHECKOUT_GROUP_HANDOFF_KEY, CHECKOUT_BASKET_HANDOFF_KEY } from "@/lib/launch-basket-transfer";
 import { emptyTimedLaunchBasket, updateTimedLaunchBasket } from "@/lib/launch-basket-expiration";
@@ -80,13 +81,13 @@ function Session({ catalogue, phone, now, reset }: { catalogue: Menu; phone: str
   const price = launchMenuOfferBasketDisplayPrice(picks, catalogue);
   const raw = encodeLaunchPicks(picks);
   const valid = !!rebuildKioskBasket(raw, catalogue);
-  const remaining = Math.ceil((activity.current + IDLE_MS - now) / 1000);
+  const { remaining, warning, expired } = idleState(activity.current, now);
   const [confirmReset, setConfirm] = useState(false);
-  const idle = !phone && remaining <= 15;
+  const idle = !phone && warning;
   useEffect(() => {
     if (phone) return;
     function touch() {
-      if (Date.now() - activity.current < IDLE_MS - 15000 && !intent) activity.current = Date.now();
+      if (!idleState(activity.current, Date.now()).warning && !intent) activity.current = Date.now();
     }
     window.addEventListener("pointerdown", touch);
     window.addEventListener("keydown", touch);
@@ -97,7 +98,7 @@ function Session({ catalogue, phone, now, reset }: { catalogue: Menu; phone: str
       window.removeEventListener("scroll", touch, true);
     };
   }, [phone, intent]);
-  useEffect(() => { if (!phone && remaining <= 0) reset(); }, [remaining, phone, reset]);
+  useEffect(() => { if (!phone && expired) reset(); }, [expired, phone, reset]);
 
   async function handoff(destination: Destination) {
     wait(true); warn("");
@@ -106,6 +107,7 @@ function Session({ catalogue, phone, now, reset }: { catalogue: Menu; phone: str
       const code = kioskCode(destination, raw, Date.now());
       const value = destination === "phone" ? location.origin + "/kiosk#" + code : code;
       const image = await (await import("qrcode")).toDataURL(value, { width: 640, margin: 4 });
+      if (idleState(activity.current, Date.now()).warning) return;
       setQr(image); setIntent(destination); activity.current = Date.now();
     } catch { warn("Cannot create this code. Check availability or ask the team to take your order."); }
     finally { wait(false); }
@@ -128,7 +130,7 @@ function Session({ catalogue, phone, now, reset }: { catalogue: Menu; phone: str
   if (idle || confirmReset) return <div className="mdk-cover">
     <h1>{idle ? "Still there?" : "Start over?"}</h1>
     <p>{idle ? "Clearing this screen in " + Math.max(0, remaining) + " seconds." : "Your selections will be cleared from this screen."}</p>
-    <button onClick={() => {activity.current = Date.now(); setConfirm(false); refresh(n => n + 1);}}>Keep going</button>
+    <button onClick={() => {if (idleState(activity.current, Date.now()).expired) return reset(); activity.current = Date.now(); setConfirm(false); refresh(n => n + 1);}}>Keep going</button>
     <button onClick={reset}>Clear &amp; finish</button>
   </div>;
 
@@ -176,7 +178,7 @@ function Session({ catalogue, phone, now, reset }: { catalogue: Menu; phone: str
     </> : <>
       <h1>What do you fancy?</h1>
       <p>Mix brands in one basket. Please speak to staff about allergies.</p>
-      <nav aria-label="Choose a menu">{catalogue.map(b => <button key={b.id} aria-pressed={brand === b} onClick={() => choose(b.id)}>{b.name}</button>)}</nav>
+      <nav aria-label="Choose a menu">{catalogue.map(b => <button key={b.id} aria-pressed={brand === b} onClick={() => choose(b.id)}><img src={approvedBrandLogos[(b.id === "skorch-burgers" ? "skorch" : b.id) as ApprovedBrandId]} alt="" />{b.name}</button>)}</nav>
       {brand?.sections.map(section => <section key={section.id}>
         <h2>{section.title}</h2>
         <div className="mdk-grid">{section.items.map(item =>

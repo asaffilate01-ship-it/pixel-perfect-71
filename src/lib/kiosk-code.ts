@@ -31,3 +31,9 @@ export function pickupOpen(value: unknown) {
     kitchen?.state !== "closed" && kitchen?.state !== "paused" &&
     Array.isArray(s.fulfilments) && s.fulfilments.includes("pickup");
 }
+
+export function idleState(lastActive: number, now: number) {
+  const elapsed = now - lastActive;
+  const remaining = elapsed < 0 ? 0 : Math.max(0, Math.ceil((IDLE_MS - elapsed) / 1000));
+  return { remaining, warning: remaining <= 15, expired: remaining === 0 };
+}

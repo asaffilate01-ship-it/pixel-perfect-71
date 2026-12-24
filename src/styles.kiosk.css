@@ -27,3 +27,6 @@
 .mdk article button{margin:.25rem .5rem .25rem 0;font-size:1rem}
 .mdk footer{position:fixed;bottom:0;inset-inline:0;justify-content:center;padding-bottom:max(1rem,env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:reduce){.mdk button{transition:none}}
+.mdk nav button{flex:1 1 110px;display:grid;place-items:center;gap:.6rem;padding:.8rem;background:#fff;color:#321517;border:2px solid #e7dac8}
+.mdk nav img{width:86px;height:55px;object-fit:contain;background:white;border-radius:.65rem;padding:.25rem}
+.mdk nav button[aria-pressed=true]{color:white;border-color:#a61821}

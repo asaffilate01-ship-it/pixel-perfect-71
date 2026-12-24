@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { kioskCode, readKioskCode, pickupOpen, KIOSK_TTL } from "../src/lib/kiosk-code.ts";
+import { idleState, kioskCode, readKioskCode, pickupOpen, KIOSK_TTL } from "../src/lib/kiosk-code.ts";
 
 const now = 1798117200000;
 const sample = JSON.stringify({version:1,picks:[{itemId:"wrap-ç",quantity:2}]});
@@ -23,4 +23,12 @@ test("only immediate pickup can open a kiosk",()=>{
   for(const change of [{advanceOnly:true},{closedToday:true},{available:false},{kitchen:{state:"paused"}},{kitchen:{state:"closed"}},{fulfilments:["delivery"]}])
     assert.equal(pickupOpen({...yes,...change}),false);
   assert.equal(pickupOpen(null),false);
+});
+
+test("a shared screen warns at 75 seconds and resets at 90 seconds",()=>{
+  assert.equal(idleState(now,now+74999).warning,false);
+  assert.deepEqual(idleState(now,now+75000),{remaining:15,warning:true,expired:false});
+  assert.equal(idleState(now,now+89999).expired,false);
+  assert.equal(idleState(now,now+90000).expired,true);
+  assert.equal(idleState(now,now-1).expired,true);
 });
