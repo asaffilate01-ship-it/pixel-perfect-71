@@ -56,3 +56,30 @@ test("immediate collection respects holiday and closing time",()=>{
   for(const [date,expected] of [["24T22:59",true],["24T23:00",false],["25T19:00",false],["26T15:59",false],["26T16:00",true]])
     assert.equal(scheduled("collection", Date.parse("2026-12-"+date+":00Z")),expected);
 });
+
+test("all five menus survive timed checkout transfer with custom choices",async()=>{
+  const { emptyTimedLaunchBasket, updateTimedLaunchBasket, encodeTimedLaunchBasket, decodeTimedLaunchBasket } = await import("./src/lib/launch-basket-expiration.ts");
+  const {launchItemGroups,}=await import("./src/lib/launch-menu-picks.ts");
+  const byBrand={};
+  let count=0,custom=0;
+  for(const brand of catalogue){
+    for(const item of brand.sections.flatMap(s=>s.items)){
+      const selections={};
+      for(const group of launchItemGroups(brand,item)){
+        if(group.options.length) selections[group.id]=[group.options[0].id];
+      }
+      const next=addLaunchPick([],brand.id,item.id,selections,1,[],catalogue);
+      if(!next.length||!launchMenuOfferBasketDisplayPrice(next,catalogue).itemsSubtotalPence) continue;
+      const raw=encodeLaunchPicks(next);
+      const decoded=importKioskBasket(kioskCode("phone",raw,Date.now()),"phone",catalogue);
+      assert.deepEqual(decoded,next,item.name);
+      const timed=updateTimedLaunchBasket(emptyTimedLaunchBasket(),decoded);
+      assert.equal(encodeLaunchPicks(decodeTimedLaunchBasket(encodeTimedLaunchBasket(timed)).picks),raw);
+      byBrand[brand.name]=(byBrand[brand.name]||0)+1;count++;
+      if(Object.keys(next[0].selections).length) custom++;
+    }
+  }
+  assert.equal(Object.keys(byBrand).length,5);
+  assert.ok(count>=96 && custom>=21);
+  
+});

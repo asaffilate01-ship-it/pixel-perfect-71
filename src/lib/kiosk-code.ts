@@ -26,10 +26,10 @@ export function readKioskCode(code: string, destination: Destination, now: numbe
 export function pickupOpen(value: unknown) {
   if (!value || typeof value !== "object") return false;
   const s = value as Record<string, unknown>;
-  const kitchen = s.kitchen as {state?: string} | undefined;
-  return s.available === true && !s.advanceOnly && !s.closedToday &&
+  const kitchen = s["kitchen"] as {state?: string} | undefined;
+  return s["available"] === true && !s["advanceOnly"] && !s["closedToday"] &&
     kitchen?.state !== "closed" && kitchen?.state !== "paused" &&
-    Array.isArray(s.fulfilments) && s.fulfilments.includes("pickup");
+    Array.isArray(s["fulfilments"]) && s["fulfilments"].includes("pickup");
 }
 
 export function idleState(lastActive: number, now: number) {
