@@ -1,3 +1,4 @@
+import { RoundGuide, RoundPicker } from "./round-guide";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   useCallback,
@@ -1017,6 +1018,7 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
             </div>
           </header>}
           {page === "library" && <SavedGameShelf />}
+          {page === "library" && <RoundPicker choose={selectGame} />}
           {page === "library" && (
             <section className="md-play-recommendations md-play-recommendations--library" aria-label="Quick game picks">
               <div className="md-play-recommendations-heading">
@@ -1162,6 +1164,7 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
                   <span>Changing the deck deals a new round.</span>
                 </div>
               )}
+              {!focusMode && <RoundGuide key={game} game={game} choose={selectGame} />}
               <div
                 id="arcade-active-game"
                 className="md-play-game-region"

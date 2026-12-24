@@ -1,3 +1,5 @@
+import { WaitingGame } from "@/components/play/waiting-game";
+import { canPlayWhileWaiting } from "@/lib/counter-service";
 import { nextKitchenOpening } from "@/lib/trading-clock";
 import { SmartBasket } from "./menus/smart-basket";
 import { ORDER_CONTEXT_KEY, encodeOrderContext } from "@/lib/mealdeck-order-session";
@@ -2188,6 +2190,7 @@ function LaunchCheckoutView({
                         mode={checkoutMode}
                       />
                     )}
+                  {canPlayWhileWaiting(receipt) && <WaitingGame key={receipt.orderId} />}
                 </div>
                 <aside className="md-checkout-card md-checkout-summary">
                   <h2>Your order</h2>

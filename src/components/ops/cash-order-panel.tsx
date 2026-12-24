@@ -1,3 +1,5 @@
+import { CounterDrafts, type Parked } from "./counter-drafts";
+import { TillSession } from "./till-session";
 import { importKioskBasket } from "@/lib/kiosk-basket";
 import {
   useCallback,
@@ -159,6 +161,7 @@ export function CashOrderPanel({
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [notes, setNotes] = useState("");
+  const [parked, park] = useState<Parked[]>([]);
   const [cutlery, setCutlery] = useState(false);
   const [quote, setQuote] = useState<CashQuote | null>(null);
   const [cashReceived, setCashReceived] = useState(false);
@@ -545,6 +548,7 @@ export function CashOrderPanel({
 
   return (
     <section className="md-ops-card md-cash" aria-labelledby={id + "-title"}>
+      {kioskImport && <TillSession key={storageKey} scope={storageKey} result={result} blocked={busy || !!pending || !!quote || !booted} />}
       <div className="md-cash-heading">
         <div>
           <h2 id={id + "-title"}>
@@ -992,6 +996,10 @@ export function CashOrderPanel({
                   Collection · One bag. Current prices, stock and any applicable discount are
                   checked before cash is recorded.
                 </p>
+                {kioskImport && menu.ready && !busy && !pending && !draft && <CounterDrafts tabs={parked} set={park}
+                  catalogue={menu.catalogue} picks={picks} phone={customerPhone} notes={notes}
+                  clear={()=>{setPicks([]);setCustomerName("");setCustomerPhone("");setNotes("");setCutlery(false);setScan("");}}
+                  restore={rows=>{setPicks(rows);setCustomerName("");setCustomerPhone("");setNotes("");setCutlery(false);setScan("");}} />}
                 <button
                   type="submit"
                   className="md-ops-button md-ops-primary md-cash-review-button"

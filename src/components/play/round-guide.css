@@ -1,0 +1,11 @@
+.md-round-guide,.md-round-picker{background:#fff9eb;color:#361a1c;border:1px solid #e7d5bb;border-radius:18px;padding:6px 14px;margin:12px 0;min-width:0;font:500 1rem/1.5 "DM Sans",sans-serif}
+.md-round-picker{padding:clamp(12px,2vw,24px)}
+.md-round-picker h2{font:800 clamp(1.25rem,3vw,1.7rem)/1.15 Outfit,sans-serif;margin:0 0 10px}
+.md-round-picker div,.md-round-guide>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.md-round-guide p{flex:1 0 100%;margin:0;color:#422127}
+.md-round-picker button,.md-round-guide button,.md-round-guide a{min-height:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-weight:800;color:#70152b;padding:6px 10px;border-radius:14px}
+.md-round-guide>button{width:100%;justify-content:space-between;text-align:left}
+.md-round-picker button[aria-pressed]{background:#f4e6d2;color:#421c24}
+.md-round-picker button[aria-pressed=true]{color:white;background:#7c1430}
+.md-round-guide :focus-visible,.md-round-picker button:focus-visible{outline:3px solid #086559;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.md-arcade-shell .md-play-game-region *{scroll-behavior:auto!important;transition-duration:0s!important}}
