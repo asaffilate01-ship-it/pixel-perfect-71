@@ -70,3 +70,45 @@
   outline: 3px solid #d78423;
   outline-offset: 2px;
 }
+.md-service article {
+  padding: clamp(12px, 2vw, 24px);
+  margin-top: 14px;
+  border: 1px solid #8c9d955e;
+  border-radius: 18px;
+}
+.md-service dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.md-service dl div {
+  background: #174937;
+  color: #fff;
+  border-radius: 16px;
+  padding: 14px;
+  min-width: 0;
+}
+.md-service dt {
+  font-size: 0.85rem;
+  color: #cef5d7;
+}
+.md-service dd {
+  font-size: 1.6rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+.md-service h3,
+.md-service h4 {
+  font-size: 1.12rem;
+  font-weight: 850;
+  margin: 12px 0 6px;
+}
+.md-service li {
+  padding: 8px 0;
+  border-bottom: 1px solid #84918f55;
+}
+.md-service button:focus-visible {
+  outline: 3px solid #d18b27;
+  outline-offset: 3px;
+}

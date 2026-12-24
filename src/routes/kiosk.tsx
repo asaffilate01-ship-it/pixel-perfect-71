@@ -70,6 +70,11 @@ function Counter() {
   });
   const [phone, setPhone] = useState<string | null>(null);
   const [started, start] = useState(false);
+  const [group, setGroup] = useState("");
+  useEffect(() => {
+    if (started || phone !== "" || gate.data !== true) setGroup("");
+  }, [phone, gate.data, started]);
+
   const [clock, tick] = useState(0);
   useEffect(() => {
     const fragment = location.hash.slice(1);
@@ -179,6 +184,43 @@ function Counter() {
                 : "Counter ordering is unavailable. Please ask the team."}
           </p>
           {ready && !checking && <button onClick={() => start(true)}>Touch to order →</button>}
+          {ready && !checking && phone === "" && (
+            <details
+              onToggle={async (e) => {
+                const details = e.currentTarget;
+                if (!details.open) {
+                  setGroup("");
+                  return;
+                }
+                try {
+                  const image = await (
+                    await import("qrcode")
+                  ).toDataURL(location.origin + "/group-order", kioskQrOptions);
+                  if (details.open) setGroup(image);
+                } catch {
+                  setGroup("");
+                }
+              }}
+            >
+              <summary className="cursor-pointer p-3 font-bold">
+                Ordering together? Split the bill
+              </summary>
+              <p>
+                Scan once on the organiser’s phone to start a private group. Invite your friends
+                there and choose separate payments if available. Collect at the counter.
+              </p>
+              {group && (
+                <img
+                  width="216"
+                  height="216"
+                  className="mx-auto"
+                  src={group}
+                  alt="Open group ordering on your phone"
+                />
+              )}
+              <p>mealdeck.co.uk/group-order</p>
+            </details>
+          )}
           {!ready && !checking && (
             <button
               onClick={() => {

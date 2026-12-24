@@ -10,17 +10,38 @@ function Board() {
   const menu = usePublicMenu();
   const [index, move] = useState(0);
   const [auto, play] = useState(false);
-  const pages = menu.ready
-    ? menu.catalogue.flatMap((b) => {
-        const items = b.sections.flatMap((s) =>
-          s.items.filter((i) => i.available === true && i.pricePence !== null),
-        );
-        return Array.from({ length: Math.ceil(items.length / 6) }, (_, p) => ({
-          brand: b.name,
-          items: items.slice(p * 6, p * 6 + 6),
-        }));
-      })
-    : [];
+  const [clock, tick] = useState(0);
+  useEffect(() => {
+    const update = () => tick(Date.now());
+    update();
+    const timer = setInterval(update, 3000);
+    window.addEventListener("pageshow", update);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("pageshow", update);
+    };
+  }, []);
+  const pages =
+    menu.ready && menu.updatedAt > 0 && clock - menu.updatedAt < 45000
+      ? menu.catalogue.flatMap((b) => {
+          const items = b.sections.flatMap((s) =>
+            s.items.flatMap((i) => {
+              if (i.available !== true) return [];
+              if (!i.priceVariants?.length) return i.pricePence !== null ? [i] : [];
+              const amounts = i.priceVariants.flatMap((v) =>
+                v.available !== false && typeof v.pricePence === "number" && v.pricePence >= 0
+                  ? [v.pricePence]
+                  : [],
+              );
+              return amounts.length ? [{ ...i, pricePence: Math.min(...amounts) }] : [];
+            }),
+          );
+          return Array.from({ length: Math.ceil(items.length / 6) }, (_, p) => ({
+            brand: b.name,
+            items: items.slice(p * 6, p * 6 + 6),
+          }));
+        })
+      : [];
   useEffect(() => {
     play(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }, []);

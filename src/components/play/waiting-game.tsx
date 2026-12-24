@@ -1,4 +1,4 @@
-import { pairScore } from "@/lib/arcade-circuit";
+import { pairScore, newMatch, finishPairGame } from "@/lib/arcade-circuit";
 import { gameFoodArtwork } from "@/lib/game-food-artwork";
 import { useEffect, useState } from "react";
 import { dealPairs, flip, type Round } from "@/lib/counter-service";
@@ -16,7 +16,9 @@ function newRound(): Round {
 export function WaitingGame() {
   const [round, setRound] = useState<Round | null>(null);
   const [duel, setDuel] = useState<ReturnType<typeof pairScore> | null>(null);
+  const [match, setMatch] = useState(newMatch);
   function start(two: boolean) {
+    setMatch(newMatch());
     setDuel(two ? { turn: 0, points: [0, 0] } : null);
     setRound(newRound());
   }
@@ -55,6 +57,19 @@ export function WaitingGame() {
           </span>
         </div>
       )}
+      {duel && round && (
+        <div className="md-match">
+          <strong>
+            {match.champion !== null
+              ? "Player " + (match.champion + 1) + " takes the series!"
+              : "First to two wins"}
+          </strong>
+          <span>
+            Games · {match.wins[0]} – {match.wins[1]}
+          </span>
+          <progress aria-label="Pairs found" max={4} value={round.matched.length / 2} />
+        </div>
+      )}
       {duel && !won && round && <p>Match a pair to go again. Miss and pass the screen.</p>}
       {round && (
         <>
@@ -82,14 +97,15 @@ export function WaitingGame() {
                   }
                   onClick={() => {
                     const next = flip(round, i);
-                    if (duel && next.moves !== round.moves)
-                      setDuel(
-                        pairScore(
-                          duel.points,
-                          (next.matched.length - round.matched.length) / 2,
-                          duel.turn,
-                        ),
+                    if (duel && next.moves !== round.moves) {
+                      const score = pairScore(
+                        duel.points,
+                        (next.matched.length - round.matched.length) / 2,
+                        duel.turn,
                       );
+                      setDuel(score);
+                      if (next.matched.length === 8) setMatch(finishPairGame(match, score.points));
+                    }
                     setRound(next);
                   }}
                 >
@@ -110,9 +126,28 @@ export function WaitingGame() {
       <div className="md-wait-links">
         <button
           type="button"
-          onClick={() => (round && !won ? setRound(null) : start(!!round && !!duel))}
+          onClick={() => {
+            if (round && !won) {
+              setRound(null);
+              return;
+            }
+            if (round && duel && match.champion === null) {
+              setDuel({ points: [0, 0], turn: match.rounds % 2 });
+              setRound(newRound());
+              return;
+            }
+            start(!!round && !!duel);
+          }}
         >
-          {won ? "Play again" : round ? "End game" : "Play Food Pairs"}
+          {won
+            ? duel
+              ? match.champion === null
+                ? "Next game"
+                : "New series"
+              : "Play again"
+            : round
+              ? "End game"
+              : "Play Food Pairs"}
         </button>
         {(!round || won) && (
           <button type="button" onClick={() => start(!round || !duel)}>

@@ -8,7 +8,19 @@ Migration 0016 and MEALDECK_COUNTER_ENABLED=true are required for kiosk transfer
 
 Use only one shared shift per location. The first opening excludes existing sales. Close after pending payments finish. A manual refund line records a cash movement only. Never treat a standalone local count as a shared shift. Run tests/postgres/counter-sessions.mjs in an isolated PGlite harness with synthetic roles. Repeat in staging against actual access functions before deployment.
 
-The display at /menu-board lists available priced items. The kitchen brief measures recent acceptance to pickup with at least five samples. Neither is an ETA. Kiosk extras use the public basket insights endpoint without member history. Play now includes a daily trio, tips, device stats and a two-player receipt game. Live multiplayer, reader automation, caller ID, table credit, predictive models, cost-based ranking and franchise-wide controls need further integration and acceptance.
+The display at /menu-board lists available priced items. The kitchen brief measures recent acceptance to pickup with at least five samples. Neither is an ETA. Kiosk extras use the public basket insights endpoint without member history. Play now includes a daily trio, tips, device stats and a two-player receipt game. Two-player receipt matches now run to two wins. The existing online Food Ludo rooms remain separate. The group QR opens the existing organiser flow on a customer phone, never on a shared screen. It starts a fresh room, with no paid basket or table credit transferred.
+
+## Operational acceptance
+
+Migration 0017 adds an aggregate service brief with separate location permission checks, MFA and no customer or provider identifiers. Compare only authorised locations. A denied location produces no figures. Open Finance and check the service brief, active payment setup and recent Z exports. The staff card configuration probe only reads the existing supervised terminal service. It does not approve a reader, create a charge or claim that hardware is present.
+
+The 60-day kitchen range uses acceptance to ready for packing. Exclude intervals outside 30 seconds to 90 minutes. Prefer the current London hour and adjacent hours when there are at least twelve samples, otherwise pool the period. With fewer than twelve qualifying tickets, withhold estimates. P50 and P80 are staff planning aids only. Check long waits, future orders and fulfilment mix before changing published times.
+
+The contribution shortlist uses base menu price less recipe cost, weighted by quantity sold. It excludes incomplete costs and dishes on fewer than five fulfilled paid orders. It omits discounts, labour and fees. Review the private shortlist before editing merchandising links. Never publish costs, recipe gaps or private performance metrics to the customer feed.
+
+The browser printer starts from the first verified server board. Only queued jobs created after that watermark and less than 15 minutes old qualify for automatic dispatch. Inspect existing paper before any manual send. Compare the queue with the H10S journal on the physical device before switching terminals. Do not archive or replay historical receipts in a batch. The separate native app has its own baseline. No native APK or hardware firmware changes are included here.
+
+Keep unattended readers, automated call intake and post-payment tab changes disabled until signed integration and reconciliation tests pass. A caller who wants to pay remotely must confirm their mobile. Opening the SMS composer clears the local cash draft. Reconcile the original payment before taking cash even if the caller reports an error.
 
 ## What an operator can try
 
@@ -52,5 +64,8 @@ The display at /menu-board lists available priced items. The kitchen brief measu
 Run the focused tests on Node 24 with project dependencies installed.
 
 ```sh
-node --test tests/kiosk-code.test.mjs tests/kiosk-integration.mjs tests/kiosk-qr.test.mjs tests/counter-service.test.mjs
+node --test tests/kiosk-code.test.mjs tests/kiosk-integration.mjs tests/kiosk-qr.test.mjs tests/counter-service.test.mjs tests/service-signals.test.mjs tests/arcade-circuit.test.mjs
+# In a standalone harness with @electric-sql/pglite installed
+node tests/postgres/counter-sessions.mjs
+node tests/postgres/service-brief.mjs
 ```

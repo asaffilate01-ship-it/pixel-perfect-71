@@ -1,3 +1,4 @@
+import { automaticReceipt, receiptWarnings } from "@/lib/service-signals";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -464,6 +465,8 @@ function ReceiptTerminal({
     [acceptanceSyncAt, setAcceptanceSyncAt] = useState<number | null>(null),
     [remainingOrderCount, setRemainingOrderCount] = useState(0),
     [acceptingOrder, setAcceptingOrder] = useState<string | null>(null);
+  const baseline=useRef(0);
+  const boardTime=useRef(0);
   const [jobs, setJobs] = useState<PrinterJob[]>([]),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -523,6 +526,8 @@ function ReceiptTerminal({
       const [receipts, acceptance] = results;
       const checkedAt = Date.now();
       if (receipts.status === "fulfilled") {
+        boardTime.current=Date.parse(receipts.value.generatedAt);
+        if(!baseline.current)baseline.current=boardTime.current;
         setJobs(receipts.value.jobs);
         currentJobs.current = receipts.value.jobs;
         receiptFreshAt.current = checkedAt;
@@ -568,6 +573,8 @@ function ReceiptTerminal({
         setPreview(null);
         setLocalHolds([]);
         setNotice("");
+        boardTime.current=0;
+        baseline.current=0;
         currentJobs.current = [];
         currentPendingOrders.current = [];
         token.current = null;
@@ -701,6 +708,8 @@ function ReceiptTerminal({
       (mode === "bridge" && !token.current)
     )
       return;
+    if(!automaticReceipt(job,baseline.current,boardTime.current) &&
+      !window.confirm("Older receipt. Check order history and existing paper first. Print this one receipt manually?"))return;
     mutating.current = true;
     generation.current++;
     setBusy(true);
@@ -783,7 +792,7 @@ function ReceiptTerminal({
   sendRef.current = send;
   useEffect(() => {
     if (!automatic || !paired || !fresh || busy || mutating.current) return;
-    const next = jobs.find((j) => j.status === "queued");
+    const next = jobs.find((j) => automaticReceipt(j,baseline.current,boardTime.current));
     if (next) void sendRef.current(next, "bridge");
   }, [jobs, automatic, paired, fresh, busy]);
   async function inspectBridge(job: PrinterJob) {
@@ -939,6 +948,7 @@ function ReceiptTerminal({
       await refresh();
     }
   }
+  const prior = receiptWarnings(jobs,baseline.current,boardTime.current);
   const queueView = printerQueueView(jobs, localHolds);
   const queueActionCount = queueView.actionCount;
   const paperCheckCount = new Set([
@@ -1213,6 +1223,7 @@ function ReceiptTerminal({
           >
             Receipt queue
           </h2>
+          {prior>0 && <p role="status" className="my-3 rounded-xl border border-amber-500 p-3">{prior} queued before this session or outside the automatic print window. Check paper and order history before sending manually.</p>}
           <p className="md-printer-mobile-only mt-1 text-sm md-ops-muted">
             Accepted orders, paper checks and interrupted receipts.
           </p>

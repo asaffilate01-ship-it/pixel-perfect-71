@@ -1,3 +1,4 @@
+import { ServiceBrief } from "./service-brief";
 import { CounterManager } from "./counter-manager";
 import { ClosingReport } from "./closing-report";
 import { PromoPanel } from "./promo-panel";
@@ -1469,6 +1470,9 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
                           }}
                         />
                       )}
+                    {location && can("finance.read") && can("orders.read") && can("costs.read") && can("staff.manage") && (
+                      <ServiceBrief key={tenant + ":" + location + ":" + user.id + ":" + locations.map(l=>l.location_id).join(",")} tenant={tenant} site={location} sites={locations} />
+                    )}
                     {location && can("finance.manage") && can("staff.manage") && (
                       <CounterManager key={tenant + ":" + location + ":" + user.id} tenant={tenant} location={location} />
                     )}

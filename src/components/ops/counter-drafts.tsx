@@ -134,7 +134,14 @@ export function CounterDrafts({
       </label>
       <button
         type="button"
-        disabled={!eligible || confirmed !== mobile || busy || !picks.length || !!notes.trim()}
+        disabled={
+          !eligible ||
+          confirmed !== mobile ||
+          busy ||
+          !picks.length ||
+          !!notes.trim() ||
+          (!!smsLink && clock < smsLink.expires && raw === smsLink.raw)
+        }
         onClick={sms}
       >
         Prepare checkout link
@@ -149,10 +156,19 @@ export function CounterDrafts({
             type="button"
             onClick={() => {
               if (Date.now() >= smsLink.expires) warn("Prepare a new link.");
-              else window.location.href = smsLink.href;
+              else {
+                const href = smsLink.href;
+                clear();
+                prepare(null);
+                assign(new Map());
+                warn(
+                  "Moved to phone checkout. Confirm order history before taking any other payment.",
+                );
+                window.location.href = href;
+              }
             }}
           >
-            Open SMS draft
+            Open SMS draft &amp; clear till basket
           </button>
         )}
       <p>

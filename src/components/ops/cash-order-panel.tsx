@@ -188,6 +188,21 @@ export function CashOrderPanel({
   recorded.current = onRecorded;
   const brand = menu.catalogue.find((entry) => entry.id === brandId) ?? menu.catalogue[0];
   const count = launchPickCount(picks);
+  const searchTerms = search.toLocaleLowerCase("en-GB").trim().split(/\s+/).filter(Boolean);
+  const sections = (searchTerms.length ? menu.catalogue : brand ? [brand] : []).flatMap((source) =>
+    source.sections
+      .map((section) => ({
+        source,
+        section,
+        items: section.items.filter((item) => {
+          const label = [source.name, section.title, item.name]
+            .join(" ")
+            .toLocaleLowerCase("en-GB");
+          return searchTerms.every((term) => label.includes(term));
+        }),
+      }))
+      .filter((group) => group.items.length),
+  );
 
   const finish = useCallback(
     (order: CashOrder, attempt: CashAttempt) => {
@@ -798,8 +813,11 @@ export function CashOrderPanel({
                     <button
                       type="button"
                       key={entry.id}
-                      aria-pressed={brand?.id === entry.id}
-                      onClick={() => setBrandId(entry.id)}
+                      aria-pressed={!searchTerms.length && brand?.id === entry.id}
+                      onClick={() => {
+                        setSearch("");
+                        setBrandId(entry.id);
+                      }}
                     >
                       {entry.name}
                     </button>
@@ -812,7 +830,11 @@ export function CashOrderPanel({
                     className="md-ops-field"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Find an item"
+                    placeholder="Search every brand"
+                    maxLength={90}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.preventDefault();
+                    }}
                     type="search"
                   />
                 </label>
@@ -833,18 +855,21 @@ export function CashOrderPanel({
                   </div>
                 )}
                 <div className="md-cash-menu-scroll">
-                  {brand?.sections.map((section) => {
-                    const items = section.items.filter(
-                      (item) =>
-                        !search.trim() ||
-                        `${item.name} ${section.title}`
-                          .toLocaleLowerCase()
-                          .includes(search.trim().toLocaleLowerCase()),
-                    );
-                    if (!items.length) return null;
+                  {!!searchTerms.length && (
+                    <p role="status">
+                      {sections.length
+                        ? sections.reduce((n, g) => n + g.items.length, 0) +
+                          " results across all menus"
+                        : "No matches. Try a dish or brand name."}
+                    </p>
+                  )}
+                  {sections.map(({ section, items, source: brand }) => {
                     return (
-                      <section key={section.id}>
-                        <h4>{section.title}</h4>
+                      <section key={brand.id + ":" + section.id}>
+                        <h4>
+                          {searchTerms.length ? brand.name + " · " : ""}
+                          {section.title}
+                        </h4>
                         <div className="md-cash-menu-items">
                           {items.map((item) => (
                             <button

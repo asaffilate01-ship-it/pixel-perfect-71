@@ -34,3 +34,21 @@ export function pairScore(players: number[], matches: number, turn: number) {
   next[turn] = (next[turn] ?? 0) + matches;
   return { points: next, turn: matches ? turn : 1 - turn };
 }
+
+export type Match = { wins: [number, number]; rounds: number; champion: 0 | 1 | null };
+export function newMatch(): Match {
+  return { wins: [0, 0], rounds: 0, champion: null };
+}
+export function finishPairGame(match: Match, points: readonly number[]): Match {
+  if (
+    match.champion !== null ||
+    points.length !== 2 ||
+    points.some((x) => !Number.isInteger(x) || x < 0) ||
+    points[0]! + points[1] !== 4
+  )
+    return match;
+  const wins: [number, number] = [...match.wins];
+  const winner = points[0]! > points[1]! ? 0 : 1;
+  if (points[0] !== points[1]) wins[winner]++;
+  return { wins, rounds: match.rounds + 1, champion: wins[winner] >= 2 ? winner : null };
+}

@@ -186,6 +186,38 @@ export function CounterManager({ tenant, location }: { tenant: string; location:
             </>
           )}
           <h3 className="text-lg font-bold">Last 30 cash closes</h3>
+          {state.history.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const csv = [
+                  "Location,Close number,UTC,Opening pence,Sales count,Sales pence,Net movements pence,Expected pence,Counted pence,Variance pence",
+                  ...state.history.map((r) =>
+                    [
+                      location,
+                      r.number,
+                      new Date(r.closed).toISOString(),
+                      r.opening,
+                      r.sale_count,
+                      r.sales,
+                      r.expected - r.opening - r.sales,
+                      r.expected,
+                      r.counted,
+                      r.variance,
+                    ].join(","),
+                  ),
+                ].join("\r\n");
+                const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+                const a = document.createElement("a");
+                a.download = "mealdeck-z-" + location + ".csv";
+                a.href = url;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 3000);
+              }}
+            >
+              Export recent Z closes ({state.history.length})
+            </button>
+          )}
           {state.history.map((row) => (
             <details key={row.number}>
               <summary>
@@ -204,7 +236,7 @@ export function CounterManager({ tenant, location }: { tenant: string; location:
           {state.devices.map((d) => (
             <div key={d.id}>
               <strong>{d.name}</strong> ·{" "}
-              {d.status !== 'offline' && d.lastSeen && now - Date.parse(d.lastSeen) > 75000
+              {d.status !== "offline" && d.lastSeen && now - Date.parse(d.lastSeen) > 75000
                 ? "Refresh to check connection"
                 : d.status}{" "}
               · {d.lastSeen ? london(d.lastSeen) : "No contact"}

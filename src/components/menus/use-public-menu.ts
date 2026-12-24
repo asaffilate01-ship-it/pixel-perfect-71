@@ -39,6 +39,7 @@ export function usePublicMenu(initialMenu?: MealDeckPublicMenuSnapshot | null) {
   const loading = query.isPending || (!!query.data && !query.isFetched);
   return {
     catalogue,
+    updatedAt: query.dataUpdatedAt,
     ready: !!query.data && query.isFetched && !query.isError,
     loading,
     message: loading
