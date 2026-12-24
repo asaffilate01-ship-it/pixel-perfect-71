@@ -88,7 +88,7 @@ export function PwaProvider({ children }: { children: ReactNode }) {
     if (workers && window.isSecureContext) {
       void workers.register(workerUrl, { scope, updateViaCache: "none" }).then(
         (next) => {
-          if (!active) return;
+          if (!active || !next) return;
           registration.current = next;
           observedRegistration = next;
           next.addEventListener("updatefound", updateFound);

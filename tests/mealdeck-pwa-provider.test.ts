@@ -56,6 +56,7 @@ function provider(
   options: {
     phase?: "idle" | "installing" | "waiting";
     deferRegistration?: boolean;
+    blocked?: boolean;
     legacyStandalone?: boolean;
     pathname?: string;
   } = {},
@@ -71,7 +72,7 @@ function provider(
     ? new Promise<typeof registration>((resolve) => {
         finishRegistration = resolve;
       })
-    : Promise.resolve(registration);
+    : Promise.resolve(options.blocked ? undefined : registration);
   const workers = Object.assign(new TrackedEvents(), {
     controller: {},
     registrations: [] as { url: string; scope: string }[],
@@ -177,6 +178,13 @@ function provider(
 }
 
 describe("MealDeck PWA provider lifecycle", () => {
+  test("a browser blocking worker registration keeps normal browsing available", async () => {
+    const p = provider({ blocked: true });
+    await Promise.resolve();
+    expect(p.snapshot().updateReady).toBe(false);
+    p.unmount();
+    expect(p.workers.listenerCount).toBe(0);
+  });
   test("registers distinct customer, kitchen and printer workers with bounded staff scopes", async () => {
     for (const [pathname, url, scope] of [
       ["/menus", "/sw.js", "/"],
