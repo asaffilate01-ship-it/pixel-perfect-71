@@ -1,3 +1,5 @@
+import { BrowseMenu } from "../src/components/menus/browse-menu";
+import { launchMenuBrands } from "../src/lib/launch-menu-catalogue";
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -211,4 +213,24 @@ describe("rendered menu hydration and live browser readiness", () => {
     expect(rendered).toContain("Menu updates are temporarily unavailable");
     client.clear();
   });
+});
+
+test("closed menu shows published prices without a basket, checkout or unpublished items", () => {
+  const brands = structuredClone(launchMenuBrands);
+  const group = brands[0]!.sections[0]!;
+  const first = group.items[0]!;
+  first.available = true;
+  first.pricePence = 617;
+  first.description = "Reviewed menu fixture";
+  group.items.push({ ...first, id: "held", available: false, description: "Held item fixture" });
+  const markup = renderToString(createElement(BrowseMenu, {
+    brands, initialBrand: brands[0]!.id, initialSection: group.id, canChoose: false,
+    logo: () => "/test.svg", onBrand: () => { throw new Error("unexpected navigation"); },
+  }));
+  expect(markup).toContain("Reviewed menu fixture");
+  expect(markup).toContain("£6.17");
+  expect(markup).not.toContain("Held item fixture");
+  expect(markup).not.toContain("Order options");
+  expect(markup).not.toContain("/checkout");
+  expect(markup).not.toContain("Add to basket");
 });
