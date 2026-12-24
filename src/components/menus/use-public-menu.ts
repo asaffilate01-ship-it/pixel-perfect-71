@@ -7,11 +7,14 @@ import {
   type MealDeckPublicMenuSnapshot,
 } from "@/lib/mealdeck-public-menu";
 
+class MenuRateLimit extends Error {}
+
 export function mealDeckPublicMenuQueryOptions(initialMenu?: MealDeckPublicMenuSnapshot | null) {
   return queryOptions({
     queryKey: ["mealdeck-public-menu", "luton"],
     queryFn: async ({ signal }) => {
       const response = await fetch("/api/public/menu", { signal, cache: "no-store" });
+      if (response.status === 429) throw new MenuRateLimit("Menu refresh delayed.");
       if (!response.ok) throw new Error("Menu updates are unavailable.");
       const snapshot = parseMealDeckPublicMenu(await response.json());
       if (!snapshot) throw new Error("Menu updates are unavailable.");
@@ -22,16 +25,16 @@ export function mealDeckPublicMenuQueryOptions(initialMenu?: MealDeckPublicMenuS
     initialData: initialMenu ?? undefined,
     initialDataUpdatedAt: 0,
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    refetchInterval: (q) => q.state.error instanceof MenuRateLimit ? 60_000 : 15_000,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
-    retry: 1,
+    retry: (attempt, error) => !(error instanceof MenuRateLimit) && attempt < 1,
   });
 }
 
 /** Shared public data only. Refresh stock and prices on focus and every 15 seconds. */
-export function usePublicMenu(initialMenu?: MealDeckPublicMenuSnapshot | null) {
-  const query = useQuery(mealDeckPublicMenuQueryOptions(initialMenu));
+export function usePublicMenu(initialMenu?: MealDeckPublicMenuSnapshot | null, enabled=true) {
+  const query = useQuery({...mealDeckPublicMenuQueryOptions(initialMenu), enabled});
   const catalogue = useMemo(
     () => (query.data ? hydrateMealDeckPublicMenu(query.data) : launchMenuBrands),
     [query.data],

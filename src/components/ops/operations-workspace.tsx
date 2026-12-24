@@ -1,3 +1,4 @@
+import { StaffVerification } from "./staff-verification";
 import { ServiceBrief } from "./service-brief";
 import { CounterManager } from "./counter-manager";
 import { ClosingReport } from "./closing-report";
@@ -857,6 +858,11 @@ export function MealDeckOperations({ kitchenMode = false }: { kitchenMode?: bool
           "md-ops-main mx-auto max-w-7xl px-4 sm:px-6 " + (kitchenMode ? "py-4" : "py-7 sm:py-10")
         }
       >
+        {!checkingAuth && user && !kitchenMode && (
+          <StaffVerification key={user.id} userId={user.id}
+            canSetUp={accesses.some(a=>a.role==="owner"||a.role==="admin")}
+            onVerified={()=>{void fetchAccess()}} />
+        )}
         {checkingAuth ? (
           <div role="status" className={columns}>
             <p>Checking secure staff authentication…</p>

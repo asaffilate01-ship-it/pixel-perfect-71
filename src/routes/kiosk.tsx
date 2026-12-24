@@ -60,15 +60,18 @@ async function service() {
 }
 
 function Counter() {
-  const menu = usePublicMenu();
+  const [phone, setPhone] = useState<string | null>(null);
+  const [paired, pair] = useState<boolean | null>(null);
+  const active = !!phone || paired === true;
+  const menu = usePublicMenu(undefined, active);
   const gate = useQuery({
     queryKey: ["luton-kiosk-service"],
     queryFn: service,
+    enabled: active,
     retry: false,
     refetchInterval: 15000,
     networkMode: "always",
   });
-  const [phone, setPhone] = useState<string | null>(null);
   const [started, start] = useState(false);
   const [group, setGroup] = useState("");
   useEffect(() => {
@@ -99,11 +102,10 @@ function Counter() {
   useEffect(() => {
     if (!ready) start(false);
   }, [ready]);
-  const [paired, pair] = useState<boolean | null>(null);
   const [pairCode, setCode] = useState("");
   const [problem, report] = useState("");
   useEffect(() => {
-    if (phone !== "" || checking) return;
+    if (phone !== "" || paired === false) return;
     let alive = true;
     const ping = async () => {
       try {
@@ -125,7 +127,7 @@ function Counter() {
       alive = false;
       clearInterval(timer);
     };
-  }, [phone, checking, ready]);
+  }, [phone, paired === false, ready]);
   if (phone === "" && !paired)
     return (
       <main className="mdk">
