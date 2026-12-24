@@ -141,7 +141,14 @@ export function LutonTodayHours({ variant }: { variant: "hero" | "footer" | "sta
 export function LutonSpecialOpenings({ as: Tag, className }: { as: "p" | "span"; className?: string }) {
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
-    const read = () => setNote(mealDeckLutonSpecialOpeningsNote(Date.now()));
+    const read = () => {
+      const now = Date.now();
+      const christmas = now >= Date.parse("2026-12-23T00:00:00Z") && now < Date.parse("2026-12-26T00:00:00Z");
+      setNote([
+        christmas ? "Closed Christmas Day, Friday 25 December. Reopening Saturday 26 December at 4pm." : null,
+        mealDeckLutonSpecialOpeningsNote(now),
+      ].filter(Boolean).join(" "));
+    };
     read();
     const timer = window.setInterval(read, 60_000);
     return () => window.clearInterval(timer);

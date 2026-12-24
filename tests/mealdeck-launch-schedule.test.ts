@@ -193,3 +193,19 @@ describe("regular Luton hours (Mondays closed, owner correction 21 Dec 2026)", (
     ]);
   });
 });
+
+import { mealDeckScheduledSlots } from "../src/lib/mealdeck-scheduled-orders";
+import { nextKitchenOpening, permitted } from "../src/lib/trading-clock";
+
+test("Christmas Day 2026 closes every Luton method and skips to Boxing Day", () => {
+  const christmas = "2026-12-25T18:00:00Z";
+  expect(isMealDeckLutonClosedDayAt(Date.parse(christmas))).toBe(true);
+  expect(permitted(Date.parse(christmas), true, true, true)).toEqual([]);
+  for (const method of ["pickup", "curbside", "delivery"] as const)
+    expect(mealDeckScheduledSlots(christmas, method)).toEqual([]);
+  expect(nextKitchenOpening("2026-12-24T23:00:00Z")).toBe("Kitchen opens on Saturday at 4pm UK time.");
+  expect(nextKitchenOpening(christmas)).toContain("tomorrow (Saturday) at 4pm");
+  expect(mealDeckScheduledSlots("2026-12-26T13:00:00Z", "pickup")[0]?.fulfilmentAt)
+    .toBe("2026-12-26T16:45:00.000Z");
+  expect(isMealDeckLutonRegularHoursAt(Date.parse("2027-01-01T16:00:00Z"))).toBe(true);
+});

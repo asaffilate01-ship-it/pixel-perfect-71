@@ -41,7 +41,7 @@ describe("Luton Monday hours", () => {
   test("the days around a closed Monday keep their own hours and a bad clock gives nothing", () => {
     expect(at("2027-01-10T18:00:00Z")).toMatchObject({ label: "Sunday · 4pm–11pm", phase: "open", special: false });
     expect(at("2027-01-12T18:00:00Z")).toMatchObject({ label: "Tuesday · 5pm–11pm", phase: "open", special: false });
-    expect(at("2026-12-25T16:00:00Z")?.label).toBe("Friday · 4pm–11pm");
+    expect(at("2026-12-25T16:00:00Z")?.label).toBe("Friday · Closed");
     expect(mealDeckLutonTodayAt(Number.NaN)).toBeNull();
   });
 });
