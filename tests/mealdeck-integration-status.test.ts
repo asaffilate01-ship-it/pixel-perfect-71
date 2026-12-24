@@ -650,6 +650,24 @@ describe("private payment and email setup checks", () => {
     expect(report.acceptingOnlineOrders).toBe(false);
     expect(check("kitchen").state).toBe("needs_setup");
   });
+  test("live kitchen closure preserves the account check and exposes disabled payouts separately", async () => {
+    const f = fixture();
+    f.state.kitchenOpen = false;
+    f.state.locationMode = true;
+    f.state.accountResponse = Response.json({
+      id: env.MEALDECK_STRIPE_ACCOUNT_ID, charges_enabled: true, country: "GB",
+      payouts_enabled: false, requirements: { disabled_reason: "private-account-details" },
+    });
+    const { report, check } = await inspect(f, {
+      ...env, MEALDECK_STRIPE_MODE: "live", MEALDECK_STRIPE_SECRET_KEY: "sk_live_" + "a".repeat(32),
+    });
+    expect(report.acceptingOnlineOrders).toBe(false);
+    expect(check("stripe").state).toBe("checked");
+    expect(check("stripe").detail).toContain("payouts disabled");
+    expect(check("kitchen").state).toBe("unverified");
+    expect(check("kitchen").detail).toContain("closed or paused");
+    expect(JSON.stringify(report)).not.toContain("private-account-details");
+  });
   test("a wrong-mode or unreadable Terminal location does not erase a successful account check", async () => {
     for (const change of [
       { locationMode: true },

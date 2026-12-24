@@ -310,9 +310,18 @@ export function IntegrationStatusPanel({
             </strong>
             {" · "}
             {currentReport.acceptingOnlineOrders
-              ? "New website orders enabled"
+              ? "Website orders enabled · see available service below"
               : "New website orders unavailable"}
           </p>
+          <div className="rounded-xl border border-current/15 p-4 text-sm md-ops-text">
+            <h3 className="font-semibold">Website payment checks</h3>
+            <p className="mt-1">
+              MealDeck checks its own Stripe integration. A hosting setup notice alone cannot
+              confirm whether this checkout works. Check the merchant account and website settings
+              below before changing any connection.
+            </p>
+            <p className="mt-2 font-medium">{currentReport.checks.find(row => row.id === "kitchen")?.detail}</p>
+          </div>
           <ul className="divide-y divide-current/10">
             {currentReport.checks.map((check) => (
               <li key={check.id} className="py-4 first:pt-0 last:pb-0">

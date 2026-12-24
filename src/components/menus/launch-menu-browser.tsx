@@ -1,5 +1,6 @@
 import { deliveryClosureLabel, nextKitchenOpening } from "@/lib/trading-clock";
 import { scheduledDateLabel, scheduledTimeLabel } from "@/lib/mealdeck-scheduled-orders";
+import { BrowseMenu } from "./browse-menu";
 import {FamilyDeck} from "./family-deck";
 import {dishTitle} from "@/lib/deck-discovery";
 import { deliveryHoldNotice, useDeliveryHold } from "@/lib/mealdeck-delivery-hold";
@@ -741,17 +742,19 @@ export function LaunchMenuBrowser({
           </span>
         </div>
         <section
-          className="lm-order-gate"
+          id="order-options" tabIndex={-1}
+          className="lm-order-gate scroll-mt-28"
           aria-label="Choose how to receive your order"
           aria-busy={!orderContextReady}
           data-order-flow="progressive-v1"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-xl font-bold">1. How would you like your order?</h1>
+            {!menuReady && <a href="#browse-menu" className="lm-order-edit inline-flex min-h-11 items-center">Browse menus ↓</a>}
             {orderMethod && <button type="button" className="lm-order-edit" onClick={restartOrderPreferences}>Choose again</button>}
           </div>
           {orderMethod && !editingMethod ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{orderMethod === "delivery" ? "Delivery" : orderMethod === "pickup" ? "Pickup · Luton kitchen" : "Kerbside · Luton kitchen"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingMethod(true)}>Edit order type</button></div> : <>
-          <p className="mt-1 text-sm">{hold ? deliveryHoldNotice : "Five brands, one basket. Choose how to receive your food to get started."}</p>
+          <p className="mt-1 text-sm">{hold ? deliveryHoldNotice : "Browse below any time. To add items, choose an order type and time first."}</p>
           <p className="mt-1 text-sm font-semibold">No minimum for Click &amp; Collect or kerbside.</p>
           <p className="mt-1 text-sm">Last orders on opening days · Delivery 10:15 pm · Click &amp; Collect and kerbside 11 pm (UK time)</p>
           {timingChecked && advanceDay && <p role="status" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-950">Closed for immediate orders. Pre-order for {advanceDay} · Click &amp; Collect or kerbside. Choose your time before paying.</p>}
@@ -805,6 +808,12 @@ export function LaunchMenuBrowser({
             {later && !slots.includes(later) && <p role="alert">That time is no longer available. Choose another available time.</p>}
           </div>}
         </section>}
+        {!menuReady && (publicMenu.ready || initialMenu || publicMenu.updatedAt > 0 ? <>
+          <BrowseMenu key={(brand?.id ?? "") + "/" + (activeSection ?? "")}
+            initialBrand={brand?.id ?? "skorch-burgers"} initialSection={activeSection}
+            brands={catalogue} logo={logoFor}
+            onBrand={id => { void navigate({ to: "/menus/$brandId", params: {brandId:id}, search:{}, resetScroll:false }); }} canChoose={timingChecked && (!collectionPaused || deliveryLive)} />
+        </> : <div id="browse-menu" tabIndex={-1}>{publicMenu.message}</div>)}
         <div data-order-menu="progressive-v1" hidden={!menuReady} inert={!menuReady}>
         <div className="lm-group-entry" hidden={!!advanceDay}>
           <p>

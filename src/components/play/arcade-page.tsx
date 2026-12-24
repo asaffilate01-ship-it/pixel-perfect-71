@@ -864,21 +864,31 @@ export function ArcadePage({ search, page = "library" }: ArcadePageProps) {
   const focusGame = useCallback(() => {
     gamePanelRef.current?.focus({ preventScroll: true });
     const target = gamePanelRef.current?.closest(".md-play-player") ?? gamePanelRef.current;
-    target?.scrollIntoView({
-      block: "start",
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "instant"
-        : "smooth",
-    });
+    // Keep the sticky picker stationary between clicks. A queued smooth
+    // scroll can move the next card between pointer down and pointer up.
+    if (target) {
+      const top = target.getBoundingClientRect().top;
+      if (top < 88 || top > Math.min(160, window.innerHeight * 0.3))
+        target.scrollIntoView({ block: "start", behavior: "instant" });
+    }
   }, []);
 
   useEffect(() => {
     if (!pendingFocus.current) return;
+    // A new interaction takes priority over a delayed route focus.
+    const cancel = () => { pendingFocus.current = false; };
+    window.addEventListener("pointerdown", cancel, true);
+    window.addEventListener("keydown", cancel, true);
     const frame = requestAnimationFrame(() => {
-      focusGame();
+      if (pendingFocus.current) focusGame();
       pendingFocus.current = false;
+      cleanup();
     });
-    return () => cancelAnimationFrame(frame);
+    function cleanup() {
+      window.removeEventListener("pointerdown", cancel, true);
+      window.removeEventListener("keydown", cancel, true);
+    }
+    return () => { cancelAnimationFrame(frame); cleanup(); };
   }, [game, brand, daily, size, dailyLaunchSequence, focusGame]);
 
   function selectGame(id: ArcadeGameId) {

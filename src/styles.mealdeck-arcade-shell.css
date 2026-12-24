@@ -540,6 +540,7 @@
   margin: 0 0 6px;
 }
 .md-play-player {
+  scroll-margin-top: 100px;
   min-width: 0;
 }
 .md-play-toolbar {

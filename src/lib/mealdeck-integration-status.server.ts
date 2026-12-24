@@ -179,6 +179,7 @@ export async function handleIntegrationStatusRequest(
     let accountFailure: StripeAccountFailure | null = null;
     let accountHttpStatus: number | null = null;
     let accountCountry: unknown;
+    let payoutWarning = false;
     if (stripe) {
       try {
         const account = await stripeRequest(stripe, "account", fetcher);
@@ -193,6 +194,7 @@ export async function handleIntegrationStatusRequest(
         else {
           providerAccountChecked = true;
           accountCountry = account["country"];
+          payoutWarning = account["payouts_enabled"] === false;
         }
       } catch (error) {
         // Classify only safe metadata after owner guards. Never echo raw errors.
@@ -268,7 +270,10 @@ export async function handleIntegrationStatusRequest(
       env["MEALDECK_CHECKOUT_INTEGRATION_APPROVED"] === "signed-off" &&
       !(stripe.livemode && env["MEALDECK_TERMINAL_SIMULATED"] === "true");
     const email = readMealDeckAuthEmailConfig(env);
-    const online = await readOnlineCheckoutStatus(env, fetcher);
+    const online = await readOnlineCheckoutStatus(env, fetcher, null, true);
+    const liveCheckout = providerAccountChecked && checkoutConfigured && stripe?.livemode === true;
+    const canOrder = liveCheckout && online.available;
+    const serviceStopped = online.closedToday || online.kitchen?.state === "closed" || online.kitchen?.state === "paused";
     add(
       "database",
       "MealDeck database",
@@ -280,7 +285,9 @@ export async function handleIntegrationStatusRequest(
       "Stripe account",
       providerAccountChecked ? "checked" : "needs_setup",
       providerAccountChecked
-        ? "Stripe returned the configured merchant account with charges enabled. A completed payment and webhook acceptance still need separate verification."
+        ? "Stripe returned the configured merchant account with charges enabled. " +
+          (payoutWarning ? "Stripe reports payouts disabled. Review the merchant account in Stripe. " : "") +
+          "A completed payment and webhook acceptance still need separate verification."
         : stripe
           ? accountFailureDetail
           : stripeIssues
@@ -365,10 +372,16 @@ export async function handleIntegrationStatusRequest(
     add(
       "kitchen",
       "Current ordering availability",
-      online.available && providerAccountChecked ? "checked" : "needs_setup",
-      online.available && providerAccountChecked
-        ? "The current website admission checks allow new collection and kerbside orders. Each basket is repriced and checked again before payment."
-        : "New website orders are unavailable now. Check the kitchen state, pickup estimate, opening hours, published menu and payment setup. Existing payments can still reconcile.",
+      canOrder ? "checked" : liveCheckout ? "unverified" : "needs_setup",
+      canOrder
+        ? online.advanceOnly
+          ? "Pre-orders only. Choose an available collection or kerbside slot. Immediate orders and delivery are closed."
+          : "Website ordering is available. Each basket is repriced and checked again before payment."
+        : !liveCheckout
+          ? "Live checkout is not verified. Review Stripe mode, the account check and website checkout settings."
+          : serviceStopped
+            ? "The kitchen is closed or paused. Customers can browse the menus. No new orders are available."
+            : "Ordering is unavailable. Check hours, kitchen controls, capacity and menu availability. Existing payments can still reconcile.",
     );
     const marketplaces = await readMarketplaceReadiness(env, config, async () => {
       // The actual staff token and existing orders.read SQL guard remain authoritative.
@@ -387,7 +400,7 @@ export async function handleIntegrationStatusRequest(
         tenantId: config.tenantId,
         locationId: config.locationId,
         mode: stripe ? (stripe.livemode ? "live" : "test") : "unconfigured",
-        acceptingOnlineOrders: online.available && providerAccountChecked,
+        acceptingOnlineOrders: canOrder,
         marketplaces,
         courierConfiguration: {
           uberDirectBookingApproval: courierBookingProviderEnabled(env, "uber_direct"),
