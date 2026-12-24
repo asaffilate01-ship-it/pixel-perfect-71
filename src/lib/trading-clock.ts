@@ -95,3 +95,22 @@ export function deliveryClosureLabel(serverNow: unknown) {
   if (today.phase === "before") return "Kitchen opens at " + today.opensLabel;
   return scheduled("delivery", at) ? "" : "Delivery closed at 10:15 pm";
 }
+
+// Calendar information only. An opening is never a reservation or a promise of capacity.
+export function nextKitchenOpening(serverNow: unknown) {
+  const now = typeof serverNow === "string" ? Date.parse(serverNow) : NaN;
+  if (!Number.isFinite(now)) return "";
+  const today = mealDeckLutonTodayAt(now);
+  if (!today || today.phase === "open") return "";
+  if (today.phase === "before") return "Kitchen opens today at " + today.opensLabel + " UK time.";
+  const date = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London", year: "numeric", month: "numeric", day: "numeric",
+  }).formatToParts(now);
+  const part = (key: string) => Number(date.find(p => p.type === key)?.value);
+  for (let offset = 1; offset <= 7; offset++) {
+    // Noon stays on the same UK civil date through both clock changes.
+    const day = mealDeckLutonTodayAt(Date.UTC(part("year"),part("month")-1,part("day")+offset,12));
+    if (day?.opensLabel) return "Kitchen opens " + (offset === 1 ? "tomorrow ("+day.weekday+")" : "on "+day.weekday) + " at " + day.opensLabel + " UK time.";
+  }
+  return "";
+}

@@ -333,3 +333,25 @@ test("accepted suggestions gently favour matching brands without overriding hidd
     ).some((r) => r.item.id === id),
   ).toBe(false);
 });
+
+import { nextKitchenOpening } from "../src/lib/trading-clock";
+test("closed checkout offers opening information, never an invented slot", () => {
+  expect(nextKitchenOpening("2026-12-23T22:59:59Z")).toBe("");
+  expect(nextKitchenOpening("2026-12-23T23:00:00Z")).toBe(
+    "Kitchen opens tomorrow (Thursday) at 5pm UK time.",
+  );
+  expect(nextKitchenOpening("2026-12-24T00:00:00Z")).toBe(
+    "Kitchen opens today at 5pm UK time.",
+  );
+  expect(nextKitchenOpening("2026-12-27T23:30:00Z")).toContain(
+    "tomorrow (Monday)",
+  );
+  expect(nextKitchenOpening("2027-01-03T23:30:00Z")).toContain("on Tuesday");
+  expect(nextKitchenOpening("2027-03-27T23:45:00Z")).toContain(
+    "tomorrow (Sunday) at 4pm",
+  );
+  expect(nextKitchenOpening("2026-07-01T22:00:00Z")).toContain(
+    "tomorrow (Thursday)",
+  );
+  expect(nextKitchenOpening(null)).toBe("");
+});

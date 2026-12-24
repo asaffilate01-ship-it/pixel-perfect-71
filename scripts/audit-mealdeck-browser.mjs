@@ -30,6 +30,8 @@ const routes = [
   { name: "play", path: "/play" },
   { name: "strategy-game", path: "/play/tray-tactics" },
   { name: "checkout", path: "/checkout" },
+  { name: "closed", path: "/order" },
+  { name: "overnight", path: "/order" },
 ];
 const results = [];
 const diagnostics = [];
@@ -175,6 +177,23 @@ async function auditPage(page, route, profile, engine) {
   const id = engine + "-" + profile.name + "-" + route.name;
   const entry = { id, route: route.path, width: profile.width, height: profile.height, engine, structural: "passed", accessibility: [], layout: null, metrics: null };
   try {
+    // Local CI has no production kitchen. Pin the three real timing states instead
+    // of assuming that the wall clock or missing credentials imply an open kitchen.
+    const timingUrl = origin + "/api/checkout";
+    await page.unroute(timingUrl);
+    await page.route(timingUrl, request => {
+      if (request.request().method() !== "GET" || request.request().headers()["x-mealdeck-advance"] !== "1")
+        return request.fallback();
+      const advanceOnly = route.name === "overnight";
+      const closed = route.name === "closed";
+      const times = ["2026-12-24T17:45:00.000Z"];
+      return request.fulfill({json:{
+        available:!closed, tradingControls:true, advanceOnly,
+        fulfilments:closed?[]:["pickup","curbside"], scheduleEnabled:advanceOnly,
+        scheduleTimes:advanceOnly?{pickup:times,curbside:times}:{},
+        openingOffer:{serverNow:closed||advanceOnly?"2026-12-23T23:01:00Z":"2026-12-23T18:00:00Z"}
+      }});
+    });
     const response = await page.goto(origin + route.path, { waitUntil: "domcontentloaded", timeout: 30000 });
     assert.ok(response && response.status() < 400, "Page response was not successful");
     await page.locator("#mealdeck-main").waitFor({ state: "visible" });
@@ -197,6 +216,25 @@ async function auditPage(page, route, profile, engine) {
       }
     }
     if (route.name === "menus" || route.name === "order") await progressiveOrdering(page);
+    if (route.name === "closed" || route.name === "overnight") {
+      const gate = page.locator('[data-order-flow="progressive-v1"]');
+      if (route.name === "closed") {
+        await gate.getByText(/Kitchen opens tomorrow/).waitFor({timeout:7000});
+        for (const name of ["Pickup","Kerbside"]) assert.ok(await gate.getByRole("button",{name:new RegExp("^"+name)}).isDisabled());
+      } else {
+        await gate.getByText(/Closed for immediate orders/).waitFor({timeout:7000});
+        for (const name of ["Pickup","Kerbside"]) {
+          await gate.getByRole("button",{name:new RegExp("^"+name)}).click();
+          const picker=page.getByRole("combobox",{name:/Pre-order for Thursday/});
+          await picker.waitFor({timeout:7000});
+          assert.equal(await page.getByRole("button",{name:/^As soon as possible/}).count(),0);
+          await picker.selectOption({label:"17:45"});
+          await page.locator('[data-order-menu="progressive-v1"]').waitFor({state:"visible",timeout:7000});
+          await gate.getByRole("button",{name:"Choose again",exact:true}).click();
+        }
+      }
+      assert.equal(await page.getByRole("button",{name:/^As soon as possible/}).count(),0);
+    }
     if (route.name === "play") {
       const summary = page.locator(".md-playbook > summary");
       await summary.waitFor({state:"visible"});
