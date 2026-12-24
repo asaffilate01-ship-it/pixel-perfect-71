@@ -44,7 +44,7 @@ export function finishPairGame(match: Match, points: readonly number[]): Match {
     match.champion !== null ||
     points.length !== 2 ||
     points.some((x) => !Number.isInteger(x) || x < 0) ||
-    points[0]! + points[1] !== 4
+    points[0]! + points[1]! !== 4
   )
     return match;
   const wins: [number, number] = [...match.wins];
