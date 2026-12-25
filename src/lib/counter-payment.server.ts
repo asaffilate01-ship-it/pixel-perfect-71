@@ -25,8 +25,10 @@ export async function counterPayment(
     | ({ action: "attach"; quoteId: string } & z.infer<typeof counterSource>)
     | { action: "reserve"; quoteId: string; attemptId: string }
     | { action: "recover"; quoteId: string; attemptId: string; claimKey: string },
+  directCashOnly = false,
 ) {
-  const { data, error } = await service.rpc("md_counter_payment", {
+  const rpc = directCashOnly ? "md_counter_direct_cash" : "md_counter_payment";
+  const { data, error } = await service.rpc(rpc, {
     p_tenant: config.tenantId,
     p_location: config.locationId,
     p_actor: "staff" in actor ? actor.staff : null,
