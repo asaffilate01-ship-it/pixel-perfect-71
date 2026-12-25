@@ -39,6 +39,7 @@ async function integrationFixture(
   orderingRooms = false,
   checkoutPath: "c" | "g" = "c",
   simplePublication = false,
+  tradingTime = "2026-12-24T17:00:00Z",
 ) {
   const db = await createDatabase(false, { uuid_ossp });
   try {
@@ -229,7 +230,17 @@ async function integrationFixture(
             ),
           role,
         );
-        return Response.json(result.rows[0].result);
+        const data = result.rows[0].result;
+        // Give every positive checkout scenario the same open Luton trading day.
+        // Keep real DB permissions, kitchen state, expiry and provider timestamps.
+        if (
+          (name === "mealdeck_online_checkout_status" ||
+            name === "mealdeck_checkout_status_for_customer") &&
+          data?.openingOffer?.serverNow
+        ) {
+          data.openingOffer.serverNow = tradingTime;
+        }
+        return Response.json(data);
       } catch (error) {
         const failure = {
           name,
@@ -662,6 +673,34 @@ test("published simple products cross real public, online, cash, Terminal and gr
         ),
     ).toBe(true);
     expect(h.rpcErrors.filter((error) => error.code === "PGRST202")).toEqual([]);
+    expect(h.unexpectedRequests).toEqual([]);
+  } finally {
+    await h.db.close();
+  }
+}, 30_000);
+
+test("Christmas closure rejects a new pickup before quoting or contacting the provider", async () => {
+  const h = await integrationFixture(
+    "checkout.stripe.com",
+    false,
+    "c",
+    false,
+    "2026-12-25T18:00:00Z",
+  );
+  try {
+    const result = await h.post(
+      "checkout",
+      {
+        action: "quote",
+        fulfilment: "pickup",
+        picks: [{ brandId: "skorch-burgers", itemId: h.f.ace.id, quantity: 1, selections: {} }],
+        packing: { cutleryRequested: false, separateBags: false, bagCount: 1, allocations: [] },
+      },
+      "organiser",
+    );
+    expect(result.response.status).toBe(503);
+    expect(result.body).toMatchObject({ error: "closed_today" });
+    expect(h.providerCalls).toHaveLength(0);
     expect(h.unexpectedRequests).toEqual([]);
   } finally {
     await h.db.close();
@@ -1658,10 +1697,6 @@ test("counter transfer to phone or cashier holds one payment through interruptio
         readFileSync(new URL("../drizzle/migrations/" + name + ".sql", import.meta.url), "utf8"),
       );
     }
-    // Fix the synthetic public clock within a Luton pickup window, even on closed CI days.
-    await db.exec(`alter function public.mealdeck_online_checkout_status(uuid,uuid) rename to fixture_original_status;
-    create function public.mealdeck_online_checkout_status(p_tenant uuid,p_location uuid) returns jsonb
-    language sql stable as $$select jsonb_set(public.fixture_original_status($1,$2),'{openingOffer,serverNow}',to_jsonb('2026-12-24T17:00:00Z'::text))$$;`);
     const scope = { tenantId: f.tenantId, locationId: f.locationId };
     const key = f.next(),
       cookie = "__Host-md-counter=" + key;
