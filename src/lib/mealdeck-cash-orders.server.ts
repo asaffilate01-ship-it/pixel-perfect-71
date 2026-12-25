@@ -2,10 +2,7 @@ import { counterConflict, counterPayment, counterSource } from "./counter-paymen
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { cashOrderSchema, cashQuoteSchema } from "./mealdeck-cash-orders";
-import {
-  CheckoutProblem,
-  checkoutQuoteInput,
-} from "./mealdeck-checkout-selection";
+import { CheckoutProblem, checkoutQuoteInput } from "./mealdeck-checkout-selection";
 import { normalisePublishedCheckoutSelection } from "./mealdeck-simple-products.server";
 import { normalizeCustomerName, normalizeCustomerPhone } from "./mealdeck-customer";
 import {
@@ -188,7 +185,6 @@ export async function handleCashOrdersRequest(
     const respond = (value: unknown) => Response.json(value, { headers: PAYMENT_NO_STORE });
     if (input.action === "reserve") {
       requireNewCashAdmission(env);
-      if (env["MEALDECK_COUNTER_ENABLED"] !== "true") throw counterConflict();
       return respond(
         await counterPayment(
           clients.service,
@@ -199,15 +195,16 @@ export async function handleCashOrdersRequest(
             quoteId: input.quoteId,
             attemptId: input.attemptId,
           },
+          env["MEALDECK_COUNTER_ENABLED"] !== "true",
         ),
       );
     }
     if (input.action === "quote") {
       const enabled = env["MEALDECK_COUNTER_ENABLED"] === "true";
-      if (input.counter && (!enabled || input.walkInId)) throw counterConflict();
-      // Keep ordinary walk-in service independent when transfers are off.
-      const source =
-        input.counter ?? (enabled && input.walkInId ? { draftId: input.walkInId } : null);
+      if (input.counter && (input.walkInId || (!enabled && "claimKey" in input.counter)))
+        throw counterConflict();
+      // Never discard a draft ID on a feature switch or after a lost response.
+      const source = input.counter ?? (input.walkInId ? { draftId: input.walkInId } : null);
       requireNewCashAdmission(env);
       const customerName = normalizeCustomerName(input.customerName);
       const customerPhone = normalizeCustomerPhone(input.customerPhone);
@@ -231,7 +228,8 @@ export async function handleCashOrdersRequest(
           ...(input.vehicle === undefined ? {} : { vehicle: input.vehicle }),
           ...(notes ? { notes } : {}),
         },
-        clients.config, clients.service,
+        clients.config,
+        clients.service,
       );
       const requestHash = createHash("sha256")
         .update(
@@ -273,6 +271,7 @@ export async function handleCashOrdersRequest(
               quoteId: quote.data.quoteId,
               ...source,
             },
+            !enabled,
           )
         : {};
       return respond({ quote: quote.data, ...binding });

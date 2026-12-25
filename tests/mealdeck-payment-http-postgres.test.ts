@@ -179,7 +179,7 @@ async function integrationFixture(
       return session;
     };
     const bridgeRpc = async (name: string, args: Record<string, unknown>, headers: Headers) => {
-      assert.match(name, /^(?:mealdeck_[a-z_]+|md_counter_(?:transfer|payment))$/);
+      assert.match(name, /^(?:mealdeck_[a-z_]+|md_counter_(?:transfer|payment|direct_cash))$/);
       const role =
         headers.get("apikey") === env.MEALDECK_CHECKOUT_SERVER_KEY ? "service_role" : "anon";
       assert.ok(
@@ -1811,7 +1811,66 @@ test("counter transfer to phone or cashier holds one payment through interruptio
         "staff",
       ),
     );
+    const postedCash = {
+      action: "confirm",
+      ...scope,
+      quoteId: manual.body.quote.quoteId,
+      attemptId: manual.body.attemptId,
+      cashReceived: true,
+    };
+    const committed = await post("ops/cash", postedCash, "staff");
+    successful(committed);
+    const tenderCount = async () =>
+      (await db.query("select count(*)::int n from mealdeck_private.cash_orders")).rows[0].n;
+    expect(await tenderCount()).toBe(2);
     expect((await post("ops/cash", walkIn, "staff")).response.ok).toBe(false);
+    // A lost till response followed by a switch change must not turn the
+    // same paid draft into a fresh, unbound cash collection.
+    env.MEALDECK_COUNTER_ENABLED = "false";
+    // An old backend must fail closed before the forward change is installed.
+    const missing = await post("ops/cash", walkIn, "staff");
+    expect(missing.response.status).toBe(409);
+    expect(missing.body.quote).toBeUndefined();
+    await db.exec("begin");
+    await db.exec(
+      readFileSync(
+        new URL("../drizzle/migrations/0020_counter_direct_cash.sql", import.meta.url),
+        "utf8",
+      ),
+    );
+    await db.exec("commit");
+    await f.ageQuotes();
+    const repeated = await post("ops/cash", walkIn, "staff");
+    expect(repeated.response.status).toBe(409);
+    expect(repeated.body.error).toBe("counter_in_progress");
+    expect((await post("ops/cash", postedCash, "staff")).body.order.orderId).toBe(
+      committed.body.order.orderId,
+    );
+    await f.ageQuotes();
+    const fresh = { ...walkIn, walkInId: f.next() };
+    const direct = await post("ops/cash", fresh, "staff");
+    successful(direct);
+    const lock = {
+      ...scope,
+      action: "reserve",
+      quoteId: direct.body.quote.quoteId,
+      attemptId: direct.body.attemptId,
+    };
+    successful(await post("ops/cash", lock, "staff"));
+    expect((await post("ops/cash", fresh, "staff")).response.status).toBe(409);
+    env.MEALDECK_COUNTER_ENABLED = "true";
+    expect((await post("ops/cash", fresh, "staff")).response.status).toBe(409);
+    env.MEALDECK_COUNTER_ENABLED = "false";
+    expect((await post("ops/cash", { ...lock, action: "cancel" }, "staff")).body.cancelled).toBe(
+      true,
+    );
+    expect(await tenderCount()).toBe(2);
+    expect((await post("ops/cash", till, "staff")).response.status).toBe(409);
+    expect((await post("checkout", { ...base, counterClaim }, "organiser")).response.ok).toBe(
+      false,
+    );
+    expect((await h.webhook(session)).status).toBe(200);
+    expect(h.creations.size).toBe(1);
     env.MEALDECK_ONLINE_CHECKOUT_ENABLED = "false";
     env.MEALDECK_COUNTER_ENABLED = "false";
     expect((await post("ops/cash", confirm, "staff")).body.order.orderId).toBe(
@@ -1821,7 +1880,7 @@ test("counter transfer to phone or cashier holds one payment through interruptio
       state: "receipt",
       orderId: resumed.body.orderId,
     });
-    expect((await db.query("select count(*)::int n from public.kds_tickets")).rows[0].n).toBe(2);
+    expect((await db.query("select count(*)::int n from public.kds_tickets")).rows[0].n).toBe(3);
     expect(
       (await db.query("select count(*)::int n from mealdeck_private.receipt_jobs")).rows[0].n,
     ).toBe(0);

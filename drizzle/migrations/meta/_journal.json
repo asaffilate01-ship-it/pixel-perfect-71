@@ -141,6 +141,13 @@
       "when": 1798128000000,
       "tag": "0019_counter_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798198200000,
+      "tag": "0020_counter_direct_cash",
+      "breakpoints": true
     }
   ]
 }
