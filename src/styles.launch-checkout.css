@@ -730,7 +730,7 @@
     transform: rotate(360deg);
   }
 }
-@media (max-width: 800px) {
+@media (max-width: 960px) {
   .md-checkout {
     padding: 20px 16px 30px;
   }
@@ -1186,7 +1186,7 @@
 .md-checkout-edit-packing {
   display: none;
 }
-@media (max-width: 800px) {
+@media (max-width: 960px) {
   .md-checkout [id^="checkout-"] {
     scroll-margin-top: calc(94px + env(safe-area-inset-top, 0px));
     scroll-margin-bottom: 104px;
@@ -1196,7 +1196,7 @@
     outline-offset: 2px;
   }
   .md-checkout:has(.md-checkout-guide) {
-    padding-bottom: calc(106px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(106px + var(--md-mobile-safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
   .md-checkout :is(input, textarea, select) {
     font-size: 16px;
@@ -1247,7 +1247,7 @@
     align-items: center;
     gap: 8px;
     padding: 10px max(14px, env(safe-area-inset-right, 0px))
-      calc(10px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+      calc(10px + var(--md-mobile-safe-bottom, env(safe-area-inset-bottom, 0px))) max(14px, env(safe-area-inset-left, 0px));
   }
   .md-checkout:has(input:focus, textarea:focus, select:focus) .md-checkout-guide {
     display: none;

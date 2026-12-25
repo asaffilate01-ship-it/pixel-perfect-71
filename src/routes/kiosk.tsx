@@ -256,6 +256,9 @@ function Session({
   const [draftId] = useState(() => crypto.randomUUID());
   const picks = phone ? (rebuildKioskBasket(claimed?.basket ?? null, catalogue) ?? []) : local;
   const [brandId, choose] = useState("");
+  const [filter, setFilter] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const [category, setCategory] = useState("");
   const [draft, edit] = useState<LaunchItemDraft | null>(null);
   const [error, warn] = useState("");
   const [review, setReview] = useState(false);
@@ -283,6 +286,23 @@ function Session({
   const activity = useRef(Date.now());
   const [, refresh] = useState(0);
   const brand = catalogue.find((b) => b.id === brandId) ?? catalogue[0];
+  const term = filter.trim().toLowerCase();
+  const menuGroups = (term ? catalogue : brand ? [brand] : []).flatMap((source) =>
+    source.sections.flatMap((section) => {
+      const items = section.items.filter((item) =>
+        (showAll || (item.available === true && (item.pricePence !== null || item.priceVariants?.length))) &&
+        (!term || [source.name, section.title, item.name, item.description].join(" ").toLowerCase().includes(term)),
+      );
+      return items.length ? [{ source, section, items }] : [];
+    }),
+  );
+  const activeCategory = !term && menuGroups.some(({ section }) => section.id === category) ? category : "";
+  const groups = menuGroups.filter(({ section }) => !activeCategory || section.id === activeCategory);
+  const matches = groups.reduce((total, group) => total + group.items.length, 0);
+  function resetFilters() {
+    setFilter("");
+    setCategory("");
+  }
   const price = launchMenuOfferBasketDisplayPrice(picks, catalogue);
   const raw = encodeLaunchPicks(picks);
   const valid = !!rebuildKioskBasket(raw, catalogue);
@@ -458,6 +478,7 @@ function Session({
     <>
       <header>
         <strong>MealDeck / Luton</strong>
+        <span className="mdk-step">{reviewing ? "Review basket" : "Choose food"}</span>
         {!phone && (
           <button disabled={busy} onClick={() => setConfirm(true)}>
             Start over
@@ -507,9 +528,10 @@ function Session({
                   {!phone && !busy && (
                     <>
                       {entry && entry.item.available && (
-                        <button onClick={() => open({ ...entry, existing: p })}>Edit</button>
+                        <button aria-label={"Edit " + entry.item.name} onClick={() => open({ ...entry, existing: p })}>Edit</button>
                       )}
                       <button
+                        aria-label={"Remove " + (entry?.item.name ?? "unavailable item")}
                         onClick={() => {
                           update(setLaunchPickQuantity(picks, p.key, 0));
                           if (picks.length === 1) setReview(false);
@@ -549,7 +571,7 @@ function Session({
                 </button>
               ) : (
                 <>
-                  <button disabled={busy} onClick={() => setReview(false)}>
+                  <button disabled={busy} onClick={() => { setReview(false); window.scrollTo(0, 0); }}>
                     Back to menu
                   </button>
                   <button disabled={!valid || busy} onClick={() => handoff("cash")}>
@@ -569,7 +591,10 @@ function Session({
             <p>Mix brands in one basket. Please speak to staff about allergies.</p>
             <nav aria-label="Choose a menu">
               {catalogue.map((b) => (
-                <button key={b.id} aria-pressed={brand === b} onClick={() => choose(b.id)}>
+                <button key={b.id} aria-pressed={!term && brand === b} onClick={() => {
+                  resetFilters();
+                  choose(b.id);
+                }}>
                   <img
                     src={
                       approvedBrandLogos[
@@ -582,18 +607,40 @@ function Session({
                 </button>
               ))}
             </nav>
-            {brand?.sections.map((section) => (
-              <section key={section.id}>
-                <h2>{section.title}</h2>
+            <div className="mdk-find">
+              <label>Search all menus
+                <input type="search" autoComplete="off" maxLength={96} value={filter}
+                  placeholder="Dish, flavour or brand"
+                  onChange={(event) => { setFilter(event.target.value); setCategory(""); }} />
+              </label>
+              {!term && <label>Category
+                <select value={activeCategory} onChange={(event) => setCategory(event.target.value)}>
+                  <option value="">All categories</option>
+                  {menuGroups.map(({ section }) => <option key={section.id} value={section.id}>{section.title}</option>)}
+                </select>
+              </label>}
+              {(filter || activeCategory) && <button type="button" onClick={resetFilters}>Clear filters</button>}
+            </div>
+            <div className="mdk-filter-status">
+              <span role="status">{matches ? matches + (matches === 1 ? " dish" : " dishes") +
+                (term ? " across all menus" : " on this menu") :
+                term ? "No matches. Try a different dish or brand." : "No dishes to show. Try another menu."}</span>
+              <label><input type="checkbox" checked={showAll}
+                onChange={(event) => { setShowAll(event.target.checked); setCategory(""); }} />
+                Show unavailable</label>
+            </div>
+            {groups.map(({ source, section, items }) => (
+              <section key={source.id + "/" + section.id}>
+                <h2>{term && source.name + " · "}{section.title}</h2>
                 <div className="mdk-grid">
-                  {section.items.map((item) => (
+                  {items.map((item) => (
                     <button
                       key={item.id}
                       disabled={
                         item.available !== true ||
                         (item.pricePence === null && !item.priceVariants?.length)
                       }
-                      onClick={() => open({ brand, section, item })}
+                      onClick={() => open({ brand: source, section, item })}
                     >
                       <strong>{item.name}</strong>
                       <span>{item.description}</span>

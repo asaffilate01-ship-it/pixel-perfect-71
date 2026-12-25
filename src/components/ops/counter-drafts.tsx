@@ -188,7 +188,7 @@ export function CounterDrafts({
       <div
         role="group"
         aria-label="Choose a free table or queue number"
-        className="grid grid-cols-4 gap-2 sm:grid-cols-6"
+        className="md-counter-numbers"
       >
         {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((id) => {
           const used = live.some((t) => t.table === id);
@@ -199,7 +199,7 @@ export function CounterDrafts({
               disabled={used}
               aria-pressed={table === id}
               onClick={() => number(id)}
-              className="min-h-12 rounded-xl border aria-pressed:bg-amber-100"
+              className="min-h-12 rounded-xl border"
             >
               #{id}
               {used ? " · held" : ""}
@@ -219,6 +219,15 @@ export function CounterDrafts({
           onChange={(e) => number(e.target.value)}
         />
       </label>
+      {!canPark && !linked && (
+        <p role="status">
+          {!picks.length
+            ? "Add food to the basket before parking it."
+            : notes.trim()
+              ? "Notes cannot be saved in a parked basket. Keep this sale open to retain them."
+              : "Choose a free number from 1 to 999 to park this basket."}
+        </p>
+      )}
       <button type="button" disabled={!canPark} onClick={() => park(false)}>
         Park whole basket &amp; clear contacts
       </button>

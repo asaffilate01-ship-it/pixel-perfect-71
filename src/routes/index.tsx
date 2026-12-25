@@ -113,8 +113,11 @@ function HomeOrderEntry({ deliveryLive, hold }: { deliveryLive: boolean; hold: b
   }
   return (
     <section className="md-home-order-entry" aria-label="Start your order">
-      <h2>How would you like to order?</h2>
-      <p>{hold ? deliveryHoldNotice : "Luton · Five brands, one basket"}</p>
+      <div className="md-home-order-title">
+        <h2>Start your order</h2>
+        <Link to="/menus" hash="browse-menu">Browse menus <ArrowRight aria-hidden="true" size={16} /></Link>
+      </div>
+      <p>{hold ? deliveryHoldNotice : "Luton · Choose how to get your order"}</p>
       <div className="md-home-order-methods">
         {options.filter(option => option.method !== "delivery" || !hold).map(({ method, title, detail, Icon }) => (
           <Link key={method} to="/menus" onClick={(event) => choose(event, method)} className="md-home-order-method">
@@ -155,6 +158,7 @@ function LandingPage() {
                 <br />
                 <span>{deliveryLive ? "One delivery." : "One collection."}</span>
               </h1>
+              <HomeOrderEntry deliveryLive={deliveryLive} hold={hold} />
               <p className="md-hero-lead">
                 Let everyone choose from five Luton menus. Mix Skorch burgers, Tavo chicken,
                 Souvano grills, Load’d fries and Moktl mocktails in one family order.
@@ -164,7 +168,6 @@ function LandingPage() {
                 Smash burgers · Chicken wings · Loaded fries · Doner · Mocktails · Milk cake
               </p>
               <p className="md-hero-tagline">{MEALDECK_BUSINESS.tagline}</p>
-              <HomeOrderEntry deliveryLive={deliveryLive} hold={hold} />
               <div className="md-hero-actions">
                 <Link to="/menus" className="md-btn md-btn-yellow">
                   Order from our menus <ArrowRight />

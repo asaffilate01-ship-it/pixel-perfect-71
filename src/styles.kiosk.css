@@ -30,3 +30,40 @@
 .mdk nav button{flex:1 1 110px;display:grid;place-items:center;gap:.6rem;padding:.8rem;background:#fff;color:#321517;border:2px solid #e7dac8}
 .mdk nav img{width:86px;height:55px;object-fit:contain;background:white;border-radius:.65rem;padding:.25rem}
 .mdk nav button[aria-pressed=true]{color:white;border-color:#a61821}
+
+.mdk .mdk-step { color:#ffdb8c; font-weight:800 }
+.mdk .mdk-find { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin-top:.6rem }
+.mdk-find label { display:grid; flex:1 1 205px; gap:5px; font-weight:800; min-width:0 }
+.mdk-find label:first-child { flex-grow:2 }
+.mdk-find :is(input,select) {
+  font:inherit; font-weight:500; font-size:max(1rem,1em); color:#261811; background:white;
+  border:1px solid #998070; border-radius:14px; min-height:56px; width:100%; min-width:0; padding:.6rem .9rem;
+}
+.mdk :is(input,select,summary):focus-visible { outline:3px solid #076581; outline-offset:3px }
+.mdk-filter-status,.mdk-filter-status label { display:flex; align-items:center; gap:10px }
+.mdk-filter-status { flex-wrap:wrap; justify-content:space-between; margin-top:12px; color:#594738 }
+.mdk-filter-status label { min-height:48px; cursor:pointer }
+.mdk-filter-status input { width:24px; height:24px; accent-color:#951018 }
+.mdk .mdk-grid button { min-width:0; scroll-margin-block:20px 150px }
+.mdk .mdk-grid button:disabled { opacity:1; color:#625b53; background:#eee9e1 }
+.mdk .mdk-grid button:disabled b { color:#625b53 }
+.mdk .mdk-actions button { flex:1 1 190px }
+.mdk .mdk-body { padding-bottom:calc(11rem + var(--md-mobile-safe-bottom, 0px)) }
+.mdk footer { padding-bottom:calc(12px + var(--md-mobile-safe-bottom,0px)) }
+.mdk-cover input { max-width:100%; font-size:18px }
+@media(max-width:580px){
+  .mdk .mdk-step { display:none }
+  .mdk nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+  .mdk nav button { padding:.45rem .25rem; font-size:14px; min-width:0 }
+  .mdk nav img { max-width:100%; height:42px }
+  .mdk footer button { width:100%; padding:1rem .6rem }
+}
+@media(max-height:650px){
+  .mdk header { padding-block:8px }
+  .mdk .mdk-body { padding-top:12px }
+  .mdk h1 { font-size:clamp(2rem,3vw,3rem); margin-bottom:4px }
+  .mdk nav button { padding:.4rem; gap:.2rem }
+  .mdk nav img { height:42px }
+  .mdk footer button { padding:12px 22px; font-size:20px }
+}
+.mdk .mdk-find, .mdk .mdk-filter-status { color-scheme:light }

@@ -4,11 +4,13 @@ import { styles } from "./theme";
 
 export function Button({
   title,
+  accessibilityLabel,
   onPress,
   disabled = false,
   secondary = false,
 }: {
   title: string;
+  accessibilityLabel?: string;
   onPress(): void;
   disabled?: boolean;
   secondary?: boolean;
@@ -16,6 +18,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}

@@ -149,6 +149,7 @@ export function LaunchMenuBrowser({
   const [checkingPostcode, setCheckingPostcode] = useState(false);
   const postcodeGeneration = useRef(0);
   const focusMenusAfterTiming = useRef(false);
+  const focusNextStep = useRef(false);
   const brandSelectorRef = useRef<HTMLElement>(null);
   useEffect(() => () => { postcodeGeneration.current += 1; }, []);
   const [orderMethod, setOrderMethod] = useState<OrderMethod | null>(null);
@@ -219,9 +220,23 @@ export function LaunchMenuBrowser({
   useEffect(() => {
     if (menuReady && focusMenusAfterTiming.current) {
       focusMenusAfterTiming.current = false;
-      (document.getElementById("family-deck") ?? brandSelectorRef.current)?.focus({ preventScroll: true });
+      const target = brandSelectorRef.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "start", behavior: "instant" });
     }
   }, [menuReady]);
+  // Move only on explicit choices. Background stock and kitchen checks
+  // must not move a customer who is reading or entering a postcode.
+  useEffect(() => {
+    if (!focusNextStep.current || !orderMethod || editingMethod) return;
+    const target = menuReady ? brandSelectorRef.current : document.getElementById(
+      orderMethod === "delivery" && !methodReady ? "order-postcode" : "order-timing",
+    );
+    if (!target) return;
+    focusNextStep.current = false;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [orderMethod, methodReady, menuReady, editingMethod]);
   useEffect(() => {
     if (!deliveryLive && orderMethod === "delivery") {
       postcodeGeneration.current += 1;
@@ -261,7 +276,7 @@ export function LaunchMenuBrowser({
       if (generation !== postcodeGeneration.current) return;
       const area = parseDeliveryAreaReadback(result, postcode);
       if (!area) throw new Error("Invalid delivery coverage response.");
-      if (area.eligible) { setVerifiedPostcode(postcode); setEditingPostcode(false); }
+      if (area.eligible) { focusNextStep.current = true; setVerifiedPostcode(postcode); setEditingPostcode(false); }
       else setPostcodeIssue(deliveryAreaRejectionMessage(area.distanceMetres));
     } catch { if (generation === postcodeGeneration.current) setPostcodeIssue("Unable to check your postcode. Please try again."); }
     finally { if (generation === postcodeGeneration.current) setCheckingPostcode(false); }
@@ -270,6 +285,7 @@ export function LaunchMenuBrowser({
     if (method === "delivery" && !deliveryLive) return;
     postcodeGeneration.current += 1;
     setCheckingPostcode(false);
+    focusNextStep.current = true;
     if (method !== orderMethod) {
       restoreTime.current=false;
       setLater("");
@@ -288,6 +304,7 @@ export function LaunchMenuBrowser({
   function restartOrderPreferences() {
     postcodeGeneration.current += 1;
     focusMenusAfterTiming.current = false;
+    focusNextStep.current = false;
     setCheckingPostcode(false);
     restoreTime.current=false;
     setLater("");
@@ -618,6 +635,9 @@ export function LaunchMenuBrowser({
   const activeSection = brand?.sections.some((section) => section.id === requestedSectionId)
     ? requestedSectionId
     : undefined;
+  const menuSections = (brand?.sections ?? []).filter((section) =>
+    section.id === activeSection || section.items.some((item) => item.available !== false),
+  );
   const query = search.trim();
   const sections = (brand?.sections ?? [])
     .filter((section) => !!query || !activeSection || section.id === activeSection)
@@ -775,21 +795,33 @@ export function LaunchMenuBrowser({
             />}
           </span>
         </div>
+        {brand && (
+          <ol className="lm-journey" aria-label="Order progress">
+            {["Order type", "Time", "Menu", "Checkout"].map((label, index) => {
+              const step = !methodReady || editingMethod || editingPostcode ? 0 : menuReady ? 2 : 1;
+              return (
+                <li key={label} aria-current={step === index ? "step" : undefined} data-done={index < step}>
+                  <span aria-hidden="true">{index < step ? "✓" : index + 1}</span>{label}
+                </li>
+              );
+            })}
+          </ol>
+        )}
         {!brand && !menuReady ? menuPreview : <>
         <section
-          id="order-options" tabIndex={-1}
+          id="order-options" tabIndex={-1} data-chosen={!!orderMethod && !editingMethod}
           className="lm-order-gate scroll-mt-28"
           aria-label="Choose how to receive your order"
           aria-busy={!orderContextReady}
           data-order-flow="progressive-v1"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h1 className="text-xl font-bold">1. How would you like your order?</h1>
+            <h1 className="text-xl font-bold">{orderMethod && !editingMethod ? "Order type" : "How would you like your order?"}</h1>
             {!menuReady && <a href="#browse-menu" className="lm-order-edit inline-flex min-h-11 items-center">Browse menus ↓</a>}
             {orderMethod && <button type="button" className="lm-order-edit" onClick={restartOrderPreferences}>Choose again</button>}
           </div>
           {orderMethod && !editingMethod ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{orderMethod === "delivery" ? "Delivery" : orderMethod === "pickup" ? "Pickup · Luton kitchen" : "Kerbside · Luton kitchen"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingMethod(true)}>Edit order type</button></div> : <>
-          <p className="mt-1 text-sm">{hold ? deliveryHoldNotice : "Browse below any time. To add items, choose an order type and time first."}</p>
+          <p className="mt-1 text-sm">{hold ? deliveryHoldNotice : "Choose a type and time to start adding dishes."}</p>
           <p className="mt-1 text-sm font-semibold">No minimum for Click &amp; Collect or kerbside.</p>
           <p className="mt-1 text-sm">Last orders on opening days · Delivery 10:15 pm · Click &amp; Collect and kerbside 11 pm (UK time)</p>
           {timingChecked && advanceDay && <p role="status" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-950">Closed for immediate orders. Pre-order for {advanceDay} · Click &amp; Collect or kerbside. Choose your time before paying.</p>}
@@ -812,8 +844,8 @@ export function LaunchMenuBrowser({
           </div>
           </>}
         </section>
-        {!hold && !editingMethod && orderMethod === "delivery" && <section className="lm-order-gate lm-order-step" aria-label="Check delivery postcode">
-          <h2 className="text-xl font-bold">2. Where are we delivering?</h2>
+        {!hold && !editingMethod && orderMethod === "delivery" && <section id="order-postcode" tabIndex={-1} className="lm-order-gate lm-order-step scroll-mt-28" aria-label="Check delivery postcode">
+          <h2 className="text-xl font-bold">Where are we delivering?</h2>
 
           {!collectionPaused && !deliveryLive && <p role="status" className="mt-2 text-sm">{deliveryReason || "Delivery is not currently confirmed available."} Choose pickup or kerbside, or check back later.</p>}
           {methodReady && !editingPostcode ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{verifiedPostcode} · Delivery area confirmed</p><button type="button" className="lm-order-edit" onClick={() => setEditingPostcode(true)}>Edit postcode</button></div> : <>
@@ -827,9 +859,9 @@ export function LaunchMenuBrowser({
           </>}
           {methodReady && <p role="status" className="mt-2 text-sm">Final eligibility and minimum order are checked at checkout.</p>}
         </section>}
-        {!editingMethod && !editingPostcode && methodReady && <section id="order-timing" tabIndex={-1} className="lm-order-gate lm-order-step scroll-mt-28" aria-label="Choose order timing">
-          <h2 className="text-xl font-bold">When would you like your order?</h2>
-          <p className="mt-1 text-sm">Luton kitchen · subject to current availability.</p>
+        {!editingMethod && !editingPostcode && methodReady && <section id="order-timing" tabIndex={-1} data-chosen={confirmedTime && !editingTiming} className="lm-order-gate lm-order-step scroll-mt-28" aria-label="Choose order timing">
+          <h2 className="text-xl font-bold">{confirmedTime && !editingTiming ? "Order time" : "When would you like your order?"}</h2>
+          {(!confirmedTime || editingTiming) && <p className="mt-1 text-sm">Luton kitchen · subject to current availability.</p>}
           {confirmedTime && !editingTiming ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{later ? scheduledDateLabel(later)+" at " + scheduledTimeLabel(later) + " UK time" : "As soon as possible"}</p><button type="button" className="lm-order-edit" onClick={() => setEditingTiming(true)}>Edit timing</button></div> : <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {!advanceDay && <button type="button" aria-pressed={timingConfirmed && !later} className="lm-order-method lm-order-timing" onClick={()=>confirmTiming()}><strong className="block">As soon as possible</strong><small>Continue to the menus</small></button>}
             {slots.length>0 && <label className="lm-order-method lm-order-timing">
@@ -851,7 +883,7 @@ export function LaunchMenuBrowser({
             onBrand={id => { void navigate({ to: "/menus/$brandId", params: {brandId:id}, search:{}, resetScroll:false }); }} canChoose={timingChecked && (!collectionPaused || deliveryLive)} />
         </> : <div id="browse-menu" tabIndex={-1}>{publicMenu.message}</div>)}
         </>}
-        <div data-order-menu="progressive-v1" hidden={!menuReady} inert={!menuReady}>
+        <div id={menuReady ? "browse-menu" : undefined} className="scroll-mt-28" data-order-menu="progressive-v1" hidden={!menuReady} inert={!menuReady}>
         <div className="lm-group-entry" hidden={!!advanceDay}>
           <p>
             <strong>Ordering together?</strong>{" "}
@@ -949,7 +981,7 @@ export function LaunchMenuBrowser({
                 const entry = getLaunchMenuBrand(id, catalogue);
                 return entry ? [{ id: entry.id, name: entry.name }] : [];
               })}
-              sections={brand.sections.map((entry) => ({ id: entry.id, name: entry.title }))}
+              sections={menuSections.map((entry) => ({ id: entry.id, name: entry.title }))}
               activeSection={activeSection}
               search={search}
               count={visibleCount}
@@ -998,7 +1030,7 @@ export function LaunchMenuBrowser({
               >
                 All items
               </button>
-              {brand.sections.map((section) => (
+              {menuSections.map((section) => (
                 <button
                   key={section.id}
                   type="button"

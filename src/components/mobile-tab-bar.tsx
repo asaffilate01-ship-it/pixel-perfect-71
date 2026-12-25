@@ -84,12 +84,12 @@ export function MobileTabBar() {
               to="/menus"
               aria-label="Click Here to Order — browse MealDeck menus"
               aria-current={dealActive ? "page" : undefined}
-              className={`relative -mt-8 flex h-20 w-[70px] shrink-0 flex-col items-center justify-center rounded-lg border border-ink/15 bg-paper px-2 shadow-xl transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100 sm:w-[80px] ${
+              className={`relative self-center flex h-[64px] w-[70px] shrink-0 flex-col items-center justify-center rounded-2xl border border-ink/15 bg-paper px-2 shadow-xl transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100 sm:w-[80px] ${
                 dealActive ? "ring-2 ring-primary/50" : ""
               }`}
             >
-              <span className="pointer-events-none absolute inset-1 rounded-[6px] border-[1.5px] border-primary/70" />
-              <span className="flex flex-col items-center gap-0.5 text-center font-display text-[12px] font-extrabold leading-tight text-ink sm:text-[13px]">
+              <span className="pointer-events-none absolute inset-1 rounded-xl border-[1.5px] border-primary/70" />
+              <span className="flex flex-col items-center text-center font-display text-[12px] font-extrabold leading-tight text-ink sm:text-[13px]">
                 <span>Click</span>
                 <span>Here to</span>
                 <span className="text-[15px] font-black leading-tight sm:text-[17px]">Order</span>
