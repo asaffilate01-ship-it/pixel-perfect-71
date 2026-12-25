@@ -83,19 +83,34 @@ export function parseLaunchCheckoutGroup(
   }
 }
 
-export function prepareLaunchCheckout(picks: LaunchMenuPick[], timed?: TimedLaunchBasket) {
+export function prepareLaunchCheckout(
+  picks: LaunchMenuPick[],
+  timed?: TimedLaunchBasket,
+  claimKey?: string,
+) {
   const safe = timed ? expireTimedLaunchBasket(timed) : null;
   if (safe && encodeLaunchPicks(safe.picks) !== encodeLaunchPicks(picks))
     throw new Error(LAUNCH_BASKET_EXPIRY_NOTICE);
   current = encodeLaunchPicks(picks);
   currentGroup = null;
   currentTimed = safe ? encodeTimedLaunchBasket(safe) : null;
+  if (claimKey !== undefined) {
+    if (!currentTimed) throw new Error("Missing counter basket.");
+    currentTimed = JSON.stringify({
+      ...JSON.parse(currentTimed),
+      claimKey: z.uuid().parse(claimKey),
+    });
+  }
   try {
     sessionStorage.removeItem(CHECKOUT_GROUP_HANDOFF_KEY);
     sessionStorage.setItem(CHECKOUT_BASKET_HANDOFF_KEY, current);
     if (currentTimed) sessionStorage.setItem(CHECKOUT_TIMED_BASKET_KEY, currentTimed);
     else sessionStorage.removeItem(CHECKOUT_TIMED_BASKET_KEY);
   } catch {
+    if (claimKey) {
+      clearLaunchCheckoutTransfer();
+      throw new Error("Counter recovery requires tab storage.");
+    }
     /* Memory remains; no expiry is extended when storage is blocked. */
   }
 }
@@ -137,6 +152,7 @@ export type LaunchCheckoutTransfer = {
   picks: LaunchMenuPick[];
   group: LaunchCheckoutGroup | null;
   issue: string | null;
+  claimKey?: string;
 };
 
 /** Group restoration is all-or-nothing; it must never become a partial personal basket. */
@@ -184,10 +200,19 @@ export function readLaunchCheckoutTransfer(expectGroup = false): LaunchCheckoutT
         (saved as Record<string, unknown>)["basket"] !== raw
       )
         return { picks: [], group: null, issue: LAUNCH_BASKET_EXPIRY_NOTICE };
+      const claimKey = z
+        .uuid()
+        .optional()
+        .parse((saved as Record<string, unknown>)["claimKey"]);
       const picks = decodeTimedLaunchBasket(timedRaw).picks;
       if (encodeLaunchPicks(picks) !== raw)
-        return { picks, group: null, issue: LAUNCH_BASKET_EXPIRY_NOTICE };
-      return { picks, group: null, issue: null };
+        return {
+          picks,
+          group: null,
+          issue: LAUNCH_BASKET_EXPIRY_NOTICE,
+          ...(claimKey ? { claimKey } : {}),
+        };
+      return { picks, group: null, issue: null, ...(claimKey ? { claimKey } : {}) };
     } catch {
       return { picks: [], group: null, issue: LAUNCH_BASKET_EXPIRY_NOTICE };
     }

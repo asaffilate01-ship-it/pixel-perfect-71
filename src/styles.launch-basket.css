@@ -676,3 +676,29 @@
     transition: none;
   }
 }
+
+.lm-basket-scroll .lm-basket-plan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: calc(100% - 32px);
+  margin: 4px 16px 10px;
+  min-height: 48px;
+  padding: 10px 14px;
+  text-align: left;
+  background: #fff2df;
+  border: 1px solid #ebcfab;
+  border-radius: 14px;
+  color: #352619;
+  font-size: 14px;
+}
+.lm-basket-plan strong {
+  display: block;
+  font-size: 16px;
+}
+.lm-basket-plan u {
+  font-weight: 700;
+  color: #94151a;
+  text-underline-offset: 3px;
+}

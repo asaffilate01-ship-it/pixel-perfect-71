@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { TerminalApi } from "./api/client";
@@ -43,6 +43,9 @@ export function SaleComposer({
 }) {
   const [catalogue, setCatalogue] = useState<MenuCatalogue | null>(null);
   const [menuCurrent, setMenuCurrent] = useState(false);
+  const scroll = useRef<ScrollView>(null);
+  const basketTop = useRef(0);
+  const [query, setQuery] = useState("");
   const [brandId, setBrandId] = useState("");
   const [selected, setSelected] = useState<{ brand: LaunchMenuBrand; item: LaunchMenuItem } | null>(
     null,
@@ -84,6 +87,16 @@ export function SaleComposer({
     if (visible) void loadMenu();
   }, [visible, loadMenu]);
   const brand = catalogue?.brands.find((entry) => entry.id === brandId);
+  const term = query.trim().toLowerCase();
+  const sections = brand?.sections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) =>
+        (section.title + " " + item.name).toLowerCase().includes(term),
+      ),
+    }))
+    .filter((section) => section.items.length);
+  const count = picks.reduce((sum, pick) => sum + pick.quantity, 0);
   const missing = selected
     ? missingLaunchChoices(selected.brand, selected.item, selections, cross)
     : [];
@@ -158,7 +171,14 @@ export function SaleComposer({
       }}
     >
       <SafeAreaView style={styles.modal}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={scroll}
+          key={selected ? "customise" : "menu"}
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+        >
           <Text style={styles.title}>{selected ? selected.item.name : "New staff sale"}</Text>
           <Button
             secondary
@@ -311,6 +331,7 @@ export function SaleComposer({
                 <Button
                   secondary
                   title="−"
+                  accessibilityLabel="Decrease item quantity"
                   disabled={quantity <= 1}
                   onPress={() => setQuantity((value) => value - 1)}
                 />
@@ -318,6 +339,7 @@ export function SaleComposer({
                 <Button
                   secondary
                   title="+"
+                  accessibilityLabel="Increase item quantity"
                   disabled={quantity >= 20}
                   onPress={() => setQuantity((value) => value + 1)}
                 />
@@ -365,6 +387,14 @@ export function SaleComposer({
             catalogue && (
               <>
                 <Notice>{catalogue.notice}</Notice>
+                {!!count && (
+                  <Button
+                    title={"Review basket (" + count + ")"}
+                    onPress={() =>
+                      scroll.current?.scrollTo({ y: basketTop.current, animated: true })
+                    }
+                  />
+                )}
                 <View style={styles.wrap}>
                   {catalogue.brands.map((entry) => (
                     <Pressable
@@ -372,128 +402,165 @@ export function SaleComposer({
                       accessibilityState={{ selected: entry.id === brandId }}
                       key={entry.id}
                       style={[styles.chip, entry.id === brandId && styles.selected]}
-                      onPress={() => setBrandId(entry.id)}
+                      onPress={() => {
+                        setBrandId(entry.id);
+                        setQuery("");
+                      }}
                     >
                       <Text style={styles.label}>{entry.name}</Text>
                     </Pressable>
                   ))}
                 </View>
-                {brand?.sections.map((section) => (
-                  <Card key={section.id}>
-                    <Text style={styles.heading}>{section.title}</Text>
-                    {section.items.map((item) => (
-                      <Button
-                        secondary
-                        key={item.id}
-                        disabled={
-                          busy ||
-                          !menuCurrent ||
-                          item.available === false ||
-                          item.pricePence === null
-                        }
-                        title={
-                          item.name +
-                          (item.pricePence !== null
-                            ? " · " + (item.priceVariants ? "from " : "") + money(item.pricePence)
-                            : "")
-                        }
-                        onPress={() => {
-                          setSelected({ brand, item });
-                          setSelections({});
-                          setCross([]);
-                          setQuantity(1);
-                          setMessage("");
-                        }}
-                      />
-                    ))}
-                  </Card>
-                ))}
-                <Card>
-                  <Text style={styles.heading}>
-                    Sale basket · {picks.reduce((sum, pick) => sum + pick.quantity, 0)} selections
-                  </Text>
-                  {!picks.length && (
-                    <Text style={styles.body}>Choose dishes from any of the five brands.</Text>
-                  )}
-                  {picks.map((pick) => {
-                    const found = findLaunchMenuItem(pick.brandId, pick.itemId, catalogue.brands);
-                    if (!found)
+                <TextInput
+                  style={styles.input}
+                  accessibilityLabel="Search this menu by dish or category"
+                  placeholder="Search this menu"
+                  value={query}
+                  onChangeText={setQuery}
+                  autoCorrect={false}
+                  returnKeyType="search"
+                  maxLength={80}
+                />
+                {!!query && <Button secondary title="Clear search" onPress={() => setQuery("")} />}
+                {brand && !sections?.length && (
+                  <Notice>No dishes found. Try another search or choose another brand.</Notice>
+                )}
+                {brand &&
+                  sections?.map((section) => (
+                    <Card key={section.id}>
+                      <Text style={styles.heading}>{section.title}</Text>
+                      {section.items.map((item) => (
+                        <Button
+                          secondary
+                          key={item.id}
+                          disabled={
+                            busy ||
+                            !menuCurrent ||
+                            item.available === false ||
+                            item.pricePence === null
+                          }
+                          title={
+                            item.name +
+                            (item.pricePence !== null
+                              ? " · " + (item.priceVariants ? "from " : "") + money(item.pricePence)
+                              : "")
+                          }
+                          onPress={() => {
+                            setSelected({ brand, item });
+                            setSelections({});
+                            setCross([]);
+                            setQuantity(1);
+                            setMessage("");
+                          }}
+                        />
+                      ))}
+                    </Card>
+                  ))}
+                <View
+                  onLayout={(event) => {
+                    basketTop.current = event.nativeEvent.layout.y;
+                  }}
+                >
+                  <Card>
+                    <Text style={styles.heading}>Sale basket · {count} selections</Text>
+                    {!picks.length && (
+                      <Text style={styles.body}>Choose dishes from any of the five brands.</Text>
+                    )}
+                    {picks.map((pick, index) => {
+                      const found = findLaunchMenuItem(pick.brandId, pick.itemId, catalogue.brands);
+                      if (!found)
+                        return (
+                          <View key={pick.key} style={{ gap: 8 }}>
+                            <Text style={styles.label}>
+                              {pick.quantity} × Saved item unavailable
+                            </Text>
+                            <Text style={styles.small}>
+                              This item is no longer in the current menu.
+                            </Text>
+                            <Button
+                              secondary
+                              title="Remove unavailable item"
+                              disabled={busy}
+                              onPress={() => setPicks(setLaunchPickQuantity(picks, pick.key, 0))}
+                            />
+                          </View>
+                        );
+                      const choices = [
+                        ...launchSelectionLabels(
+                          found.brand,
+                          found.item,
+                          pick.selections,
+                          pick.crossSelections,
+                        ),
+                        ...launchCrossSelectionSummaries(
+                          found.brand,
+                          found.item,
+                          pick.selections,
+                          pick.crossSelections ?? [],
+                          catalogue.brands,
+                        ).map((choice) => choice.label),
+                      ];
+                      const price = launchMenuPickDisplayPrice(
+                        pick,
+                        catalogue.brands,
+                      ).itemsSubtotalPence;
                       return (
                         <View key={pick.key} style={{ gap: 8 }}>
-                          <Text style={styles.label}>{pick.quantity} × Saved item unavailable</Text>
-                          <Text style={styles.small}>
-                            This item is no longer in the current menu.
+                          <Text style={styles.label}>
+                            {pick.quantity} × {found.item.name}
                           </Text>
-                          <Button
-                            secondary
-                            title="Remove unavailable item"
-                            disabled={busy}
-                            onPress={() => setPicks(setLaunchPickQuantity(picks, pick.key, 0))}
-                          />
+                          {!!choices.length && (
+                            <Text style={styles.small}>{choices.join(" · ")}</Text>
+                          )}
+                          <View style={styles.row}>
+                            <Button
+                              secondary
+                              disabled={busy}
+                              accessibilityLabel={
+                                (pick.quantity === 1 ? "Remove " : "Decrease ") +
+                                found.item.name +
+                                ", line " +
+                                (index + 1)
+                              }
+                              title={pick.quantity === 1 ? "Remove" : "−"}
+                              onPress={() =>
+                                setPicks(setLaunchPickQuantity(picks, pick.key, pick.quantity - 1))
+                              }
+                            />
+                            <Text style={styles.body}>
+                              {price === null ? "Check kitchen total" : money(price)}
+                            </Text>
+                            <Button
+                              secondary
+                              title="+"
+                              accessibilityLabel={
+                                "Increase " + found.item.name + ", line " + (index + 1)
+                              }
+                              disabled={
+                                busy || !menuCurrent || price === null || pick.quantity >= 20
+                              }
+                              onPress={() =>
+                                setPicks(setLaunchPickQuantity(picks, pick.key, pick.quantity + 1))
+                              }
+                            />
+                          </View>
+                          <View style={styles.separator} />
                         </View>
                       );
-                    const choices = [
-                      ...launchSelectionLabels(
-                        found.brand,
-                        found.item,
-                        pick.selections,
-                        pick.crossSelections,
-                      ),
-                      ...launchCrossSelectionSummaries(
-                        found.brand,
-                        found.item,
-                        pick.selections,
-                        pick.crossSelections ?? [],
-                        catalogue.brands,
-                      ).map((choice) => choice.label),
-                    ];
-                    const price = launchMenuPickDisplayPrice(
-                      pick,
-                      catalogue.brands,
-                    ).itemsSubtotalPence;
-                    return (
-                      <View key={pick.key} style={{ gap: 8 }}>
-                        <Text style={styles.label}>
-                          {pick.quantity} × {found.item.name}
-                        </Text>
-                        {!!choices.length && (
-                          <Text style={styles.small}>{choices.join(" · ")}</Text>
-                        )}
-                        <View style={styles.row}>
-                          <Button
-                            secondary
-                            title={pick.quantity === 1 ? "Remove" : "−"}
-                            onPress={() =>
-                              setPicks(setLaunchPickQuantity(picks, pick.key, pick.quantity - 1))
-                            }
-                          />
-                          <Text style={styles.body}>
-                            {price === null ? "Check kitchen total" : money(price)}
-                          </Text>
-                          <Button
-                            secondary
-                            title="+"
-                            disabled={busy || !menuCurrent || price === null || pick.quantity >= 20}
-                            onPress={() =>
-                              setPicks(setLaunchPickQuantity(picks, pick.key, pick.quantity + 1))
-                            }
-                          />
-                        </View>
-                        <View style={styles.separator} />
-                      </View>
-                    );
-                  })}
-                  {!!picks.length && (
-                    <Button
-                      secondary
-                      title="Clear this basket"
-                      onPress={() => {
-                        setPicks([]);
-                        setSeparate(false);
-                      }}
-                    />
-                  )}
-                </Card>
+                    })}
+                    {!!picks.length && (
+                      <Button
+                        secondary
+                        title="Clear this basket"
+                        disabled={busy}
+                        onPress={() => {
+                          setPicks([]);
+                          setSeparate(false);
+                        }}
+                      />
+                    )}
+                  </Card>
+                </View>
                 <Card>
                   <Text style={styles.heading}>Collection and packing</Text>
                   <View style={styles.wrap}>

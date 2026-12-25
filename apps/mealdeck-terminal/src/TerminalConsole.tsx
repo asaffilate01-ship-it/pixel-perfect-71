@@ -257,7 +257,12 @@ export function TerminalConsole({
   const amount = payment.order?.remainingPence ?? payment.quote?.totalPence ?? 0;
   return (
     <>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         <Card>
           <View style={styles.row}>
             <Text style={styles.heading}>{config?.kitchen.name ?? "Checking kitchen access"}</Text>
@@ -388,7 +393,9 @@ export function TerminalConsole({
           {!!payment.order && (
             <>
               <Text style={styles.body}>
-                {payment.order.orderNumber ? `Order ${payment.order.orderNumber}` : `Reference ${payment.order.orderId}`}
+                {payment.order.orderNumber
+                  ? `Order ${payment.order.orderNumber}`
+                  : `Reference ${payment.order.orderId}`}
               </Text>
               {!!payment.order.handoffCode && (
                 <Text style={styles.small}>Collection code {payment.order.handoffCode}</Text>
@@ -561,7 +568,11 @@ export function TerminalConsole({
         onRequestClose={() => setEducationFallback(false)}
       >
         <SafeAreaView style={styles.screen}>
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView
+            automaticallyAdjustKeyboardInsets
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={styles.content}
+          >
             <Text style={styles.title}>How to Tap on iPhone</Text>
             <Card>
               <Text style={styles.body}>

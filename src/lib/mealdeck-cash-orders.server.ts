@@ -1,3 +1,4 @@
+import { counterConflict, counterPayment, counterSource } from "./counter-payment.server";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { cashOrderSchema, cashQuoteSchema } from "./mealdeck-cash-orders";
@@ -31,8 +32,16 @@ const cashInput = z.union([
   checkoutQuoteInput.extend({
     ...scopeFields,
     fulfilment: z.literal("pickup"),
+    walkInId: z.uuid().optional(),
+    counter: counterSource.optional(),
     customerName: z.string(),
     customerPhone: z.string(),
+  }),
+  z.strictObject({
+    ...scopeFields,
+    action: z.literal("reserve"),
+    quoteId: z.uuid(),
+    attemptId: z.uuid(),
   }),
   z.strictObject({
     ...scopeFields,
@@ -177,7 +186,28 @@ export async function handleCashOrdersRequest(
       p_location: clients.config.locationId,
     };
     const respond = (value: unknown) => Response.json(value, { headers: PAYMENT_NO_STORE });
+    if (input.action === "reserve") {
+      requireNewCashAdmission(env);
+      if (env["MEALDECK_COUNTER_ENABLED"] !== "true") throw counterConflict();
+      return respond(
+        await counterPayment(
+          clients.service,
+          clients.config,
+          { staff: actor },
+          {
+            action: "reserve",
+            quoteId: input.quoteId,
+            attemptId: input.attemptId,
+          },
+        ),
+      );
+    }
     if (input.action === "quote") {
+      const enabled = env["MEALDECK_COUNTER_ENABLED"] === "true";
+      if (input.counter && (!enabled || input.walkInId)) throw counterConflict();
+      // Keep ordinary walk-in service independent when transfers are off.
+      const source =
+        input.counter ?? (enabled && input.walkInId ? { draftId: input.walkInId } : null);
       requireNewCashAdmission(env);
       const customerName = normalizeCustomerName(input.customerName);
       const customerPhone = normalizeCustomerPhone(input.customerPhone);
@@ -233,7 +263,19 @@ export async function handleCashOrdersRequest(
           "The kitchen total or customer details could not be verified. Review the order again.",
           502,
         );
-      return respond({ quote: quote.data });
+      const binding = source
+        ? await counterPayment(
+            clients.service,
+            clients.config,
+            { staff: actor },
+            {
+              action: "attach",
+              quoteId: quote.data.quoteId,
+              ...source,
+            },
+          )
+        : {};
+      return respond({ quote: quote.data, ...binding });
     }
     const args = { ...scope, p_quote: input.quoteId, p_attempt: input.attemptId };
     if (input.action === "cancel") {

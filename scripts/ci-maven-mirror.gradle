@@ -1,0 +1,19 @@
+// CI fallback for Maven Central rate limiting. Keep all declared repository
+// filters, the plugin portal, Google Android and vendor repositories intact.
+// https://docs.cloud.google.com/docs/buildpacks/java#google_cloud_hosted_maven_central_mirror
+def centralMirror = { repos ->
+    repos.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).all { repo ->
+        if (repo.url?.host == 'repo.maven.apache.org' && repo.url.path in ['/maven2', '/maven2/']) {
+            repo.setUrl('https://maven-central.storage-download.googleapis.com/maven2/')
+        }
+    }
+}
+gradle.beforeSettings { settings ->
+    centralMirror(settings.pluginManagement.repositories)
+    centralMirror(settings.dependencyResolutionManagement.repositories)
+    centralMirror(settings.buildscript.repositories)
+}
+gradle.beforeProject { project ->
+    centralMirror(project.buildscript.repositories)
+    centralMirror(project.repositories)
+}

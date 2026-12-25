@@ -134,6 +134,13 @@
       "when": 1798114000707,
       "tag": "0018_verify_counter_and_service_brief",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798128000000,
+      "tag": "0019_counter_payments",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,6 @@
+import { auditMenuLinks } from "./audit-menu-links.mjs";
+import { auditMobileCheckout } from "./audit-mobile-checkout.mjs";
+import { auditOrderDevices } from "./audit-order-devices.mjs";
 /** Isolated browser QA, never a production browser, customer session or payment test. */
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -17,6 +20,7 @@ const profiles = [
   { name: "small-mobile", width: 320, height: 568, touch: true },
   { name: "mobile", width: 390, height: 844, touch: true },
   { name: "tablet-portrait", width: 768, height: 1024, touch: true },
+  { name: "tablet-medium", width: 912, height: 1190, touch: true },
   { name: "tablet-landscape", width: 1180, height: 600, touch: true },
   { name: "compact-desktop", width: 1280, height: 800, touch: false },
   { name: "desktop", width: 1440, height: 900, touch: false },
@@ -137,6 +141,7 @@ async function assertOrderContrast(section) {
 async function progressiveOrdering(page) {
   const gate = page.locator('[data-order-flow="progressive-v1"]');
   const menu = page.locator('[data-order-menu="progressive-v1"]');
+  const step = page.locator('.lm-journey [aria-current="step"]');
   const timing = page.getByRole("region", { name: "Choose order timing" });
   await gate.waitFor({ state: "visible" });
   const reset = gate.getByRole("button", { name: "Choose again", exact: true });
@@ -155,11 +160,17 @@ async function progressiveOrdering(page) {
     await choice.click();
     try { await timing.waitFor({ state: "visible" }); }
     catch (error) { throw new Error(method + " first click did not open order timing: " + (error instanceof Error ? error.message : String(error))); }
+    assert.match(await step.innerText(), /Time/i);
     await assertOrderContrast(gate);
     await assertOrderContrast(timing);
     assert.equal(await menu.isVisible(), false);
     await timing.getByRole("button", { name: /^As soon as possible/ }).click();
     await menu.waitFor({ state: "visible" });
+    assert.match(await step.innerText(), /Menu/i);
+    await waitFor(() => page.locator("#launch-brand-selector").evaluate(el => {
+      const top = el.getBoundingClientRect().top;
+      return top >= 0 && top < innerHeight;
+    }), "Confirming the time should bring the menu into view");
     await assertOrderContrast(timing);
     assert.equal(await menu.getAttribute("inert"), null);
     await gate.getByRole("button", { name: "Choose again", exact: true }).click();
@@ -206,6 +217,10 @@ async function auditPage(page, route, profile, engine) {
     assert.equal(await page.locator(".md-skip-link").getAttribute("href"), "#mealdeck-main");
     if (route.name === "home") {
       await navigation(page, profile);
+      const apps = page.locator(".md-footer-apps-logos a");
+      assert.deepEqual((await apps.allTextContents()).map(name => name.trim()).sort(),
+        ["Deliveroo", "Just Eat", "Uber Eats"], "Restaurant links must remain readable without image hosting");
+      assert.equal(await page.locator(".md-member-popup").count(), 0, "Home order choices must stay clear");
       const entry = page.getByRole("region", { name: "Start your order" });
       await entry.waitFor({state:"visible"});
       await assertOrderContrast(entry);
@@ -235,6 +250,7 @@ async function auditPage(page, route, profile, engine) {
       }
       assert.equal(await page.getByRole("button",{name:/^As soon as possible/}).count(),0);
     }
+    if (route.name === "checkout" && profile.width <= 960) await auditMobileCheckout(page);
     if (route.name === "play") {
       const summary = page.locator(".md-playbook > summary");
       await summary.waitFor({state:"visible"});
@@ -288,6 +304,7 @@ async function auditPage(page, route, profile, engine) {
     entry.error = safeLabel(error instanceof Error ? error.message : error);
     try { await page.screenshot({ path: join(output, id + "-failure.png"), animations: "disabled" }); } catch {}
   }
+  if (entry.error) console.error(id, entry.error);
   results.push(entry);
   console.log(entry.structural.toUpperCase() + " " + id + " | accessibility rules: " + entry.accessibility.length + " | horizontal overflow: " + (entry.layout?.horizontalOverflow ?? "unknown"));
 }
@@ -316,7 +333,17 @@ for (const [engine, browserType, matrix] of [
       const page = await context.newPage();
       page.on("pageerror", error => diagnostics.push({ engine, profile: profile.name,
         route: new URL(page.url()).pathname, kind: safeLabel(error.name), message: safeLabel(error.message) }));
-      try { for (const route of routes) await auditPage(page, route, profile, engine); }
+      try {
+        for (const route of routes) await auditPage(page, route, profile, engine);
+        if (profile.name === "mobile") {
+          await auditOrderDevices(context, origin);
+          console.log("PASSED", engine, "kiosk search, basket review and kitchen ticket resizing");
+        }
+        if (profile.name === "mobile" || profile.name === "desktop") {
+          const count = await auditMenuLinks(context, origin);
+          console.log("PASSED", engine, profile.name, count, "previews, menu history, stock, terms and rapid location changes");
+        }
+      }
       finally { await context.close(); }
     }
   } finally { await browser.close(); }

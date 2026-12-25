@@ -6,6 +6,8 @@ import { orderNumberSchema } from "./mealdeck-order-number";
 export type CashScope = { tenantId: string; locationId: string };
 export type CashQuoteInput = {
   action: "quote";
+  walkInId?: string;
+  counter?: { claimKey: string } | { draftId: string };
   fulfilment: "pickup";
   picks: Omit<LaunchMenuPick, "key">[];
   packing: {
@@ -21,7 +23,7 @@ export type CashQuoteInput = {
 export type CashAction =
   | CashQuoteInput
   | { action: "confirm"; quoteId: string; attemptId: string; cashReceived: true }
-  | { action: "status" | "cancel"; quoteId: string; attemptId: string };
+  | { action: "status" | "cancel" | "reserve"; quoteId: string; attemptId: string };
 
 const pence = z.number().int().nonnegative().max(100_000_000);
 const instant = z.string().refine((value) => Number.isFinite(Date.parse(value)));
@@ -110,6 +112,8 @@ export const cashOrderSchema = z.object({
 export type CashOrder = z.infer<typeof cashOrderSchema>;
 export type CashResponse = {
   quote?: CashQuote;
+  attemptId?: string;
+  reserved?: true;
   order?: CashOrder | null;
   replayed?: boolean;
   cancelled?: boolean;
@@ -203,9 +207,24 @@ export async function requestCashOrderWithToken(
         (response.status >= 500 || !error.success || !knownRejections.has(error.data.error)),
     );
   }
+  if (body.action === "reserve") {
+    if (z.strictObject({ reserved: z.literal(true) }).safeParse(raw).success)
+      return { reserved: true };
+    throw new CashOrderError(
+      "unverified",
+      "Check this reservation before collecting cash.",
+      502,
+      true,
+    );
+  }
   const parsed =
     body.action === "quote"
-      ? z.object({ quote: cashQuoteSchema }).safeParse(raw)
+      ? z
+          .object({
+            quote: cashQuoteSchema,
+            attemptId: body.counter ? z.uuid() : z.uuid().optional(),
+          })
+          .safeParse(raw)
       : z
           .object({
             order: cashOrderSchema.nullable(),
@@ -237,7 +256,10 @@ export async function requestCashOrderWithToken(
     const { cancelled, ...result } = parsed.data;
     return { ...result, ...(cancelled === undefined ? {} : { cancelled }) };
   }
-  return parsed.data;
+  return {
+    quote: parsed.data.quote,
+    ...(parsed.data.attemptId ? { attemptId: parsed.data.attemptId } : {}),
+  };
 }
 
 export async function requestCashOrder(

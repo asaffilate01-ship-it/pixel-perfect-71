@@ -1,3 +1,4 @@
+import { counterConflict, counterPayment } from "./counter-payment.server";
 import { verifiedScheduledSlot, planScheduledCapacity, type ScheduledFulfilment } from "./mealdeck-scheduled-orders";
 import { permitted } from "./trading-clock";
 import { isMealDeckLutonClosedDayAt } from "./mealdeck-launch-schedule";
@@ -684,6 +685,25 @@ export async function handleOnlineCheckoutRequest(
           401,
         );
     }
+    const counterActor = customerId
+      ? { customer: customerId }
+      : { guestHash: guestTokenHash(guestToken!) };
+    if (action === "counter_recover") {
+      const recovery = z
+        .strictObject({
+          action: z.literal("counter_recover"),
+          quoteId: z.uuid(),
+          attemptId: z.uuid(),
+          claimKey: z.uuid(),
+        })
+        .safeParse(input);
+      if (!recovery.success) throw counterConflict();
+      const result = await counterPayment(clients.service, clients.config, counterActor, {
+        ...recovery.data,
+        action: "recover",
+      });
+      return Response.json(result, { headers: NO_STORE });
+    }
     // Receipt polling remains available if the operator closes ordering later.
     if (action === "receipt") {
       const parsed = checkoutReceiptInput.safeParse(input);
@@ -787,7 +807,14 @@ export async function handleOnlineCheckoutRequest(
         voucherHash = createHash("sha256").update(code).digest("hex");
         selectionInput = { ...rest, action: "quote" };
       }
-      const {basketSuggestions, ...cleanInput} = object(selectionInput);
+      const { basketSuggestions, counterClaim, ...cleanInput } = object(selectionInput);
+      if (
+        counterClaim !== undefined &&
+        (whatsapp ||
+          env["MEALDECK_COUNTER_ENABLED"] !== "true" ||
+          !z.uuid().safeParse(counterClaim).success)
+      )
+        throw counterConflict();
       if(advanceRequest) {
         if(typeof requested!=="string" || !status.scheduleTimes?.pickup?.includes(requested) ||
           !["pickup","curbside"].includes(String(cleanInput["fulfilment"])))
@@ -897,7 +924,15 @@ export async function handleOnlineCheckoutRequest(
           }).abortSignal(AbortSignal.timeout(800));
         } catch { /* Attribution is optional and never authorises payment. */ }
       }
-      return Response.json({ quote }, { headers: NO_STORE });
+      const binding =
+        counterClaim === undefined
+          ? {}
+          : await counterPayment(clients.service, clients.config, counterActor, {
+              action: "attach",
+              claimKey: z.uuid().parse(counterClaim),
+              quoteId: z.uuid().parse(quote["quoteId"]),
+            });
+      return Response.json({ quote, ...binding }, { headers: NO_STORE });
     }
     const {scheduledFor,...paymentInput}=object(input);
     if(scheduledFor!==undefined && (whatsapp || !status.scheduleTimes || !Object.keys(status.scheduleTimes).length || typeof scheduledFor!=="string" || scheduledFor.length>40))

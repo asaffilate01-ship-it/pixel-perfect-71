@@ -44,7 +44,12 @@ function StaffApp() {
           <TerminalConsole api={api} staffId={auth.session.user.id} onSignOut={auth.signOut} />
         </StripeTerminalProvider>
       ) : (
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+        >
           {auth.loading && (
             <Card>
               <ActivityIndicator color="#c9121d" />

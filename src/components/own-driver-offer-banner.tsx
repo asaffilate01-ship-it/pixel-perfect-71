@@ -22,7 +22,7 @@ const resumeAt = Date.parse(MUNCHBOX_CINEMA_SCHEDULE.endsAt);
 function TimedMarketingNotice({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [visible, setVisible] = useState(false);
-  const showOnThisPage = pathname === "/" || pathname === "/luton" || pathname === "/offers";
+  const showOnThisPage = pathname === "/luton" || pathname === "/offers";
 
   const [sessionKey, setSessionKey] = useState<string | null>(null);
   useEffect(() => {
@@ -170,7 +170,7 @@ export function OwnDriverOfferBanner() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // Do not mount the polling/entry-policy hooks on menus, checkout, or account
   // merely because the shared header renders there.
-  if (pathname !== "/" && pathname !== "/luton" && pathname !== "/offers") return null;
+  if (pathname !== "/luton" && pathname !== "/offers") return null;
   return <MembershipNotice />;
 }
 

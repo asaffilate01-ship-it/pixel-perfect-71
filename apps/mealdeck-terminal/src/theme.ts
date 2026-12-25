@@ -5,7 +5,14 @@ export const money = (pence: number) =>
 
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#fff6e8" },
-  content: { padding: 16, gap: 16, paddingBottom: 40 },
+  content: {
+    maxWidth: 850,
+    width: "100%",
+    alignSelf: "center",
+    padding: 16,
+    gap: 16,
+    paddingBottom: 40,
+  },
   header: {
     backgroundColor: "#111111",
     padding: 16,
@@ -40,6 +47,8 @@ export const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
   },
   button: {
+    minWidth: 48,
+    maxWidth: "100%",
     minHeight: 50,
     backgroundColor: "#c9121d",
     paddingHorizontal: 16,
@@ -55,11 +64,18 @@ export const styles = StyleSheet.create({
   pressed: { opacity: 0.8 },
   notice: { backgroundColor: "#efe9df", padding: 14, borderRadius: 12 },
   warning: { backgroundColor: "#fff0b8", borderWidth: 1, borderColor: "#c3a044" },
-  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
+  row: {
+    flexWrap: "wrap",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+  },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   separator: { height: 1, backgroundColor: "#e4dace", marginVertical: 4 },
   amount: { color: "#111111", fontSize: 38, fontWeight: "800" },
   chip: {
+    maxWidth: "100%",
     paddingHorizontal: 12,
     paddingVertical: 12,
     minHeight: 46,

@@ -11,6 +11,7 @@ export function BrowseMenu({
   brands,
   initialBrand,
   initialSection,
+  availabilityConfirmed = false,
   logo,
   canChoose,
   onBrand,
@@ -18,6 +19,7 @@ export function BrowseMenu({
   brands: readonly LaunchMenuBrand[];
   initialBrand: string;
   initialSection: string | undefined;
+  availabilityConfirmed?: boolean;
   logo: (id: string) => string;
   canChoose: boolean;
   onBrand: (id: string) => void;
@@ -129,6 +131,12 @@ export function BrowseMenu({
         </label>
       )}
       <p role="status" className="mt-3 text-sm">
+        {!term && category === "desserts" && !active && availabilityConfirmed && (
+          <strong className="mb-1 block">
+            Desserts are currently unavailable on this menu.
+            {results.length > 0 && " Showing other items instead."}
+          </strong>
+        )}
         {results.length
           ? results.reduce((n, r) => n + r.items.length, 0) +
             (term ? " items across all menus" : " items on this menu")
