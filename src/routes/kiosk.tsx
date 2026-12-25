@@ -27,7 +27,7 @@ import {
 import { approvedBrandLogos, type ApprovedBrandId } from "@/lib/brand-logos";
 import { suggestions, type Insights } from "@/lib/smart-basket";
 import { scheduled } from "@/lib/trading-clock";
-import { idleState, pickupOpen, type Destination } from "@/lib/kiosk-code";
+import { idleState, pickupOpen, readPairingInvitation, type Destination } from "@/lib/kiosk-code";
 import { counterRequest, claimBasket } from "@/lib/counter-link";
 import { rebuildKioskBasket } from "@/lib/kiosk-basket";
 import {
@@ -61,6 +61,7 @@ async function service() {
 
 function Counter() {
   const [phone, setPhone] = useState<string | null>(null);
+  const [pairing, setPairing] = useState(false);
   const [paired, pair] = useState<boolean | null>(null);
   const active = !!phone || paired === true;
   const menu = usePublicMenu(undefined, active);
@@ -137,29 +138,50 @@ function Counter() {
           <h2>{paired === null ? "Checking kiosk…" : "Pair this kiosk"}</h2>
           {paired === false && (
             <>
-              <p>Staff can issue a one-use pairing code in Operations.</p>
+              <p id="pairing-help">
+                Ask a manager to create a one-use code in Operations under Kiosks.
+                <br />
+                It lasts five minutes. Never enter an email sign-in code here.
+              </p>
               <input
                 style={{ background: "white", color: "#321", padding: 14, borderRadius: 10 }}
                 type="password"
                 autoComplete="off"
                 aria-label="Pairing code"
+                aria-describedby="pairing-help"
+                autoCapitalize="none"
+                spellCheck={false}
+                disabled={pairing}
                 value={pairCode}
-                onChange={(e) => setCode(e.target.value)}
+                onChange={(e) => {
+                  setCode(e.target.value);
+                  report("");
+                }}
               />
               <button
-                disabled={!pairCode}
+                type="button"
+                disabled={pairing || !pairCode.trim()}
                 onClick={async () => {
+                  const token = readPairingInvitation(pairCode);
+                  setCode("");
+                  if (!token) {
+                    report("Use the full kiosk code from Operations. Email codes cannot pair a device.");
+                    return;
+                  }
+                  setPairing(true);
+                  report("");
                   try {
-                    const r = await counterRequest({ action: "pair", token: pairCode.trim() });
-                    setCode("");
-                    pair(r.ok === true);
-                    report("");
+                    const r = await counterRequest({ action: "pair", token });
+                    if (r.ok !== true) throw new Error("Pairing unavailable");
+                    pair(true);
                   } catch {
                     report("Pairing unavailable. Check the device and code with a manager.");
+                  } finally {
+                    setPairing(false);
                   }
                 }}
               >
-                Pair device
+                {pairing ? "Pairing…" : "Pair device"}
               </button>
               <p role="alert">{problem}</p>
             </>

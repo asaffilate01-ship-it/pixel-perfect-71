@@ -23,6 +23,14 @@ export function readKioskCode(code: string, destination: Destination, now: numbe
   } catch { return null; }
 }
 
+/** Operations issues UUIDv4 invitations. Only the server can redeem one. */
+export function readPairingInvitation(input: string): string | null {
+  const token = input.trim();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token)
+    ? token.toLowerCase()
+    : null;
+}
+
 export function pickupOpen(value: unknown) {
   if (!value || typeof value !== "object") return false;
   const s = value as Record<string, unknown>;

@@ -260,6 +260,7 @@ export function CounterManager({ tenant, location }: { tenant: string; location:
           <button type="button" disabled={!label.trim()} onClick={() => run("enrol", { label })}>
             Create pairing code
           </button>
+          <p>The pairing code appears here. No email is sent.</p>
           {invite && (
             <p>
               Enter once on /kiosk within five minutes. <code>{invite}</code>{" "}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { idleState, kioskCode, readKioskCode, pickupOpen, KIOSK_TTL } from "../src/lib/kiosk-code.ts";
+import { idleState, kioskCode, readKioskCode, readPairingInvitation, pickupOpen, KIOSK_TTL } from "../src/lib/kiosk-code.ts";
 
 const now = 1798117200000;
 const sample = JSON.stringify({version:1,picks:[{itemId:"wrap-ç",quantity:2}]});
@@ -31,4 +31,13 @@ test("a shared screen warns at 75 seconds and resets at 90 seconds",()=>{
   assert.equal(idleState(now,now+89999).expired,false);
   assert.equal(idleState(now,now+90000).expired,true);
   assert.equal(idleState(now,now-1).expired,true);
+});
+
+test("only Operations invitation format passes the pairing input check", () => {
+  const token = "00000000-0000-4000-8000-00000000abcd";
+  assert.equal(readPairingInvitation(" " + token.toUpperCase() + " "), token);
+  for (const value of ["", "123456", "12345678", "https://mealdeck.co.uk/auth/confirm",
+    token + "!", token.replace("-4000-", "-1000-"), kioskCode("phone", sample, now)]) {
+    assert.equal(readPairingInvitation(value), null);
+  }
 });
