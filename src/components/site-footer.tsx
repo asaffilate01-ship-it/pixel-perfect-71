@@ -1,21 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { Instagram, Music2 } from "lucide-react";
+import { ArrowUpRight, Instagram, Music2 } from "lucide-react";
 import { WhatsAppOrderLink } from "@/components/whatsapp-order-link";
 import { MEALDECK_OPEN_COOKIE_SETTINGS } from "@/components/mealdeck-cookie-choices";
 import { MealDeckLogo } from "@/components/mealdeck-logo";
 import { MEALDECK_BUSINESS } from "@/lib/business-identity";
 import { MEALDECK_LUTON_HOURS_ROWS } from "@/lib/mealdeck-launch-schedule";
 import { LutonSpecialOpenings, LutonTodayHours } from "@/components/luton-today-hours";
-import deliverooLogo from "@/assets/deliveroo-app.png.asset.json";
-import uberEatsLogo from "@/assets/ubereats-app.png.asset.json";
-import justEatLogo from "@/assets/justeat-app.png.asset.json";
 import { MEALDECK_LUTON_MARKETPLACE_LISTINGS } from "@/lib/mealdeck-marketplace-listings";
-
-const marketplaceLogos = {
-  deliveroo: deliverooLogo.url,
-  uber_eats: uberEatsLogo.url,
-  just_eat: justEatLogo.url,
-};
 
 export function SiteFooter() {
   return (
@@ -113,15 +104,14 @@ export function SiteFooter() {
                   key={id}
                   className="md-app-logo"
                   href={orderUrl}
-                  target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Order MealDeck Luton on ${name}`}
                 >
-                  <img src={marketplaceLogos[id]} alt={name} />
+                  {name} <ArrowUpRight size={16} aria-hidden="true" />
                 </a>
               ) : (
                 <span key={id} className="md-app-logo">
-                  <img src={marketplaceLogos[id]} alt={`MealDeck Luton is available on ${name}`} />
+                  {name}
                 </span>
               ),
             )}

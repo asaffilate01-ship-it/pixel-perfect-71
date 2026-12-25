@@ -79,7 +79,7 @@ describe("Shared anonymous delivery availability", () => {
     expect(banner).toContain('queryKey: ["mealdeck-public-delivery-availability", "luton"]');
     expect(banner).toContain("refetchIntervalInBackground: false");
     expect(banner).toContain("return query.isSuccess && query.data === true");
-    expect(banner).toContain('if (pathname !== "/" && pathname !== "/luton" && pathname !== "/offers") return null;');
+    expect(banner).toContain('if (pathname !== "/luton" && pathname !== "/offers") return null;');
     expect(banner).not.toContain("Due to popular demand");
   });
 });

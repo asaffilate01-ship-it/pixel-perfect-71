@@ -217,6 +217,10 @@ async function auditPage(page, route, profile, engine) {
     assert.equal(await page.locator(".md-skip-link").getAttribute("href"), "#mealdeck-main");
     if (route.name === "home") {
       await navigation(page, profile);
+      const apps = page.locator(".md-footer-apps-logos a");
+      assert.deepEqual((await apps.allTextContents()).map(name => name.trim()).sort(),
+        ["Deliveroo", "Just Eat", "Uber Eats"], "Restaurant links must remain readable without image hosting");
+      assert.equal(await page.locator(".md-member-popup").count(), 0, "Home order choices must stay clear");
       const entry = page.getByRole("region", { name: "Start your order" });
       await entry.waitFor({state:"visible"});
       await assertOrderContrast(entry);

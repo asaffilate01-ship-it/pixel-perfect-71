@@ -50,7 +50,13 @@ describe("MealDeck Luton real ordering channels", () => {
       const links = path.endsWith("site-footer.tsx") ? content : source("src/components/marketing/marketplace-presence.tsx");
       expect(links).toContain("MEALDECK_LUTON_MARKETPLACE_LISTINGS");
       expect(links).toContain("href={orderUrl}");
-      expect(links).toContain('target="_blank"');
+      const restaurant = links.slice(links.indexOf("href={orderUrl}"), links.indexOf(">", links.indexOf("href={orderUrl}")));
+      if (path.endsWith("site-footer.tsx")) {
+        expect(restaurant).not.toContain('target="_blank"');
+      } else {
+        expect(restaurant).toContain('target="_blank"');
+        expect(restaurant).toContain("opens in a new tab");
+      }
       expect(links).toContain('rel="noopener noreferrer"');
       expect(content).not.toContain("Six Car Hire");
     }
